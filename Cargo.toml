@@ -1,0 +1,59 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/core",
+    "crates/store",
+    "crates/kernel",
+    "crates/app",
+    "packages/ui",
+    "apps/desktop",
+    "apps/mobile/bridge",
+    "packages/ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MITNC-1.1"
+rust-version = "1.85"
+
+# Dependencies (Ironside, taffy, cosmic-text, harfrust) are optimized even in dev builds:
+# layout + text shaping on every tap is ~15x slower unoptimized and causes visible device hitches.
+[profile.dev.package."*"]
+opt-level = 3
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+# Internal Mise crates
+mise-core = { path = "crates/core" }
+mise-store = { path = "crates/store" }
+mise-app = { path = "crates/app" }
+mise-ui = { path = "packages/ui" }
+
+# Local Ironside framework crates (v0.6.0)
+ironside-core = { path = "../ironside/crates/core" }
+ironside-engine = { path = "../ironside/crates/engine" }
+ironside-kernel = { path = "../ironside/crates/kernel" }
+ironside-reactivity = { path = "../ironside/crates/reactivity" }
+ironside-render-gpu = { path = "../ironside/crates/render-gpu" }
+ironside-render-software = { path = "../ironside/crates/render-software" }
+ironside-ui = { path = "../ironside/crates/ui", default-features = false }
+ironside-widget = { path = "../ironside/crates/widget" }
+
+# External crates aligned with Ironside's cached lockfile
+crc32fast = "1.5"
+flate2 = "1.1"
+hex = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+tempfile = "3.27"
+thiserror = "2.0"
+uuid = { version = "1.26", features = ["v4", "v7", "serde"] }

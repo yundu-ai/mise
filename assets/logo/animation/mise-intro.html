@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mise — 鲜 m 开场动画</title>
+<style>
+  :root { --paper:#F8F4EC; --ink:#231F1B; --fish:#C25938; }
+  @media (prefers-color-scheme: dark) { :root { --paper:#1B1917; --ink:#F4EEE4; --fish:#DF7655; } }
+  :root[data-theme="light"] { --paper:#F8F4EC; --ink:#231F1B; --fish:#C25938; }
+  :root[data-theme="dark"]  { --paper:#1B1917; --ink:#F4EEE4; --fish:#DF7655; }
+  html,body { margin:0; height:100%; background:var(--paper); }
+  body { display:grid; place-items:center; cursor:pointer; }
+  #logo { width:min(72vw,720px); height:auto; overflow:visible; }
+  .ink { fill:none; stroke:var(--ink); stroke-width:22; stroke-linecap:round; stroke-linejoin:round;
+          stroke-dasharray:1 2; stroke-dashoffset:1.01; animation:draw var(--d) var(--t) cubic-bezier(.65,0,.35,1) forwards; }
+  .dot  { fill:var(--ink); transform-origin:264px 30px; transform:scale(0);
+          animation:pop .32s 1.30s cubic-bezier(.34,1.8,.64,1) forwards; }
+  .koi  { fill:var(--fish); opacity:0; transform:translateY(-40px) scale(.86); transform-origin:128px 150px;
+          animation:dive .55s .50s cubic-bezier(.34,1.45,.64,1) forwards; }
+  .tail { transform-origin:128px 112px; animation:wag .62s 1.02s ease-in-out both; }
+  @keyframes draw { to { stroke-dashoffset:0; } }
+  @keyframes pop  { to { transform:scale(1); } }
+  @keyframes dive { 0% { opacity:0; } 35% { opacity:1; } 100% { opacity:1; transform:none; } }
+  @keyframes wag  { 0%,100% { transform:rotate(0); } 25% { transform:rotate(6deg); } 55% { transform:rotate(-4deg); } 80% { transform:rotate(1.5deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .ink { animation:none; stroke-dashoffset:0; }
+    .dot, .koi, .tail { animation:none; transform:none; opacity:1; }
+  }
+</style>
+</head>
+<body>
+<svg id="logo" viewBox="0 0 480 256" role="img" aria-label="Mise">
+  <title>Mise</title>
+  <path class="ink" pathLength="1" style="--t:0s;--d:.70s" d="M128 92A28 28 0 0 0 72 92V132A17 17 0 0 1 38 132V126"/>
+  <path class="ink" pathLength="1" style="--t:0s;--d:.70s" d="M128 92A28 28 0 0 1 184 92V132A17 17 0 0 0 218 132V126"/>
+  <path class="ink" pathLength="1" style="--t:.92s;--d:.26s" d="M264 64V149"/>
+  <path class="ink" pathLength="1" style="--t:1.02s;--d:.46s" d="M354 76C344 62 306 60 306 84C306 110 358 100 358 127C358 153 310 151 302 137"/>
+  <path class="ink" pathLength="1" style="--t:1.18s;--d:.52s" d="M388 108.5H460C460 72 446 64 424.0 64C402 64 388 82 388 106.5C388 133 404 149 424.0 149C448 149 456 141 460 133"/>
+  <g class="tail"><path class="koi" fill-rule="evenodd" d="M128 96C154 96 164 126 162 156C160 184 146 204 137 214L156 240L128 228L100 240L119 214C110 204 96 184 94 156C92 126 102 96 128 96ZM118.5 132Q118.5 133.29 118.01 134.49Q117.51 135.68 116.6 136.6Q115.68 137.51 114.49 138.01Q113.29 138.5 112 138.5Q110.71 138.5 109.51 138.01Q108.32 137.51 107.4 136.6Q106.49 135.68 105.99 134.49Q105.5 133.29 105.5 132Q105.5 130.71 105.99 129.51Q106.49 128.32 107.4 127.4Q108.32 126.49 109.51 125.99Q110.71 125.5 112 125.5Q113.29 125.5 114.49 125.99Q115.68 126.49 116.6 127.4Q117.51 128.32 118.01 129.51Q118.5 130.71 118.5 132ZM144 138.5Q145.29 138.5 146.49 138.01Q147.68 137.51 148.6 136.6Q149.51 135.68 150.01 134.49Q150.5 133.29 150.5 132Q150.5 130.71 150.01 129.51Q149.51 128.32 148.6 127.4Q147.68 126.49 146.49 125.99Q145.29 125.5 144 125.5Q142.71 125.5 141.51 125.99Q140.32 126.49 139.4 127.4Q138.49 128.32 137.99 129.51Q137.5 130.71 137.5 132Q137.5 133.29 137.99 134.49Q138.49 135.68 139.4 136.6Q140.32 137.51 141.51 138.01Q142.71 138.5 144 138.5Z"/></g>
+  <circle class="dot" cx="264" cy="30" r="13"/>
+</svg>
+<script>
+  // ?theme=light|dark forces a theme; click to replay.
+  const q = new URLSearchParams(location.search);
+  if (q.get("theme")) document.documentElement.dataset.theme = q.get("theme");
+  const anim = () => document.querySelectorAll("#logo .ink, #logo .dot, #logo .koi, #logo .tail");
+  // Freeze harness: ?t=N pins the frame at N seconds (keeps each element's own delay).
+  const t = q.get("t");
+  if (t !== null) {
+    const T = parseFloat(t);
+    anim().forEach(el => {
+      const base = parseFloat(getComputedStyle(el).animationDelay) || 0;
+      el.style.animationDelay = (base - T) + "s";
+      el.style.animationPlayState = "paused";
+    });
+  } else {
+    document.body.addEventListener("click", () => {
+      const svg = document.getElementById("logo"); const clone = svg.cloneNode(true);
+      svg.replaceWith(clone);
+    });
+  }
+  window.__ready = true;
+</script>
+</body>
+</html>

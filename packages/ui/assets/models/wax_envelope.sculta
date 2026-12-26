@@ -1,0 +1,105 @@
+# Black Wax-Sealed Envelope (carrier 2 / m08)
+# Z-up coordinate system: flat envelope resting on Z=0, top flap facing +Y->center.
+
+units("m")
+
+w = 2.00
+h = 1.36
+hw = w / 2.0
+hh = h / 2.0
+body_t = 0.080
+flap_t = 0.024
+
+# Envelope body: crisp beveled matte obsidian cardstock
+body = box(w, h, body_t, z0=0.0)
+    | bevel(vertical, 0.048, segs=3)
+    | bevel(top_rim, 0.010, segs=2)
+    | bevel(bottom_rim, 0.012, segs=2)
+    | mat("obsidian_body", color=(0.115, 0.120, 0.138), metallic=0.06, roughness=0.78)
+
+# Left & right folded side flaps (overlapping body top cleanly to stay watertight)
+_side_flap = extrude2d([
+    (-hw + 0.022, -hh + 0.042),
+    (-0.08, -0.02),
+    (-hw + 0.022, hh - 0.042)
+], body_t - 0.014, body_t + 0.010)
+    | bevel(top_rim, 0.004, segs=1)
+
+side_flap_l = _side_flap | mat("obsidian_side_l", color=(0.132, 0.138, 0.158), metallic=0.05, roughness=0.80)
+side_flap_r = _side_flap | scale(-1, 1, 1) | mat("obsidian_side_r", color=(0.132, 0.138, 0.158), metallic=0.05, roughness=0.80)
+
+# Bottom folded flap overlapping side flaps slightly
+bottom_flap = extrude2d([
+    (-hw + 0.040, -hh + 0.018),
+    (hw - 0.040, -hh + 0.018),
+    (0.18, 0.04),
+    (-0.18, 0.04)
+], body_t - 0.008, body_t + 0.016)
+    | bevel(top_rim, 0.005, segs=1)
+    | mat("obsidian_bottom_flap", color=(0.142, 0.148, 0.170), metallic=0.05, roughness=0.76)
+
+# Champagne-gold hairline trim inset cleanly beneath top flap edge
+flap_trim = extrude2d([
+    (-hw + 0.068, hh - 0.022),
+    (hw - 0.068, hh - 0.022),
+    (0.058, -0.142),
+    (0.0, -0.180),
+    (-0.058, -0.142)
+], body_t + 0.002, body_t + 0.022)
+    | mat("champagne_trim", color=(0.76, 0.64, 0.40), metallic=0.78, roughness=0.34)
+
+# Top triangular sealing flap (slightly inset from trim for a razor-fine gold reveal)
+top_flap = extrude2d([
+    (-hw + 0.092, hh - 0.020),
+    (hw - 0.092, hh - 0.020),
+    (0.068, -0.116),
+    (0.0, -0.150),
+    (-0.068, -0.116)
+], body_t + 0.004, body_t + 0.014 + flap_t)
+    | bevel(top_rim, 0.006, segs=2)
+    | mat("obsidian_top_flap", color=(0.160, 0.166, 0.190), metallic=0.07, roughness=0.72)
+
+# Wax seal centered near the flap tip, seated deeply onto all overlapping flaps (zero gap)
+seal_y = -0.055
+seal_z0 = body_t + 0.006
+
+# Slightly organic scalloped molten wax puddle built from revolved disc + beveled outer lobes
+_wax_core = revolve([
+    (0.0, 0.0),
+    (0.242, 0.0),
+    (0.258, 0.024),
+    (0.248, 0.058),
+    (0.214, 0.074),
+    (0.184, 0.076),
+    (0.160, 0.058),
+    (0.0, 0.058)
+], segs=40)
+
+def lobe(i) = cyl(
+    0.056 + 0.012 * sin(i * 2.1),
+    0.060 + 0.010 * cos(i * 1.7),
+    segs=20,
+    at=(0.208 * cos(2 * pi * i / 10), 0.208 * sin(2 * pi * i / 10), 0.026)
+) | bevel(top_rim, 0.016, segs=2)
+
+_wax_lobes = [lobe(i) for i in range(10)]
+_wax_rim = torus(0.192, 0.024, segs=40, rings=16) | move(0, 0, 0.062)
+
+wax_seal = _wax_core
+    | add(_wax_lobes)
+    | add(_wax_rim)
+    | move(0.0, seal_y, seal_z0)
+    | mat("wax_gold", color=(0.86, 0.72, 0.43), metallic=0.74, roughness=0.28)
+
+# Raised embossed metallic compass star joined seamlessly to outer stamped ring
+_emblem_ring = pipe(0.132, 0.112, 0.026, segs=36) | move(0, 0, 0.054)
+_star_v = box(0.036, 0.244, 0.028, z0=0.054) | bevel(top_rim, 0.005, segs=1)
+_star_h = box(0.244, 0.036, 0.028, z0=0.054) | bevel(top_rim, 0.005, segs=1)
+_gem = cyl(0.062, 0.036, segs=4, z0=0.054) | bevel(top_rim, 0.005, segs=1)
+
+wax_emblem = _emblem_ring
+    | add(_star_v)
+    | add(_star_h)
+    | add(_gem)
+    | move(0.0, seal_y, seal_z0)
+    | mat("wax_gold_bright", color=(0.95, 0.84, 0.56), metallic=0.88, roughness=0.20)

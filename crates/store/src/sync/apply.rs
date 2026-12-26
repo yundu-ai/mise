@@ -1,0 +1,217 @@
+//! Deterministic HLC-LWW comparison and entity materialization into SQLite tables.
+
+use mise_core::{
+    CookLog, CookStep, IngredientLine, MediaId, MiseError, RecipeId, RecipeOrigin, SyncEntityKind,
+    SyncFieldOp, Visibility,
+};
+use rusqlite::params;
+
+use crate::{MiseStore, storage_err};
+
+impl MiseStore {
+    pub(super) fn apply_op_lww(&self, op: &SyncFieldOp) -> Result<bool, MiseError> {
+        // CookLog is strictly append-only (union across devices, zero conflict).
+        if op.entity_kind == SyncEntityKind::CookLog && op.field == "append" {
+            let log: CookLog = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+            self.ensure_recipe_shell(log.recipe_id, op.hlc.physical_ms)?;
+            self.upsert_cook_log(&log)?;
+            self.store_field_state(op)?;
+            return Ok(true);
+        }
+
+        if let Some(existing_hlc) = self.get_field_hlc(op.entity_kind, &op.entity_id, &op.field)? {
+            if op.hlc <= existing_hlc {
+                return Ok(false);
+            }
+        }
+
+        self.store_field_state(op)?;
+        self.materialize_op(op)?;
+        Ok(true)
+    }
+
+    fn materialize_op(&self, op: &SyncFieldOp) -> Result<(), MiseError> {
+        match op.entity_kind {
+            SyncEntityKind::Recipe => self.materialize_recipe_op(op),
+            SyncEntityKind::IngredientLine => self.materialize_ingredient_op(op),
+            SyncEntityKind::CookStep => self.materialize_step_op(op),
+            SyncEntityKind::Collection | SyncEntityKind::CookLog => Ok(()),
+        }
+    }
+
+    fn materialize_recipe_op(&self, op: &SyncFieldOp) -> Result<(), MiseError> {
+        let recipe_id = RecipeId::parse(&op.entity_id).map_err(storage_err)?;
+        if op.field != "deleted" {
+            if let Some(del_hlc) =
+                self.get_field_hlc(SyncEntityKind::Recipe, &op.entity_id, "deleted")?
+            {
+                if del_hlc >= op.hlc {
+                    return Ok(());
+                }
+            }
+        }
+        self.ensure_recipe_shell(recipe_id, op.hlc.physical_ms)?;
+        let mut recipe = self
+            .get_recipe(recipe_id)?
+            .ok_or_else(|| MiseError::Storage("missing recipe shell".into()))?;
+        match op.field.as_str() {
+            "title" => {
+                recipe.title = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+            }
+            "subtitle" => {
+                recipe.subtitle = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+            }
+            "base_servings" => {
+                recipe.base_servings = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+            }
+            "cover_media_id" => {
+                recipe.cover_media_id =
+                    serde_json::from_str(&op.value_json).map_err(storage_err)?;
+            }
+            "visibility" => {
+                recipe.visibility =
+                    serde_json::from_str::<Visibility>(&op.value_json).map_err(storage_err)?;
+            }
+            "origin" => {
+                recipe.origin =
+                    serde_json::from_str::<RecipeOrigin>(&op.value_json).map_err(storage_err)?;
+            }
+            "created_at_ms" => {
+                recipe.created_at_ms = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+            }
+            "deleted" => {
+                self.delete_recipe(recipe_id)?;
+                return Ok(());
+            }
+            _ => {}
+        }
+        recipe.updated_at_ms = recipe.updated_at_ms.max(op.hlc.physical_ms);
+        self.upsert_recipe(&recipe)
+    }
+
+    fn materialize_ingredient_op(&self, op: &SyncFieldOp) -> Result<(), MiseError> {
+        let recipe_id = RecipeId::parse(
+            op.parent_id
+                .as_deref()
+                .ok_or_else(|| MiseError::InvalidInput("missing parent_id".into()))?,
+        )
+        .map_err(storage_err)?;
+        self.ensure_recipe_shell(recipe_id, op.hlc.physical_ms)?;
+
+        if op.field == "deleted" {
+            if let Some(item_hlc) =
+                self.get_field_hlc(SyncEntityKind::IngredientLine, &op.entity_id, "item")?
+            {
+                if item_hlc > op.hlc {
+                    return Ok(());
+                }
+            }
+            self.conn()
+                .execute(
+                    "DELETE FROM ingredient_lines WHERE id = ?1",
+                    params![op.entity_id],
+                )
+                .map_err(storage_err)?;
+            return Ok(());
+        }
+        if op.field != "item" {
+            return Ok(());
+        }
+        if let Some(del_hlc) =
+            self.get_field_hlc(SyncEntityKind::IngredientLine, &op.entity_id, "deleted")?
+        {
+            if del_hlc >= op.hlc {
+                return Ok(());
+            }
+        }
+        let line: IngredientLine = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+        self.conn()
+            .execute(
+                "INSERT INTO ingredient_lines (
+                    id, recipe_id, group_name, name, quantity, unit, note, position
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(id) DO UPDATE SET
+                    group_name = excluded.group_name,
+                    name = excluded.name,
+                    quantity = excluded.quantity,
+                    unit = excluded.unit,
+                    note = excluded.note,
+                    position = excluded.position",
+                params![
+                    line.id.to_string(),
+                    recipe_id.to_string(),
+                    line.group,
+                    line.name,
+                    line.quantity,
+                    line.unit,
+                    line.note,
+                    line.position,
+                ],
+            )
+            .map_err(storage_err)?;
+        Ok(())
+    }
+
+    fn materialize_step_op(&self, op: &SyncFieldOp) -> Result<(), MiseError> {
+        let recipe_id = RecipeId::parse(
+            op.parent_id
+                .as_deref()
+                .ok_or_else(|| MiseError::InvalidInput("missing parent_id".into()))?,
+        )
+        .map_err(storage_err)?;
+        self.ensure_recipe_shell(recipe_id, op.hlc.physical_ms)?;
+
+        if op.field == "deleted" {
+            if let Some(item_hlc) =
+                self.get_field_hlc(SyncEntityKind::CookStep, &op.entity_id, "item")?
+            {
+                if item_hlc > op.hlc {
+                    return Ok(());
+                }
+            }
+            self.conn()
+                .execute(
+                    "DELETE FROM cook_steps WHERE id = ?1",
+                    params![op.entity_id],
+                )
+                .map_err(storage_err)?;
+            return Ok(());
+        }
+        if op.field != "item" {
+            return Ok(());
+        }
+        if let Some(del_hlc) =
+            self.get_field_hlc(SyncEntityKind::CookStep, &op.entity_id, "deleted")?
+        {
+            if del_hlc >= op.hlc {
+                return Ok(());
+            }
+        }
+        let step: CookStep = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+        let ing_json = serde_json::to_string(&step.ingredient_ids).map_err(storage_err)?;
+        self.conn()
+            .execute(
+                "INSERT INTO cook_steps (
+                    id, recipe_id, instruction, position, media_id,
+                    ingredient_ids_json, suggested_duration_secs
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT(id) DO UPDATE SET
+                    instruction = excluded.instruction,
+                    position = excluded.position,
+                    media_id = excluded.media_id,
+                    ingredient_ids_json = excluded.ingredient_ids_json,
+                    suggested_duration_secs = excluded.suggested_duration_secs",
+                params![
+                    step.id.to_string(),
+                    recipe_id.to_string(),
+                    step.instruction,
+                    step.position,
+                    step.media_id.as_ref().map(MediaId::as_str),
+                    ing_json,
+                    step.suggested_duration_secs,
+                ],
+            )
+            .map_err(storage_err)?;
+        Ok(())
+    }
+}

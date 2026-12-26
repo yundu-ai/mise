@@ -1,0 +1,294 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000010000000000000001 /* App/MiseAppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000010000000000000001 /* App/MiseAppDelegate.swift */; };
+		A10000020000000000000002 /* IronsideViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000020000000000000002 /* IronsideViewController.swift */; };
+		A10000030000000000000003 /* IronsideAccessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000030000000000000003 /* IronsideAccessibility.swift */; };
+		A10000040000000000000004 /* build/MiseCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = B10000040000000000000004 /* build/MiseCore.xcframework */; };
+		A10000050000000000000005 /* Generated/IronsideControlPlane.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000090000000000000009 /* Generated/IronsideControlPlane.swift */; };
+		A10000060000000000000006 /* IronsideMetalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000100000000000000010 /* IronsideMetalView.swift */; };
+		A10000070000000000000007 /* IronsideKeyboardInsetAnimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000110000000000000011 /* IronsideKeyboardInsetAnimator.swift */; };
+		A10000080000000000000008 /* IronsideSystemCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000120000000000000012 /* IronsideSystemCapabilities.swift */; };
+		A10000090000000000000009 /* IronsideTextInputBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000130000000000000013 /* IronsideTextInputBridge.swift */; };
+		A10000100000000000000010 /* IronsidePlatformViewDtos.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000140000000000000014 /* IronsidePlatformViewDtos.swift */; };
+		A10000110000000000000011 /* IronsidePlatformViewHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000150000000000000015 /* IronsidePlatformViewHost.swift */; };
+		A10000120000000000000012 /* IronsideGlassTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000160000000000000016 /* IronsideGlassTabBar.swift */; };
+		A10000130000000000000013 /* App/CloudKitSyncTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000170000000000000017 /* App/CloudKitSyncTransport.swift */; };
+		A10000140000000000000014 /* App/MiseAppleCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000180000000000000018 /* App/MiseAppleCapabilities.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B10000010000000000000001 /* App/MiseAppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/MiseAppDelegate.swift; sourceTree = "<group>"; };
+		B10000020000000000000002 /* IronsideViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsideViewController.swift; sourceTree = "<group>"; };
+		B10000030000000000000003 /* IronsideAccessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsideAccessibility.swift; sourceTree = "<group>"; };
+		B10000040000000000000004 /* build/MiseCore.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = build/MiseCore.xcframework; sourceTree = "<group>"; };
+		B10000050000000000000005 /* MiseBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MiseBridge.h; sourceTree = "<group>"; };
+		B10000060000000000000006 /* App/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = App/Info.plist; sourceTree = "<group>"; };
+		B10000070000000000000007 /* MiseApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MiseApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10000090000000000000009 /* Generated/IronsideControlPlane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/Generated/IronsideControlPlane.swift; sourceTree = "<group>"; };
+		B10000100000000000000010 /* IronsideMetalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsideMetalView.swift; sourceTree = "<group>"; };
+		B10000110000000000000011 /* IronsideKeyboardInsetAnimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsideKeyboardInsetAnimator.swift; sourceTree = "<group>"; };
+		B10000120000000000000012 /* IronsideSystemCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsideSystemCapabilities.swift; sourceTree = "<group>"; };
+		B10000130000000000000013 /* IronsideTextInputBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsideTextInputBridge.swift; sourceTree = "<group>"; };
+		B10000140000000000000014 /* IronsidePlatformViewDtos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsidePlatformViewDtos.swift; sourceTree = "<group>"; };
+		B10000150000000000000015 /* IronsidePlatformViewHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsidePlatformViewHost.swift; sourceTree = "<group>"; };
+		B10000160000000000000016 /* IronsideGlassTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsideGlassTabBar.swift; sourceTree = "<group>"; };
+		B10000170000000000000017 /* App/CloudKitSyncTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/CloudKitSyncTransport.swift; sourceTree = "<group>"; };
+		B10000180000000000000018 /* App/MiseAppleCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/MiseAppleCapabilities.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C10000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000040000000000000004 /* build/MiseCore.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		D10000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				B10000010000000000000001 /* App/MiseAppDelegate.swift */,
+				B10000170000000000000017 /* App/CloudKitSyncTransport.swift */,
+				B10000180000000000000018 /* App/MiseAppleCapabilities.swift */,
+				B10000020000000000000002 /* IronsideViewController.swift */,
+				B10000030000000000000003 /* IronsideAccessibility.swift */,
+				B10000090000000000000009 /* Generated/IronsideControlPlane.swift */,
+				B10000100000000000000010 /* IronsideMetalView.swift */,
+				B10000110000000000000011 /* IronsideKeyboardInsetAnimator.swift */,
+				B10000120000000000000012 /* IronsideSystemCapabilities.swift */,
+				B10000130000000000000013 /* IronsideTextInputBridge.swift */,
+				B10000140000000000000014 /* IronsidePlatformViewDtos.swift */,
+				B10000150000000000000015 /* IronsidePlatformViewHost.swift */,
+				B10000160000000000000016 /* IronsideGlassTabBar.swift */,
+				B10000050000000000000005 /* MiseBridge.h */,
+				B10000060000000000000006 /* App/Info.plist */,
+				D10000020000000000000002 /* Frameworks */,
+				D10000030000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D10000020000000000000002 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				B10000040000000000000004 /* build/MiseCore.xcframework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		D10000030000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B10000070000000000000007 /* MiseApp.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		E10000010000000000000001 /* MiseApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F10000020000000000000002 /* Build configuration list for PBXNativeTarget "MiseApp" */;
+			buildPhases = (
+				E20000010000000000000001 /* Sources */,
+				C10000010000000000000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MiseApp;
+			productName = MiseApp;
+			productReference = B10000070000000000000007 /* MiseApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		E00000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = F10000010000000000000001 /* Build configuration list for PBXProject "MiseApp" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = D10000010000000000000001;
+			productRefGroup = D10000030000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E10000010000000000000001 /* MiseApp */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		E20000010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000010000000000000001 /* App/MiseAppDelegate.swift in Sources */,
+				A10000130000000000000013 /* App/CloudKitSyncTransport.swift in Sources */,
+				A10000140000000000000014 /* App/MiseAppleCapabilities.swift in Sources */,
+				A10000020000000000000002 /* IronsideViewController.swift in Sources */,
+				A10000030000000000000003 /* IronsideAccessibility.swift in Sources */,
+				A10000050000000000000005 /* Generated/IronsideControlPlane.swift in Sources */,
+				A10000060000000000000006 /* IronsideMetalView.swift in Sources */,
+				A10000070000000000000007 /* IronsideKeyboardInsetAnimator.swift in Sources */,
+				A10000080000000000000008 /* IronsideSystemCapabilities.swift in Sources */,
+				A10000090000000000000009 /* IronsideTextInputBridge.swift in Sources */,
+				A10000100000000000000010 /* IronsidePlatformViewDtos.swift in Sources */,
+				A10000110000000000000011 /* IronsidePlatformViewHost.swift in Sources */,
+				A10000120000000000000012 /* IronsideGlassTabBar.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		F20000010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F20000020000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F20000030000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					Metal,
+					"-framework",
+					QuartzCore,
+					"-framework",
+					UIKit,
+					"-framework",
+					CoreGraphics,
+					"-framework",
+					CoreText,
+					"-framework",
+					CloudKit,
+					"-framework",
+					UserNotifications,
+					"-framework",
+					Foundation,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mise.app.yonjay;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = MiseBridge.h;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F20000040000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					Metal,
+					"-framework",
+					QuartzCore,
+					"-framework",
+					UIKit,
+					"-framework",
+					CoreGraphics,
+					"-framework",
+					CoreText,
+					"-framework",
+					CloudKit,
+					"-framework",
+					UserNotifications,
+					"-framework",
+					Foundation,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mise.app.yonjay;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = MiseBridge.h;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F10000010000000000000001 /* Build configuration list for PBXProject "MiseApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F20000010000000000000001 /* Debug */,
+				F20000020000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F10000020000000000000002 /* Build configuration list for PBXNativeTarget "MiseApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F20000030000000000000003 /* Debug */,
+				F20000040000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = E00000010000000000000001 /* Project object */;
+}

@@ -1,0 +1,109 @@
+# Velvet Drawstring Coin Pouch + 3D Embossed Coins (carrier 3 / m08)
+# Z-up coordinate system: pouch and coins rest cleanly on Z=0, coins lean forward along -Y.
+
+units("m")
+
+# Parametric pleated circle for organic gathered velvet cloth sections
+def pleat_ring(r, amp, lobes=9, phase=0.0, n=54) = [
+    (
+        r * (1.0 + amp * cos(lobes * 2.0 * pi * k / n + phase)) * cos(2.0 * pi * k / n),
+        r * (1.0 + amp * cos(lobes * 2.0 * pi * k / n + phase)) * sin(2.0 * pi * k / n)
+    )
+    for k in range(n)
+]
+
+# Plump gathered velvet sack lofted from rounded base -> full belly -> cinched neck -> soft ruffled crown
+pouch_body = loft([
+    (0.000, pleat_ring(0.23, 0.008, 9, 0.0, 54)),
+    (0.035, pleat_ring(0.36, 0.014, 9, 0.0, 54)),
+    (0.110, pleat_ring(0.47, 0.022, 9, 0.0, 54)),
+    (0.230, pleat_ring(0.54, 0.034, 9, 0.0, 54)),
+    (0.370, pleat_ring(0.53, 0.044, 9, 0.05, 54)),
+    (0.510, pleat_ring(0.46, 0.056, 9, 0.10, 54)),
+    (0.650, pleat_ring(0.34, 0.072, 9, 0.15, 54)),
+    (0.760, pleat_ring(0.23, 0.088, 9, 0.20, 54)),
+    (0.820, pleat_ring(0.21, 0.095, 9, 0.20, 54)),
+    (0.910, pleat_ring(0.28, 0.108, 9, 0.25, 54)),
+    (1.015, pleat_ring(0.35, 0.112, 9, 0.28, 54)),
+    (1.100, pleat_ring(0.37, 0.100, 9, 0.30, 54))
+], segs=54)
+    | cut(cone(0.15, 0.28, 0.24) | move(0, 0, 1.03))
+    | smooth(angle=45)
+    | mat("velvet_burgundy", color=(0.48, 0.14, 0.20), metallic=0.04, roughness=0.88)
+
+# Dark inner velvet shadow plug inside the ruffled mouth for crisp depth
+pouch_inner = cone(0.13, 0.24, 0.12, segs=32)
+    | move(0, 0, 0.90)
+    | mat("velvet_shadow", color=(0.18, 0.050, 0.078), metallic=0.02, roughness=0.96)
+
+# Braided gold drawstring ring cinched snugly into the neck groove
+_cord_main = torus(0.236, 0.036, segs=44, rings=16) | move(0, 0, 0.785)
+_cord_wrap = torus(0.242, 0.022, segs=40, rings=12) | rot(3, -2, 0) | move(0, 0, 0.806)
+_knot = sphere(0.050, segs=20, rings=14) | move(0.04, -0.252, 0.786)
+
+# Drape both tails cleanly over the front belly so both gold aglets rest visibly above the coins
+_tail_l = tube([
+    (0.015, -0.262, 0.782),
+    (-0.075, -0.355, 0.700),
+    (-0.150, -0.455, 0.595),
+    (-0.185, -0.500, 0.495)
+], r=0.023)
+
+_tail_r = tube([
+    (0.065, -0.258, 0.782),
+    (0.148, -0.345, 0.692),
+    (0.222, -0.440, 0.578),
+    (0.255, -0.478, 0.465)
+], r=0.023)
+
+drawstring = _cord_main
+    | add(_cord_wrap)
+    | add(_knot)
+    | add(_tail_l)
+    | add(_tail_r)
+    | smooth(angle=45)
+    | mat("gold_cord", color=(0.86, 0.68, 0.30), metallic=0.45, roughness=0.42)
+
+# Metallic aglet bead tips hanging cleanly above the coins
+_aglet_l = sphere(0.035, segs=18, rings=12) | move(-0.185, -0.500, 0.482)
+_aglet_r = sphere(0.035, segs=18, rings=12) | move(0.255, -0.478, 0.452)
+cord_tips = _aglet_l
+    | add(_aglet_r)
+    | smooth(angle=50)
+    | mat("gold_aglet", color=(0.95, 0.80, 0.42), metallic=0.88, roughness=0.22)
+
+# Reusable embossed 3D coin builder (local axis = Z, centered at origin)
+def coin_disc(r=0.240, h=0.052) = revolve([
+    (0.0, -h * 0.36),
+    (r * 0.76, -h * 0.36),
+    (r * 0.80, -h * 0.50),
+    (r * 0.94, -h * 0.50),
+    (r, -h * 0.34),
+    (r, h * 0.34),
+    (r * 0.94, h * 0.50),
+    (r * 0.80, h * 0.50),
+    (r * 0.76, h * 0.36),
+    (0.0, h * 0.36)
+], segs=44)
+
+def coin_relief(r=0.240, h=0.052) = cyl(r * 0.34, h * 0.98, segs=4) | add(box(r * 0.14, r * 0.82, h * 0.90)) | add(box(r * 0.82, r * 0.14, h * 0.90)) | bevel(top_rim, 0.0012, segs=1) | bevel(bottom_rim, 0.0012, segs=1)
+
+# Back-left coin leaning steeply against the pouch front, grounded exactly on Z=0
+_cb_base = coin_disc(0.230, 0.050) | rot(72, 0, -22)
+_cb_emb = coin_relief(0.230, 0.050) | rot(72, 0, -22)
+coin_back_body = _cb_base | move(-0.21, -0.60, 0.225) | align_z0(0.0)
+    | mat("coin_gold_1", color=(0.93, 0.74, 0.28), metallic=0.90, roughness=0.24)
+
+coin_back_emblem = _cb_emb | move(-0.21, -0.60, 0.225)
+    | align(z, center, 0.224)
+    | mat("coin_relief_1", color=(0.98, 0.86, 0.48), metallic=0.92, roughness=0.18)
+
+# Front-right coin propped playfully open toward the viewer, clear of the velvet belly, grounded on Z=0
+_cf_base = coin_disc(0.235, 0.052) | rot(50, 12, 16)
+_cf_emb = coin_relief(0.235, 0.052) | rot(50, 12, 16)
+coin_front_body = _cf_base | move(0.21, -0.72, 0.182) | align_z0(0.0)
+    | mat("coin_gold_2", color=(0.95, 0.78, 0.32), metallic=0.90, roughness=0.22)
+
+coin_front_emblem = _cf_emb | move(0.21, -0.72, 0.182)
+    | align(z, center, 0.186)
+    | mat("coin_relief_2", color=(0.99, 0.88, 0.50), metallic=0.93, roughness=0.16)

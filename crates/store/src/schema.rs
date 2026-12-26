@@ -1,0 +1,117 @@
+//! SQLite schema migrations for Mise.
+
+use mise_core::MiseError;
+use rusqlite::Connection;
+
+use crate::storage_err;
+
+const SCHEMA_V1: &str = "
+CREATE TABLE IF NOT EXISTS recipes (
+    id TEXT PRIMARY KEY NOT NULL,
+    title TEXT NOT NULL,
+    subtitle TEXT,
+    base_servings REAL NOT NULL,
+    cover_media_id TEXT,
+    visibility TEXT NOT NULL DEFAULT 'private',
+    origin_json TEXT NOT NULL,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ingredient_lines (
+    id TEXT PRIMARY KEY NOT NULL,
+    recipe_id TEXT NOT NULL,
+    group_name TEXT,
+    name TEXT NOT NULL,
+    quantity REAL,
+    unit TEXT,
+    note TEXT,
+    position REAL NOT NULL,
+    FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS cook_steps (
+    id TEXT PRIMARY KEY NOT NULL,
+    recipe_id TEXT NOT NULL,
+    instruction TEXT NOT NULL,
+    position REAL NOT NULL,
+    media_id TEXT,
+    ingredient_ids_json TEXT NOT NULL DEFAULT '[]',
+    suggested_duration_secs INTEGER,
+    FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS collections (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recipe_collections (
+    recipe_id TEXT NOT NULL,
+    collection_id TEXT NOT NULL,
+    PRIMARY KEY (recipe_id, collection_id),
+    FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE,
+    FOREIGN KEY (collection_id) REFERENCES collections(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS cook_logs (
+    id TEXT PRIMARY KEY NOT NULL,
+    recipe_id TEXT NOT NULL,
+    cooked_at_ms INTEGER NOT NULL,
+    rating INTEGER,
+    notes TEXT NOT NULL DEFAULT '',
+    media_ids_json TEXT NOT NULL DEFAULT '[]',
+    FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS media_assets (
+    id TEXT PRIMARY KEY NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    mime_type TEXT NOT NULL,
+    byte_len INTEGER NOT NULL,
+    placeholder_hex TEXT,
+    created_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sync_field_state (
+    entity_kind TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    parent_id TEXT,
+    field TEXT NOT NULL,
+    value_json TEXT NOT NULL,
+    hlc_physical INTEGER NOT NULL,
+    hlc_logical INTEGER NOT NULL,
+    hlc_node_id TEXT NOT NULL,
+    PRIMARY KEY (entity_kind, entity_id, field)
+);
+
+CREATE TABLE IF NOT EXISTS sync_outbox (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_kind TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    parent_id TEXT,
+    field TEXT NOT NULL,
+    value_json TEXT NOT NULL,
+    hlc_physical INTEGER NOT NULL,
+    hlc_logical INTEGER NOT NULL,
+    hlc_node_id TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sync_meta (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_recipes_updated ON recipes(updated_at_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_ingredients_recipe ON ingredient_lines(recipe_id, position ASC);
+CREATE INDEX IF NOT EXISTS idx_steps_recipe ON cook_steps(recipe_id, position ASC);
+CREATE INDEX IF NOT EXISTS idx_recipe_collections_collection ON recipe_collections(collection_id);
+CREATE INDEX IF NOT EXISTS idx_cook_logs_recipe ON cook_logs(recipe_id, cooked_at_ms DESC);
+";
+
+pub(crate) fn apply_migrations(conn: &Connection) -> Result<(), MiseError> {
+    conn.execute_batch(SCHEMA_V1).map_err(storage_err)
+}

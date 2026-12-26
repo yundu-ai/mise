@@ -1,0 +1,68 @@
+# Origami Paper Plane (carrier 1 / m08)
+# Z-up coordinate system: nose points toward +Y, wings span X, keel drops along -Z.
+# Built from crisp watertight lofted paper prisms with real thickness and zero pinched seams.
+
+units("m")
+
+wing_rear_y = -0.80
+nose_y = 0.94
+keel_depth = 0.31
+
+# Subtle origami paper palette (matte, distinct names for clean glTF export)
+def paper_top(m, name) = m | mat(name, color=(0.955, 0.958, 0.948), metallic=0.0, roughness=0.88)
+def paper_fold(m, name) = m | mat(name, color=(0.875, 0.892, 0.918), metallic=0.0, roughness=0.90)
+def paper_spine(m, name) = m | mat(name, color=(0.810, 0.832, 0.868), metallic=0.0, roughness=0.92)
+
+# Note: loft() sweeps along Z; rot(-90, 0, 0) maps local Z -> +Y and local Y -> +Z (wait: local (x, y, z) -> (x, z, -y)).
+# So use local y = -world_z in each section for exact predictable world heights.
+
+# Right delta wing (dihedral rising from center ridge to wingtip with sleek thickness)
+wing_right = loft([
+    (wing_rear_y, [(-0.008, -0.014), (0.720, -0.158), (0.724, -0.136), (-0.008, 0.008)]),
+    (-0.10,       [(-0.008, -0.026), (0.440, -0.114), (0.444, -0.094), (-0.008, -0.004)]),
+    (0.48,        [(-0.006, -0.036), (0.195, -0.072), (0.198, -0.054), (-0.006, -0.014)]),
+    (nose_y,      [(-0.004, -0.036), (0.022, -0.042), (0.024, -0.026), (-0.004, -0.020)])
+], segs=12) | rot(-90, 0, 0) | paper_top("paper_wing_r")
+
+wing_left = loft([
+    (wing_rear_y, [(0.008, -0.014), (-0.720, -0.158), (-0.724, -0.136), (0.008, 0.008)]),
+    (-0.10,       [(0.008, -0.026), (-0.440, -0.114), (-0.444, -0.094), (0.008, -0.004)]),
+    (0.48,        [(0.006, -0.036), (-0.195, -0.072), (-0.198, -0.054), (0.006, -0.014)]),
+    (nose_y,      [(0.004, -0.036), (-0.022, -0.042), (-0.024, -0.026), (0.004, -0.020)])
+], segs=12) | rot(-90, 0, 0) | paper_top("paper_wing_l")
+
+# Separate upturned winglet tabs along outer trailing-to-leading wing edges (clean overlap, zero shared edge)
+winglet_right = loft([
+    (wing_rear_y + 0.02, [(0.692, -0.146), (0.716, -0.152), (0.752, -0.214), (0.728, -0.210)]),
+    (-0.10,              [(0.418, -0.104), (0.440, -0.108), (0.464, -0.152), (0.442, -0.148)]),
+    (0.48,               [(0.178, -0.064), (0.196, -0.068), (0.208, -0.088), (0.190, -0.084)])
+], segs=12) | rot(-90, 0, 0) | paper_fold("paper_winglet_r")
+
+winglet_left = loft([
+    (wing_rear_y + 0.02, [(-0.692, -0.146), (-0.716, -0.152), (-0.752, -0.214), (-0.728, -0.210)]),
+    (-0.10,              [(-0.418, -0.104), (-0.440, -0.108), (-0.464, -0.152), (-0.442, -0.148)]),
+    (0.48,               [(-0.178, -0.064), (-0.196, -0.068), (-0.208, -0.088), (-0.190, -0.084)])
+], segs=12) | rot(-90, 0, 0) | paper_fold("paper_winglet_l")
+
+# Inner folded V-keel walls dipping cleanly beneath the wings
+keel_right = loft([
+    (wing_rear_y + 0.01, [(0.002, keel_depth), (0.022, keel_depth), (0.062, -0.008), (0.042, -0.008)]),
+    (-0.10,              [(0.002, keel_depth * 0.68), (0.020, keel_depth * 0.68), (0.048, -0.018), (0.028, -0.018)]),
+    (0.48,               [(0.002, keel_depth * 0.26), (0.016, keel_depth * 0.26), (0.030, -0.026), (0.014, -0.026)]),
+    (nose_y - 0.02,      [(0.002, 0.006), (0.010, 0.006), (0.016, -0.026), (0.006, -0.026)])
+], segs=12) | rot(-90, 0, 0) | paper_fold("paper_keel_r")
+
+keel_left = loft([
+    (wing_rear_y + 0.01, [(-0.002, keel_depth), (-0.022, keel_depth), (-0.062, -0.008), (-0.042, -0.008)]),
+    (-0.10,              [(-0.002, keel_depth * 0.68), (-0.020, keel_depth * 0.68), (-0.048, -0.018), (-0.028, -0.018)]),
+    (0.48,               [(-0.002, keel_depth * 0.26), (-0.016, keel_depth * 0.26), (-0.030, -0.026), (-0.014, -0.026)]),
+    (nose_y - 0.02,      [(-0.002, 0.006), (-0.010, 0.006), (-0.016, -0.026), (-0.006, -0.026)])
+], segs=12) | rot(-90, 0, 0) | paper_fold("paper_keel_l")
+
+# Center folded spine ridge uniting both keel halves
+center_spine = loft([
+    (wing_rear_y + 0.01, [(-0.014, -0.012), (0.014, -0.012), (0.010, keel_depth + 0.010), (-0.010, keel_depth + 0.010)]),
+    (-0.10,              [(-0.013, -0.022), (0.013, -0.022), (0.009, keel_depth * 0.68 + 0.008), (-0.009, keel_depth * 0.68 + 0.008)]),
+    (0.48,               [(-0.011, -0.028), (0.011, -0.028), (0.008, keel_depth * 0.26 + 0.006), (-0.008, keel_depth * 0.26 + 0.006)]),
+    (nose_y - 0.016,     [(-0.005, -0.026), (0.005, -0.026), (0.004, -0.004), (-0.004, -0.004)])
+], segs=12) | rot(-90, 0, 0) | paper_spine("paper_spine")

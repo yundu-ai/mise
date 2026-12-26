@@ -1,0 +1,23 @@
+[package]
+name = "mise-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "mise"
+path = "src/main.rs"
+
+[dependencies]
+ironside-ui = { workspace = true, features = ["desktop-winit", "bitmap"] }
+mise-app.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+ironside-core.workspace = true
+ironside-render-gpu.workspace = true
+ironside-render-software.workspace = true

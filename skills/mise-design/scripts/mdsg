@@ -1,0 +1,802 @@
+#!/usr/bin/env python3
+"""mdsg — Composable CLI for Mise design tokens & multi-viewport visual QA.
+
+Designed per clig.dev (Command Line Interface Guidelines) and cli-creator:
+- Human-readable output by default (TTY/NO_COLOR aware); strict JSON on stdout with `--json`
+- Diagnostics, progress, and human errors on stderr only
+- Composable noun + verb subcommands: doctor, tokens, screens, audit, screenshots, raw
+- Deterministic exit codes (0 ok, 2 usage, 3 env, 4 not-found, 5 check-failed, 130 SIGINT)
+- Offline-only, zero credentials, zero third-party Python dependencies
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import re
+import shutil
+import signal
+import subprocess
+import sys
+from typing import Any
+
+VERSION = "0.3.0"
+
+EXIT_OK = 0
+EXIT_USAGE = 2
+EXIT_ENV = 3
+EXIT_NOT_FOUND = 4
+EXIT_CHECK_FAILED = 5
+EXIT_SIGINT = 130
+
+ALLOWED_RAW_CARGO = frozenset({"check", "clippy", "metadata", "test", "tree"})
+
+SCREENS: list[dict[str, Any]] = [
+    {
+        "id": "library",
+        "label": "Library",
+        "canonical_layout": "Feed",
+        "compact": "1-column vertical card stack (16pt margins)",
+        "expanded": "2-3 column equal-width card grid (24pt pane gap)",
+    },
+    {
+        "id": "detail",
+        "label": "Recipe",
+        "canonical_layout": "Supporting Pane",
+        "compact": "Stacked hero -> Ingredients -> Instructions",
+        "expanded": "Side-by-side Ingredients supporting pane + Instructions primary pane",
+    },
+    {
+        "id": "cooking",
+        "label": "Cook",
+        "canonical_layout": "Focused Single",
+        "compact": "Full-width kitchen focus + 48pt timer action",
+        "expanded": "Centered 720pt reading measure + 48pt timer action",
+    },
+    {
+        "id": "edit",
+        "label": "Edit",
+        "canonical_layout": "Focused Form",
+        "compact": "Full-width native OS controls (44pt min height)",
+        "expanded": "Centered 720pt form container (480pt max field width)",
+    },
+    {
+        "id": "drafts",
+        "label": "AI Drafts",
+        "canonical_layout": "List / Feed",
+        "compact": "Single-column approval cards with wrapping actions",
+        "expanded": "Centered 720pt review stack with Accept/Discard contrast",
+    },
+]
+
+MAGIC_RULES: list[tuple[str, re.Pattern[str], str]] = [
+    (
+        "no-raw-color",
+        re.compile(r"\bColor::rgb[a]?\s*\("),
+        "Use EditorialPalette / Elevation tokens instead of raw Color::rgb(a)",
+    ),
+    (
+        "no-raw-font-size",
+        re.compile(r"\bfont_size\s*:\s*Some\(\s*\d"),
+        "Use Typography::*.with_color(...) instead of raw font_size literals",
+    ),
+    (
+        "no-raw-corner-radius",
+        re.compile(r"\bcorner_radius\s*:\s*Some\(\s*\d"),
+        "Use Radius::* tokens instead of raw corner_radius literals",
+    ),
+    (
+        "no-raw-gap",
+        re.compile(r"\bgap\s*:\s*(?!0\.0\b)\d"),
+        "Use Space::* or LayoutMetrics::*_gap instead of raw gap literals",
+    ),
+    (
+        "no-raw-insets",
+        re.compile(r"\bInsets::(?:all|new)\(\s*\d"),
+        "Use Space::* / ControlSize::PILL_PADDING / LayoutMetrics insets",
+    ),
+    (
+        "no-raw-line-height",
+        re.compile(r"\bline_height\s*:\s*Some\(\s*\d"),
+        "Use Typography::*.with_color(...) so line_height converts to Ironside ratio",
+    ),
+]
+
+
+class Palette:
+    """ANSI color helper respecting TTY, NO_COLOR, TERM=dumb, and --no-color (clig.dev)."""
+
+    def __init__(self, stream: Any, no_color_flag: bool) -> None:
+        disabled = (
+            no_color_flag
+            or bool(os.environ.get("NO_COLOR", ""))
+            or bool(os.environ.get("MDSG_NO_COLOR", ""))
+            or os.environ.get("TERM", "") == "dumb"
+            or not getattr(stream, "isatty", lambda: False)()
+        )
+        self.enabled = not disabled
+
+    def style(self, text: str, code: str) -> str:
+        return f"\033[{code}m{text}\033[0m" if self.enabled else text
+
+    def bold(self, text: str) -> str:
+        return self.style(text, "1")
+
+    def dim(self, text: str) -> str:
+        return self.style(text, "2")
+
+    def green(self, text: str) -> str:
+        return self.style(text, "32")
+
+    def red(self, text: str) -> str:
+        return self.style(text, "31")
+
+    def yellow(self, text: str) -> str:
+        return self.style(text, "33")
+
+
+class CliContext:
+    def __init__(self, args: argparse.Namespace) -> None:
+        self.as_json: bool = bool(args.as_json)
+        self.quiet: bool = bool(args.quiet)
+        self.verbose: bool = bool(args.verbose)
+        self.no_color: bool = bool(args.no_color)
+        self.repo_arg: str | None = args.repo
+        self.out_color = Palette(sys.stdout, self.no_color or self.as_json)
+        self.err_color = Palette(sys.stderr, self.no_color)
+
+    def info(self, msg: str) -> None:
+        if not self.quiet and self.verbose:
+            print(self.err_color.dim(f"[mdsg] {msg}"), file=sys.stderr)
+
+    def emit_ok(self, command: str, data: dict[str, Any], human_lines: list[str]) -> int:
+        if self.as_json:
+            payload = {"ok": True, "command": command, "version": VERSION, "data": data}
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        elif not self.quiet:
+            for line in human_lines:
+                print(line)
+        return EXIT_OK
+
+    def emit_err(
+        self,
+        command: str,
+        code: str,
+        message: str,
+        exit_code: int,
+        suggestion: str | None = None,
+        details: Any = None,
+    ) -> int:
+        err_obj: dict[str, Any] = {"code": code, "message": message}
+        if suggestion:
+            err_obj["suggestion"] = suggestion
+        if details is not None:
+            err_obj["details"] = details
+        if self.as_json:
+            payload = {"ok": False, "command": command, "version": VERSION, "error": err_obj}
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"{self.err_color.red('error')} [{code}]: {message}",
+                file=sys.stderr,
+            )
+            if suggestion:
+                print(f"{self.err_color.dim('hint:')} {suggestion}", file=sys.stderr)
+        return exit_code
+
+
+def find_repo_root(explicit: str | None) -> pathlib.Path | None:
+    if explicit:
+        p = pathlib.Path(explicit).expanduser().resolve()
+        return p if (p / "crates" / "app" / "src" / "theme" / "tokens.rs").is_file() else None
+    env_root = os.environ.get("MISE_REPO_ROOT")
+    if env_root:
+        p = pathlib.Path(env_root).expanduser().resolve()
+        if (p / "crates" / "app" / "src" / "theme" / "tokens.rs").is_file():
+            return p
+    for start in (pathlib.Path.cwd().resolve(), pathlib.Path(__file__).resolve().parent):
+        for cur in (start, *start.parents):
+            if (cur / "crates" / "app" / "src" / "theme" / "tokens.rs").is_file():
+                return cur
+    return None
+
+
+def locate_design_doc(repo: pathlib.Path) -> pathlib.Path | None:
+    for rel in ("docs/designs/DESIGN.md", "DESIGN.md"):
+        candidate = repo / rel
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def parse_tokens(repo: pathlib.Path) -> list[dict[str, str]]:
+    tokens_rs = repo / "crates" / "app" / "src" / "theme" / "tokens.rs"
+    layout_rs = repo / "crates" / "app" / "src" / "theme" / "layout.rs"
+    sources = [
+        (tokens_rs, "space", "Space"),
+        (tokens_rs, "radius", "Radius"),
+        (tokens_rs, "typography", "Typography"),
+        (tokens_rs, "motion", "Motion"),
+        (tokens_rs, "control_size", "ControlSize"),
+        (layout_rs, "breakpoints", "WindowSizeClass"),
+    ]
+    items: list[dict[str, str]] = []
+    cache: dict[pathlib.Path, str] = {}
+    for path, category, struct_name in sources:
+        if not path.is_file():
+            continue
+        src = cache.setdefault(path, path.read_text(encoding="utf-8"))
+        m = re.search(rf"impl\s+{struct_name}\s*\{{(.*?)\n\}}", src, re.S)
+        if not m:
+            continue
+        for cm in re.finditer(r"pub\s+const\s+([A-Z0-9_]+)\s*:\s*([^=]+)=\s*([^;]+);", m.group(1)):
+            items.append(
+                {
+                    "id": f"{struct_name}::{cm.group(1)}",
+                    "category": category,
+                    "type": " ".join(cm.group(2).split()),
+                    "value": " ".join(cm.group(3).split()),
+                    "source": path.relative_to(repo).as_posix(),
+                }
+            )
+    return items
+
+
+def cmd_doctor(ctx: CliContext) -> int:
+    repo = find_repo_root(ctx.repo_arg)
+    if repo is None:
+        return ctx.emit_err(
+            "doctor",
+            "repo_not_found",
+            "Could not locate the Mise repository root.",
+            EXIT_ENV,
+            suggestion="Pass --repo /path/to/mise or export MISE_REPO_ROOT=/path/to/mise.",
+        )
+    design_doc = locate_design_doc(repo)
+    theme_dir = repo / "crates" / "app" / "src" / "theme"
+    render_example = repo / "apps" / "desktop" / "examples" / "render_audit.rs"
+    cargo_bin = shutil.which("cargo")
+    missing = [
+        name
+        for name, ok in (
+            ("docs/designs/DESIGN.md", design_doc is not None),
+            ("crates/app/src/theme", theme_dir.is_dir()),
+            ("apps/desktop/examples/render_audit.rs", render_example.is_file()),
+            ("cargo", cargo_bin is not None),
+        )
+        if not ok
+    ]
+    ready = not missing
+    data = {
+        "mode": "offline",
+        "auth_required": False,
+        "ready": ready,
+        "missing": missing,
+        "repo_root": str(repo),
+        "design_doc": str(design_doc) if design_doc else None,
+        "theme_dir": str(theme_dir) if theme_dir.is_dir() else None,
+        "render_example": str(render_example) if render_example.is_file() else None,
+        "cargo": cargo_bin,
+        "python": sys.executable,
+    }
+    if not ready:
+        return ctx.emit_err(
+            "doctor",
+            "environment_incomplete",
+            f"Missing required components: {', '.join(missing)}",
+            EXIT_ENV,
+            suggestion="Verify Rust cargo is installed and run from a complete Mise checkout.",
+            details=data,
+        )
+    c = ctx.out_color
+    lines = [
+        f"{c.green('OK')} mdsg {VERSION} (offline, no auth required)",
+        f"  repo:       {repo}",
+        f"  design doc: {design_doc}",
+        f"  theme dir:  {theme_dir}",
+        f"  cargo:      {cargo_bin}",
+    ]
+    return ctx.emit_ok("doctor", data, lines)
+
+
+def require_repo(ctx: CliContext, command: str) -> pathlib.Path | None:
+    repo = find_repo_root(ctx.repo_arg)
+    if repo is None:
+        ctx.emit_err(
+            command,
+            "repo_not_found",
+            "Could not locate the Mise repository root.",
+            EXIT_ENV,
+            suggestion="Pass --repo /path/to/mise or export MISE_REPO_ROOT=/path/to/mise.",
+        )
+    return repo
+
+
+def cmd_tokens_list(ctx: CliContext, category: str | None, limit: int | None) -> int:
+    repo = require_repo(ctx, "tokens list")
+    if repo is None:
+        return EXIT_ENV
+    items = parse_tokens(repo)
+    if category:
+        items = [t for t in items if t["category"] == category]
+    total = len(items)
+    if limit is not None and limit >= 0:
+        items = items[:limit]
+    data = {"total": total, "returned": len(items), "tokens": items}
+    c = ctx.out_color
+    lines = [c.bold(f"Mise Design Tokens ({len(items)}/{total})")]
+    for t in items:
+        lines.append(f"  {c.bold(t['id']):<36} {c.dim(t['category']):<14} {t['value']}")
+    return ctx.emit_ok("tokens list", data, lines)
+
+
+def cmd_tokens_get(ctx: CliContext, token_id: str) -> int:
+    repo = require_repo(ctx, "tokens get")
+    if repo is None:
+        return EXIT_ENV
+    items = parse_tokens(repo)
+    needle = token_id.lower()
+    exact = [t for t in items if t["id"].lower() == needle]
+    if not exact:
+        return ctx.emit_err(
+            "tokens get",
+            "token_not_found",
+            f"Design token '{token_id}' was not found.",
+            EXIT_NOT_FOUND,
+            suggestion="Run `mdsg tokens list` to see all valid token IDs (e.g. Space::MD).",
+        )
+    t = exact[0]
+    lines = [
+        f"{ctx.out_color.bold(t['id'])} ({t['category']})",
+        f"  type:   {t['type']}",
+        f"  value:  {t['value']}",
+        f"  source: {t['source']}",
+    ]
+    return ctx.emit_ok("tokens get", {"token": t}, lines)
+
+
+def cmd_screens_list(ctx: CliContext) -> int:
+    data = {"count": len(SCREENS), "screens": SCREENS}
+    c = ctx.out_color
+    lines = [c.bold(f"Mise Screens ({len(SCREENS)})")]
+    for s in SCREENS:
+        lines.append(f"  {c.bold(s['id']):<10} {s['label']:<10} [{s['canonical_layout']}]")
+        lines.append(f"             {c.dim('compact:')}  {s['compact']}")
+        lines.append(f"             {c.dim('expanded:')} {s['expanded']}")
+    return ctx.emit_ok("screens list", data, lines)
+
+
+def cmd_audit_run(ctx: CliContext, path_filter: str | None, limit: int | None) -> int:
+    repo = require_repo(ctx, "audit run")
+    if repo is None:
+        return EXIT_ENV
+    target = (repo / path_filter).resolve() if path_filter else (repo / "crates" / "app" / "src")
+    if not target.exists():
+        return ctx.emit_err(
+            "audit run",
+            "path_not_found",
+            f"Audit target path does not exist: {target}",
+            EXIT_NOT_FOUND,
+            suggestion="Pass a path relative to the Mise repo, e.g. --path crates/app/src/views.",
+        )
+    files = [target] if target.is_file() else sorted(target.rglob("*.rs"))
+    violations: list[dict[str, Any]] = []
+    scanned = 0
+    for path in files:
+        rel = path.relative_to(repo).as_posix()
+        if "/theme/" in rel or rel.endswith("/tests.rs") or rel.endswith("_tests.rs"):
+            continue
+        scanned += 1
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            stripped = line.strip()
+            if stripped.startswith("//"):
+                continue
+            for rule_id, pattern, hint in MAGIC_RULES:
+                if pattern.search(line):
+                    violations.append(
+                        {
+                            "file": rel,
+                            "line": lineno,
+                            "rule": rule_id,
+                            "hint": hint,
+                            "excerpt": stripped,
+                        }
+                    )
+    total = len(violations)
+    shown = violations[:limit] if (limit is not None and limit >= 0) else violations
+    data = {"scanned_files": scanned, "violation_count": total, "violations": shown}
+    if total > 0:
+        return ctx.emit_err(
+            "audit run",
+            "design_token_violations",
+            f"Found {total} hardcoded UI literal(s) across {scanned} file(s).",
+            EXIT_CHECK_FAILED,
+            suggestion="Replace literals with Space/Radius/Typography/EditorialPalette tokens.",
+            details=data,
+        )
+    lines = [
+        f"{ctx.out_color.green('PASS')} audited {scanned} file(s), 0 hardcoded UI literal violations."
+    ]
+    return ctx.emit_ok("audit run", data, lines)
+
+
+def cmd_screenshots_render(
+    ctx: CliContext, out: str | None, viewport: str, dry_run: bool
+) -> int:
+    repo = require_repo(ctx, "screenshots render")
+    if repo is None:
+        return EXIT_ENV
+    out_dir = (
+        pathlib.Path(out).expanduser().resolve()
+        if out
+        else (repo / ".scratch" / "visual-audit").resolve()
+    )
+    cargo_cmd = [
+        "cargo",
+        "run",
+        "-p",
+        "mise-desktop",
+        "--example",
+        "render_audit",
+        "--offline",
+        "--",
+        str(out_dir),
+    ]
+    if dry_run:
+        data = {
+            "dry_run": True,
+            "viewport": viewport,
+            "output_dir": str(out_dir),
+            "command": cargo_cmd,
+        }
+        lines = [
+            f"{ctx.out_color.yellow('DRY-RUN')} would render '{viewport}' screenshots into {out_dir}",
+            f"  cmd: {' '.join(cargo_cmd)}",
+        ]
+        return ctx.emit_ok("screenshots render", data, lines)
+
+    ctx.info(f"running {' '.join(cargo_cmd)}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.run(cargo_cmd, cwd=repo, capture_output=True, text=True)
+    if proc.returncode != 0:
+        return ctx.emit_err(
+            "screenshots render",
+            "render_failed",
+            (proc.stderr or proc.stdout).strip(),
+            EXIT_CHECK_FAILED,
+            suggestion="Run `mdsg doctor` and ensure `cargo build -p mise-desktop --offline` succeeds.",
+        )
+    backend = "unknown"
+    screenshots: list[dict[str, Any]] = []
+    for line in proc.stdout.splitlines():
+        if line.startswith("backend: "):
+            backend = line.removeprefix("backend: ").strip()
+        elif line.startswith("rendered "):
+            m = re.match(r"rendered\s+(\S+)\s+\((\d+)x(\d+)\s+@([\d.]+)x\)", line.strip())
+            if m:
+                fp = pathlib.Path(m.group(1))
+                if not fp.is_absolute():
+                    fp = (repo / fp).resolve()
+                w, h, scale = int(m.group(2)), int(m.group(3)), float(m.group(4))
+                kind = "mobile" if w < 600 else "desktop"
+                if viewport != "all" and kind != viewport:
+                    continue
+                screenshots.append(
+                    {
+                        "path": str(fp),
+                        "bytes": fp.stat().st_size if fp.is_file() else 0,
+                        "viewport": kind,
+                        "width": w,
+                        "height": h,
+                        "scale": scale,
+                    }
+                )
+    data = {
+        "backend": backend,
+        "output_dir": str(out_dir),
+        "count": len(screenshots),
+        "screenshots": screenshots,
+        "next_step": "Inspect every PNG against skills/mise-design/references/visual-checklist.md.",
+    }
+    c = ctx.out_color
+    lines = [f"{c.green('OK')} rendered {len(screenshots)} screenshot(s) via {backend}:"]
+    for s in screenshots:
+        lines.append(
+            f"  {s['path']} ({s['width']}x{s['height']} @{s['scale']}x, {s['bytes']} bytes)"
+        )
+    return ctx.emit_ok("screenshots render", data, lines)
+
+
+def cmd_raw_run(ctx: CliContext, cargo_args: list[str]) -> int:
+    repo = require_repo(ctx, "raw run")
+    if repo is None:
+        return EXIT_ENV
+    if not cargo_args:
+        return ctx.emit_err(
+            "raw run",
+            "missing_arguments",
+            "No cargo subcommand provided.",
+            EXIT_USAGE,
+            suggestion="Example: `mdsg --json raw run test -p mise-app --offline`",
+        )
+    subcmd = cargo_args[0]
+    if subcmd not in ALLOWED_RAW_CARGO:
+        return ctx.emit_err(
+            "raw run",
+            "disallowed_raw_command",
+            f"Raw escape hatch only allows read-only cargo diagnostics: {sorted(ALLOWED_RAW_CARGO)}.",
+            EXIT_USAGE,
+            suggestion="Use `test`, `check`, `clippy`, `metadata`, or `tree`.",
+        )
+    full_cmd = ["cargo", *cargo_args]
+    ctx.info(f"raw exec: {' '.join(full_cmd)}")
+    proc = subprocess.run(full_cmd, cwd=repo, capture_output=True, text=True)
+    data = {
+        "command": full_cmd,
+        "exit_code": proc.returncode,
+        "stdout": proc.stdout,
+        "stderr": proc.stderr,
+    }
+    if proc.returncode != 0:
+        return ctx.emit_err(
+            "raw run",
+            "raw_command_failed",
+            f"`{' '.join(full_cmd)}` exited with code {proc.returncode}.",
+            EXIT_CHECK_FAILED,
+            details=data,
+        )
+    lines = [proc.stdout.rstrip()] if proc.stdout.strip() else [f"OK: {' '.join(full_cmd)}"]
+    return ctx.emit_ok("raw run", data, lines)
+
+
+def cmd_check(ctx: CliContext, out: str | None) -> int:
+    repo = require_repo(ctx, "check")
+    if repo is None:
+        return EXIT_ENV
+
+    target = repo / "crates" / "app" / "src"
+    violations: list[dict[str, Any]] = []
+    scanned = 0
+    for path in sorted(target.rglob("*.rs")):
+        rel = path.relative_to(repo).as_posix()
+        if "/theme/" in rel or rel.endswith("/tests.rs") or rel.endswith("_tests.rs"):
+            continue
+        scanned += 1
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            stripped = line.strip()
+            if stripped.startswith("//"):
+                continue
+            for rule_id, pattern, hint in MAGIC_RULES:
+                if pattern.search(line):
+                    violations.append(
+                        {
+                            "file": rel,
+                            "line": lineno,
+                            "rule": rule_id,
+                            "hint": hint,
+                            "excerpt": stripped,
+                        }
+                    )
+    if violations:
+        return ctx.emit_err(
+            "check",
+            "design_token_violations",
+            f"Audit failed with {len(violations)} hardcoded UI literal(s).",
+            EXIT_CHECK_FAILED,
+            suggestion="Replace literals with mise_app::theme tokens and re-run `mdsg --json check`.",
+            details={"scanned_files": scanned, "violations": violations},
+        )
+
+    test_cmd = ["cargo", "test", "-p", "mise-app", "--offline"]
+    ctx.info(f"running {' '.join(test_cmd)}")
+    test_proc = subprocess.run(test_cmd, cwd=repo, capture_output=True, text=True)
+    if test_proc.returncode != 0:
+        return ctx.emit_err(
+            "check",
+            "unit_tests_failed",
+            (test_proc.stderr or test_proc.stdout).strip(),
+            EXIT_CHECK_FAILED,
+            suggestion="Fix failing `mise-app` tests and re-run `mdsg --json check`.",
+        )
+
+    out_dir = (
+        pathlib.Path(out).expanduser().resolve()
+        if out
+        else (repo / ".scratch" / "visual-audit").resolve()
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    render_cmd = [
+        "cargo",
+        "run",
+        "-p",
+        "mise-desktop",
+        "--example",
+        "render_audit",
+        "--offline",
+        "--",
+        str(out_dir),
+    ]
+    ctx.info(f"running {' '.join(render_cmd)}")
+    render_proc = subprocess.run(render_cmd, cwd=repo, capture_output=True, text=True)
+    if render_proc.returncode != 0:
+        return ctx.emit_err(
+            "check",
+            "render_failed",
+            (render_proc.stderr or render_proc.stdout).strip(),
+            EXIT_CHECK_FAILED,
+            suggestion="Run `mdsg doctor` and inspect `cargo build -p mise-desktop --offline`.",
+        )
+    backend = "unknown"
+    screenshots: list[dict[str, Any]] = []
+    for line in render_proc.stdout.splitlines():
+        if line.startswith("backend: "):
+            backend = line.removeprefix("backend: ").strip()
+        elif line.startswith("rendered "):
+            m = re.match(r"rendered\s+(\S+)\s+\((\d+)x(\d+)\s+@([\d.]+)x\)", line.strip())
+            if m:
+                fp = pathlib.Path(m.group(1))
+                if not fp.is_absolute():
+                    fp = (repo / fp).resolve()
+                w, h, scale = int(m.group(2)), int(m.group(3)), float(m.group(4))
+                screenshots.append(
+                    {
+                        "path": str(fp),
+                        "bytes": fp.stat().st_size if fp.is_file() else 0,
+                        "viewport": "mobile" if w < 600 else "desktop",
+                        "width": w,
+                        "height": h,
+                        "scale": scale,
+                    }
+                )
+    data = {
+        "audit": {"scanned_files": scanned, "violation_count": 0},
+        "tests": {"crate": "mise-app", "passed": True},
+        "screenshots": {
+            "backend": backend,
+            "output_dir": str(out_dir),
+            "count": len(screenshots),
+            "items": screenshots,
+        },
+        "next_step": "Inspect every PNG against skills/mise-design/references/visual-checklist.md.",
+    }
+    c = ctx.out_color
+    lines = [
+        f"{c.green('PASS')} mdsg check ({scanned} files audited, mise-app tests ok, {len(screenshots)} PNGs via {backend})"
+    ]
+    for s in screenshots:
+        lines.append(f"  {s['path']} ({s['width']}x{s['height']} @{s['scale']}x)")
+    return ctx.emit_ok("check", data, lines)
+
+
+def add_global_flags(p: argparse.ArgumentParser, suppress_defaults: bool = False) -> None:
+    d = argparse.SUPPRESS if suppress_defaults else False
+    d_none = argparse.SUPPRESS if suppress_defaults else None
+    p.add_argument("--json", action="store_true", dest="as_json", default=d, help="Emit machine-readable JSON on stdout")
+    p.add_argument("-q", "--quiet", action="store_true", default=d, help="Suppress non-error human output")
+    p.add_argument("-v", "--verbose", action="store_true", default=d, help="Print diagnostic trace to stderr")
+    p.add_argument("--no-color", action="store_true", default=d, help="Disable ANSI colors (also respects NO_COLOR)")
+    p.add_argument("--repo", default=d_none, help="Explicit path to Mise repository root (default: auto-detect)")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    examples = (
+        "Examples:\n"
+        "  mdsg doctor\n"
+        "  mdsg --json tokens list --category space\n"
+        "  mdsg --json tokens get Typography::DISPLAY\n"
+        "  mdsg --json audit run\n"
+        "  mdsg --json screenshots render --viewport mobile --out .scratch/visual-audit\n"
+        "  mdsg --json check\n"
+        "  mdsg --json raw run test -p mise-app --offline\n"
+    )
+    p = argparse.ArgumentParser(
+        prog="mdsg",
+        description="Composable CLI for Mise design tokens, static token audits, and 2x Retina visual QA.",
+        epilog=examples,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("-V", "--version", action="version", version=f"%(prog)s {VERSION}")
+    add_global_flags(p, suppress_defaults=False)
+
+    sub = p.add_subparsers(dest="group")
+
+    p_doc = sub.add_parser("doctor", help="Verify repo root, DESIGN.md, theme tokens, and cargo (offline)")
+    add_global_flags(p_doc, suppress_defaults=True)
+
+    p_tok = sub.add_parser("tokens", help="Discover and inspect registered Design Tokens")
+    add_global_flags(p_tok, suppress_defaults=True)
+    tok_sub = p_tok.add_subparsers(dest="action")
+    p_tok_list = tok_sub.add_parser("list", help="List Design Tokens (filterable by category & limit)")
+    add_global_flags(p_tok_list, suppress_defaults=True)
+    p_tok_list.add_argument("--category", choices=("space", "radius", "typography", "motion", "control_size", "breakpoints"))
+    p_tok_list.add_argument("--limit", type=int, help="Maximum number of tokens to return")
+    p_tok_get = tok_sub.add_parser("get", help="Fetch one exact Design Token by ID (e.g. Space::MD)")
+    add_global_flags(p_tok_get, suppress_defaults=True)
+    p_tok_get.add_argument("token_id", help="Exact token identifier, e.g. Space::MD or Typography::DISPLAY")
+
+    p_scr = sub.add_parser("screens", help="Discover Mise screens and their Canonical Layout mappings")
+    add_global_flags(p_scr, suppress_defaults=True)
+    scr_sub = p_scr.add_subparsers(dest="action")
+    p_scr_list = scr_sub.add_parser("list", help="List all Mise screens and responsive rules")
+    add_global_flags(p_scr_list, suppress_defaults=True)
+
+    p_aud = sub.add_parser("audit", help="Scan crates/app/src for forbidden hardcoded UI literals")
+    add_global_flags(p_aud, suppress_defaults=True)
+    aud_sub = p_aud.add_subparsers(dest="action")
+    p_aud_run = aud_sub.add_parser("run", help="Run deterministic static token audit")
+    add_global_flags(p_aud_run, suppress_defaults=True)
+    p_aud_run.add_argument("--path", help="Optional repo-relative file or directory to scan")
+    p_aud_run.add_argument("--limit", type=int, help="Cap reported violations")
+
+    p_shot = sub.add_parser("screenshots", help="Render 2x Retina desktop & mobile audit screenshots")
+    add_global_flags(p_shot, suppress_defaults=True)
+    shot_sub = p_shot.add_subparsers(dest="action")
+    p_shot_ren = shot_sub.add_parser("render", help="Render PNG screenshots for visual inspection")
+    add_global_flags(p_shot_ren, suppress_defaults=True)
+    p_shot_ren.add_argument("--out", help="Output directory (default: .scratch/visual-audit)")
+    p_shot_ren.add_argument("--viewport", choices=("all", "desktop", "mobile"), default="all")
+    p_shot_ren.add_argument("-n", "--dry-run", action="store_true", help="Print planned render command without writing files")
+
+    p_raw = sub.add_parser("raw", help="Read-only escape hatch for cargo diagnostics")
+    add_global_flags(p_raw, suppress_defaults=True)
+    raw_sub = p_raw.add_subparsers(dest="action")
+    p_raw_run = raw_sub.add_parser("run", help="Run an allowlisted read-only cargo subcommand")
+    add_global_flags(p_raw_run, suppress_defaults=True)
+    p_raw_run.add_argument("cargo_args", nargs=argparse.REMAINDER, help="Cargo arguments (e.g. test -p mise-app --offline)")
+
+    p_chk = sub.add_parser("check", help="Workflow command: audit run + mise-app tests + screenshots render")
+    add_global_flags(p_chk, suppress_defaults=True)
+    p_chk.add_argument("--out", help="Output directory for rendered PNG screenshots")
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    signal.signal(signal.SIGINT, lambda *_: sys.exit(EXIT_SIGINT))
+    parser = build_parser()
+    raw_argv = sys.argv[1:] if argv is None else argv
+    if not raw_argv:
+        parser.print_help()
+        return EXIT_OK
+
+    args = parser.parse_args(raw_argv)
+    ctx = CliContext(args)
+
+    if args.group == "doctor":
+        return cmd_doctor(ctx)
+    if args.group == "tokens":
+        if args.action == "list":
+            return cmd_tokens_list(ctx, args.category, args.limit)
+        if args.action == "get":
+            return cmd_tokens_get(ctx, args.token_id)
+        parser.parse_args(["tokens", "--help"])
+    if args.group == "screens":
+        if args.action == "list":
+            return cmd_screens_list(ctx)
+        parser.parse_args(["screens", "--help"])
+    if args.group == "audit":
+        if args.action == "run":
+            return cmd_audit_run(ctx, args.path, args.limit)
+        parser.parse_args(["audit", "--help"])
+    if args.group == "screenshots":
+        if args.action == "render":
+            return cmd_screenshots_render(ctx, args.out, args.viewport, args.dry_run)
+        parser.parse_args(["screenshots", "--help"])
+    if args.group == "raw":
+        if args.action == "run":
+            cargo_args = list(args.cargo_args)
+            if cargo_args and cargo_args[0] == "--":
+                cargo_args = cargo_args[1:]
+            return cmd_raw_run(ctx, cargo_args)
+        parser.parse_args(["raw", "--help"])
+    if args.group == "check":
+        return cmd_check(ctx, args.out)
+
+    parser.print_help()
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

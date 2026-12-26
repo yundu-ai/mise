@@ -1,0 +1,121 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/svg/lockup-horizontal-color-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/logo/svg/lockup-horizontal-color.svg" />
+    <img alt="Mise" src="assets/logo/svg/lockup-horizontal-color.svg" width="220" />
+  </picture>
+</p>
+
+<p align="center">
+  <strong>纯原生、Local-First 的跨端私房食谱与 AI 厨师应用</strong><br />
+  基于 Rust 2024 与 <a href="../ironside">Ironside</a> 引擎构建 · 零 WebView / 零 DOM · 优先支持 macOS 与 iOS
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> · <strong>简体中文</strong>
+</p>
+
+---
+
+## 核心特性
+
+- **Local-First 单一真源**：本地 SQLite（`SAVEPOINT` 原子写）承载全部菜谱、合集与下厨记录；字段级 HLC-LWW 增量同步与先推后清 outbox，离线编辑自动收敛无冲突副本。
+- **双态食材与实时份量缩放**：结构化数值食材支持实时按目标份数缩放（`scale_ingredients`），同时完整保留“少许 / 适量”等非数值调味备注，不污染原始菜谱。
+- **Copy-on-Write 溯源与独立 `CookLog`**：Fork、导入或 AI 生成的菜谱均为独立副本并通过 `RecipeOrigin` 溯源；每次下厨心得独立追加为 `CookLog` 时间线，零污染菜谱本体。
+- **沉浸式做菜与全局计时托盘**：支持多道菜并行 `CookSession`、大字分步翻页（`PagedArrows`）、弧形刻度盘计时器设定（`ArcDial`）、多路并发 `CookingTimer` 与全页面常驻计时托盘。
+- **AI `RecipeDraft` 安全守卫**：AI/Agent 提议的菜谱必须先暂存为 `RecipeDraft` 并经人工确认或 `Approval` 核验后方可写入私房库，禁止静默篡改正式数据。
+- **便携 `.mise` 归档与内容寻址媒体**：图片按 SHA-256 存放在外部媒体目录（长边 ≤ 2048px 规范化、自动去重与可达性 GC）；支持 `.mise` ZIP（路径穿越防护 + CRC-32 校验）与 Markdown 双向导入导出。
+- **温暖编辑杂志风纯原生 UI**：自适应 Light（米纸 `#F8F4EC` + 陶土橙 `#C25938`）/ Warm Charcoal Dark（炭底 `#1B1917`），GPU 自绘浏览与做菜视图 + 6 类 `.native()` 原生 OS 表单控件 + 20 个通用 `mise-ui` 控件。
+
+---
+
+## 仓库架构
+
+Mise 采用「共享核心库（`crates/`）+ 业务无关公共控件库（`packages/ui`）+ 平台薄壳（`apps/`）」的单向分层 Workspace 结构：
+
+| 路径 | Crate | 核心职责 |
+| :--- | :--- | :--- |
+| `crates/core` | `mise-core` | 纯领域模型（`Recipe`、`IngredientLine`、`CookStep`、`CookLog`、`CookSession`、`CookingTimer`、`RecipeDraft`、HLC、`SyncTransport` trait），零 SQLite / UI / 网络依赖 |
+| `crates/store` | `mise-store` | 本地 SQLite 持久化（`MiseStore`）、字段级 HLC-LWW 同步引擎（`sync/`）、SHA-256 外部媒体库（`MediaStore`）、`.mise` ZIP 与 Markdown 编解码（`bundle/`） |
+| `crates/kernel` | `mise-kernel` | 无 UI 语义内核（`MiseKernelApp`），提供 JSON Schema Draft 2020-12 类型化 `Action`、8 大语义族 `SemanticTree` 与 AI `Approval` 守卫 |
+| `crates/app` | `mise-app` | 跨端共享 UI 表现层（Light / Dark 主题系统、M3 五档响应式布局、5 大页面视图、6 类 `.native()` 表单与 `PlatformCapabilities` 桥接 trait） |
+| `packages/ui` | `mise-ui` | 与业务无关的 GPU 自绘通用控件库（`charts` / `inputs` / `surfaces` / `overlays` 等，详见 [packages/ui/README.md](packages/ui/README.md)） |
+| `apps/desktop` | `mise-desktop` | macOS / 桌面原生启动入口（`WinitHost` + Metal/wgpu + AppKit `.native()` + 60fps 动画时钟与背压节流） |
+| `apps/mobile/bridge` | `mise-mobile-bridge` | 移动 `staticlib` C-ABI 桥接（严格零 `winit`、零 WebView/DOM 依赖） |
+| `apps/mobile/ios` | Xcode 工程 | iOS 应用壳（`MiseApp.xcodeproj`、`build-ios.sh`、`run-sim.sh`、`CloudKitSyncTransport` 与 OS 能力适配器） |
+
+---
+
+## 快速开始
+
+### 环境要求
+
+- Rust `1.85+`（Edition 2024，见 [rust-toolchain.toml](rust-toolchain.toml)）
+- 同级目录存在本地 `../ironside` 仓库（`v0.6.0`，通过 `Cargo.toml` 路径依赖引用）
+- iOS 构建需 macOS + Xcode 及 iOS Simulator 运行时
+
+### 运行桌面端（macOS / Desktop）
+
+```bash
+# 开发模式运行（依赖 crate 已在 Cargo.toml 中开启 opt-level = 3）
+cargo run -p mise-desktop --offline
+
+# Release 模式运行（完整优化）
+cargo run -p mise-desktop --release --offline
+```
+
+### 构建并运行 iOS 模拟器
+
+```bash
+# 构建 iOS Simulator 静态库与工程
+bash apps/mobile/ios/build-ios.sh --sim --debug
+
+# 启动 iOS 模拟器运行
+bash apps/mobile/ios/run-sim.sh
+```
+
+---
+
+## 视觉审计与质量门禁
+
+### 设计系统与 2x Retina 截图验收（`mdsg`）
+
+```bash
+# 静态 Design Token 审计（检查硬编码颜色/字号/间距/圆角）
+skills/mise-design/scripts/mdsg --json audit run
+
+# 完整闭环：静态审计 + mise-app 单测 + 无头 GPU 渲染桌面/移动端 2x Retina 截图
+skills/mise-design/scripts/mdsg --json check --out .scratch/visual-audit
+```
+
+### 提交前质量门禁
+
+```bash
+# 1. 代码格式化检查
+cargo fmt -p mise-core -p mise-store -p mise-kernel -p mise-app -p mise-ui -p mise-desktop -p mise-mobile-bridge -- --check
+
+# 2. 全工作区 Clippy 零警告与单元测试
+cargo clippy --workspace --all-targets --offline -- -D warnings
+cargo test --workspace --offline
+
+# 3. 移动桥接依赖审计（严禁引入 winit / WebView / Web DOM）
+! cargo tree -p mise-mobile-bridge --edges normal --offline | grep -Eq "\b(winit|web-sys|wasm-bindgen|js-sys|wry)\b"
+```
+
+---
+
+## 关键文档
+
+- **项目全局上下文**：[CONTEXT.md](CONTEXT.md)
+- **领域术语表**：[GLOSSARY.md](GLOSSARY.md)
+- **V1 基础规格书**：[docs/specs/v1-mise-foundation.md](docs/specs/v1-mise-foundation.md)
+- **架构决策记录（ADR）**：[docs/adr/](docs/adr/)
+- **跨端 UI 设计规范**：[docs/designs/DESIGN.md](docs/designs/DESIGN.md)
+- **通用控件库文档**：[packages/ui/README.md](packages/ui/README.md)
+- **品牌标志「鲜 m」使用规范**：[assets/logo/README.md](assets/logo/README.md)
+
+---
+
+## License
+
+MITNC-1.1

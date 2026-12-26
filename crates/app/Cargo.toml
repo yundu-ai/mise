@@ -1,0 +1,17 @@
+[package]
+name = "mise-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ironside-core.workspace = true
+ironside-engine.workspace = true
+ironside-reactivity.workspace = true
+ironside-widget.workspace = true
+mise-core.workspace = true
+mise-ui.workspace = true

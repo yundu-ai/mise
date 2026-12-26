@@ -1,0 +1,252 @@
+//! Reactive UI view state synchronized with `MiseKernelApp` and `PlatformCapabilities`.
+
+use mise_core::{CookSession, CookingTimer, Recipe, RecipeDraft, RecipeId, Visibility};
+
+use crate::bridge::{PlatformCapabilities, ScheduledNotification};
+use crate::theme::{LayoutMetrics, ThemeAppearance};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MiseScreen {
+    #[default]
+    Library,
+    RecipeDetail,
+    Cooking,
+    EditRecipe,
+    DraftReview,
+}
+
+impl MiseScreen {
+    pub const ALL: [Self; 5] = [
+        Self::Library,
+        Self::RecipeDetail,
+        Self::Cooking,
+        Self::EditRecipe,
+        Self::DraftReview,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Library => 0,
+            Self::RecipeDetail => 1,
+            Self::Cooking => 2,
+            Self::EditRecipe => 3,
+            Self::DraftReview => 4,
+        }
+    }
+
+    pub const fn from_index(index: usize) -> Self {
+        match index {
+            0 => Self::Library,
+            1 => Self::RecipeDetail,
+            2 => Self::Cooking,
+            3 => Self::EditRecipe,
+            _ => Self::DraftReview,
+        }
+    }
+}
+
+/// Working form state bound to Ironside's 6 `.native()` controls.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EditRecipeForm {
+    pub title: String,
+    pub servings: f64,
+    pub notes: String,
+    pub visibility: Visibility,
+    pub keep_awake: bool,
+}
+
+impl Default for EditRecipeForm {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            servings: 2.0,
+            notes: String::new(),
+            visibility: Visibility::Private,
+            keep_awake: true,
+        }
+    }
+}
+
+/// Lightweight animation-only state stored in its own `Signal` so high-frequency ticks
+/// only rebuild the small animated preview cards instead of the entire `MiseApp` tree.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AnimClockState {
+    pub clock_secs: f32,
+    pub generation_done: bool,
+    pub generation_progress: f32,
+    pub generation_reveal: f32,
+    pub scan_progress: f32,
+}
+
+impl Default for AnimClockState {
+    fn default() -> Self {
+        Self {
+            clock_secs: 0.35,
+            generation_done: false,
+            generation_progress: 0.72,
+            generation_reveal: 0.0,
+            scan_progress: 0.45,
+        }
+    }
+}
+
+impl AnimClockState {
+    /// Advances aurora drift, scan band ping-pong sweep, and generation reveal by `dt_ms`.
+    pub fn advance(&mut self, dt_ms: u64) {
+        let dt_secs = (dt_ms as f32 / 1_000.0).min(0.1);
+        self.clock_secs += dt_secs;
+        self.scan_progress = (self.clock_secs * 2.2).sin() * 0.5 + 0.5;
+        if !self.generation_done {
+            if self.generation_progress < 1.0 {
+                self.generation_progress = (self.generation_progress + dt_secs * 0.16).min(1.0);
+            } else if self.generation_reveal < 1.0 {
+                self.generation_reveal = (self.generation_reveal + dt_secs * 1.4).min(1.0);
+                if self.generation_reveal >= 1.0 {
+                    self.generation_done = true;
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MiseUiState {
+    pub screen: MiseScreen,
+    pub appearance: ThemeAppearance,
+    /// Logical viewport width in points/dp, driving M3 responsive `WindowSizeClass`.
+    pub viewport_width: f32,
+    pub recipes: Vec<Recipe>,
+    pub selected_recipe_id: Option<RecipeId>,
+    pub active_sessions: Vec<CookSession>,
+    pub tray_timers: Vec<CookingTimer>,
+    pub pending_drafts: Vec<RecipeDraft>,
+    pub edit_form: EditRecipeForm,
+    /// Live scaled serving count in RecipeDetail (`AmountStepper`).
+    pub detail_servings: f64,
+    /// Selected cooking/flavor profile tile in RecipeDetail (`OptionTiles`).
+    pub flavor_profile: usize,
+    /// Expanded instruction index in RecipeDetail (`ExpandableStack`).
+    pub expanded_step: Option<usize>,
+    /// Current step index in Cooking focus pager (`PagedArrows`).
+    pub active_cook_step: usize,
+    /// Custom timer duration in minutes chosen via `ArcDial` in Cooking.
+    pub timer_dial_mins: f64,
+    /// Highlighted cuisine bubble in Library (`BubblePack`).
+    pub selected_bubble: Option<usize>,
+    /// Selected cook-log date in Library (`MonthCalendar`).
+    pub selected_log_day: Option<(i32, u32, u32)>,
+    /// Days in the current month with completed `CookLog` entries.
+    pub logged_days: Vec<(i32, u32, u32)>,
+    /// Whether the quick-action fan overlay is open (`ActionFan`).
+    pub action_fan_open: bool,
+    /// Open animation progress (`0.0..=1.0`) for `ActionFan` staggered tile entrance.
+    pub action_fan_progress: f32,
+    /// Whether the AI draft safety checklist has been marked verified (`VerificationSheet`).
+    pub draft_verified: bool,
+}
+
+impl Default for MiseUiState {
+    fn default() -> Self {
+        Self {
+            screen: MiseScreen::default(),
+            appearance: ThemeAppearance::default(),
+            viewport_width: 1040.0,
+            recipes: Vec::new(),
+            selected_recipe_id: None,
+            active_sessions: Vec::new(),
+            tray_timers: Vec::new(),
+            pending_drafts: Vec::new(),
+            edit_form: EditRecipeForm::default(),
+            detail_servings: 2.0,
+            flavor_profile: 0,
+            expanded_step: Some(0),
+            active_cook_step: 0,
+            timer_dial_mins: 5.0,
+            selected_bubble: None,
+            selected_log_day: Some((2026, 12, 26)),
+            logged_days: Vec::new(),
+            action_fan_open: false,
+            action_fan_progress: 1.0,
+            draft_verified: false,
+        }
+    }
+}
+
+impl MiseUiState {
+    pub fn with_sample_recipe(recipe: Recipe) -> Self {
+        let selected = Some(recipe.id);
+        let base_servings = recipe.base_servings;
+        let edit_form = EditRecipeForm {
+            title: recipe.title.clone(),
+            servings: base_servings,
+            notes: String::new(),
+            visibility: recipe.visibility,
+            keep_awake: true,
+        };
+        Self {
+            screen: MiseScreen::Library,
+            appearance: ThemeAppearance::Light,
+            viewport_width: 1040.0,
+            recipes: vec![recipe],
+            selected_recipe_id: selected,
+            edit_form,
+            detail_servings: base_servings,
+            ..Self::default()
+        }
+    }
+
+    pub fn layout_metrics(&self) -> LayoutMetrics {
+        LayoutMetrics::for_viewport_width(self.viewport_width)
+    }
+
+    pub fn selected_recipe(&self) -> Option<&Recipe> {
+        let id = self.selected_recipe_id?;
+        self.recipes.iter().find(|r| r.id == id)
+    }
+
+    /// Selects a recipe and synchronizes detail/editor/cooking working state.
+    pub fn select_recipe(&mut self, rid: RecipeId) {
+        self.selected_recipe_id = Some(rid);
+        if let Some(rec) = self.recipes.iter().find(|item| item.id == rid).cloned() {
+            self.detail_servings = rec.base_servings;
+            self.edit_form.title = rec.title;
+            self.edit_form.servings = rec.base_servings;
+            self.edit_form.visibility = rec.visibility;
+            self.expanded_step = Some(0);
+            self.active_cook_step = 0;
+        }
+    }
+
+    /// Transitions screen and synchronizes OS screen keep-awake policy for foreground cooking.
+    pub fn navigate(&mut self, screen: MiseScreen, bridge: &mut dyn PlatformCapabilities) {
+        self.screen = screen;
+        let keep_awake = screen == MiseScreen::Cooking && self.edit_form.keep_awake;
+        bridge.set_screen_keep_awake(keep_awake);
+    }
+
+    /// Registers an active `CookingTimer` in the global tray and schedules a background OS alert.
+    pub fn attach_timer(&mut self, timer: CookingTimer, bridge: &mut dyn PlatformCapabilities) {
+        let _ = bridge.schedule_timer_notification(ScheduledNotification {
+            timer_id: timer.id,
+            title: timer.label.clone(),
+            fire_after_secs: timer.remaining_ms / 1_000,
+        });
+        self.tray_timers.push(timer);
+    }
+
+    /// Advances live `CookingTimer` countdowns by `dt_ms` milliseconds.
+    /// Returns `true` only when a displayed second changes.
+    pub fn tick_timers(&mut self, dt_ms: u64) -> bool {
+        let mut changed = false;
+        for timer in &mut self.tray_timers {
+            if timer.remaining_ms > 0 {
+                let before_sec = timer.remaining_ms / 1_000;
+                timer.remaining_ms = timer.remaining_ms.saturating_sub(dt_ms);
+                if timer.remaining_ms / 1_000 != before_sec || timer.remaining_ms == 0 {
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+}

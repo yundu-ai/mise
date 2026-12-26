@@ -1,0 +1,17 @@
+[package]
+name = "mise-mobile-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "mise_mobile_bridge"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+ironside-ui = { workspace = true, features = ["bitmap"] }
+mise-app.workspace = true

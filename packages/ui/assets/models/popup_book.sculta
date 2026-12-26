@@ -1,0 +1,222 @@
+# Isometric Origami Pop-Up Book Room (desktop widget / d02)
+# Z-up coordinate system:
+#   Flat book wing lies on Z=0 (X in [-0.90, 0.90], Y in [-0.90, 0.90]).
+#   Upright book wing stands at Y=+0.86 (opened 90 deg), spine hinge along Y=+0.86, Z=0.
+#   Room interior faces (+X, -Y, +Z) cleanly toward the isometric viewer.
+
+units("m")
+
+bw = 1.80
+bd = 1.76
+cover_t = 0.058
+page_t = 0.088
+floor_z = cover_t + page_t   # 0.146
+
+# --- 1. Hardcover Book Base & 90-deg Upright Back Cover ---
+cover_bottom = box(bw, bd, cover_t, z0=0.0)
+    | bevel(vertical, 0.032, segs=2)
+    | bevel(bottom_rim, 0.012, segs=1)
+    | mat("book_cover_bottom", color=(0.17, 0.24, 0.34), metallic=0.08, roughness=0.72)
+
+cover_upright = box(bw, cover_t, 1.48, z0=0.0)
+    | bevel(sharp, 0.016, segs=2)
+    | move(0.0, bd / 2.0 - cover_t / 2.0, 0.0)
+    | mat("book_cover_back", color=(0.16, 0.23, 0.33), metallic=0.08, roughness=0.72)
+
+# Rounded spine hinge bar + 3 gold bookbinder bands seated strictly at Z>=0
+spine_bar = cyl(0.062, bw, segs=24, axis=x)
+    | move(0.0, bd / 2.0 - 0.008, 0.062)
+    | mat("book_spine", color=(0.13, 0.19, 0.28), metallic=0.10, roughness=0.68)
+
+spine_bands = [
+    cyl(0.066, 0.055, segs=24, axis=x, at=(x_pos, bd / 2.0 - 0.008, 0.066))
+    for x_pos in [-0.58, 0.0, 0.58]
+] | mat("book_gold_band", color=(0.86, 0.72, 0.42), metallic=0.80, roughness=0.28)
+
+# --- 2. Layered Page Blocks & Fanned Spine Pages (tucked neatly along outer spine crease) ---
+pages_bottom = box(bw - 0.12, bd - 0.12, page_t, z0=cover_t - 0.006)
+    | bevel(top_rim, 0.008, segs=1)
+    | move(0.0, -0.02, 0.0)
+    | mat("paper_pages_bottom", color=(0.94, 0.91, 0.85), metallic=0.0, roughness=0.88)
+
+pages_upright = box(bw - 0.12, 0.075, 1.38, z0=cover_t)
+    | bevel(sharp, 0.006, segs=1)
+    | move(0.0, bd / 2.0 - cover_t - 0.028, 0.0)
+    | mat("paper_pages_back", color=(0.93, 0.90, 0.84), metallic=0.0, roughness=0.88)
+
+# Compact accordion spine sheets fanning cleanly inside the spine gutter behind wall_back (no furniture clipping)
+def fan_page(angle_deg, idx) = box(bw - 0.15, 0.016, 0.18, z0=0.0) | rot(angle_deg, 0, 0) | move(0.0, bd / 2.0 - 0.078, cover_t + 0.010) | mat("fan_page_" + idx, color=(0.96 - idx * 0.02, 0.93 - idx * 0.02, 0.87 - idx * 0.02), metallic=0.0, roughness=0.90)
+
+fan_page_0 = fan_page(12, 0)
+fan_page_1 = fan_page(34, 1)
+fan_page_2 = fan_page(56, 2)
+fan_page_3 = fan_page(76, 3)
+
+# Terracotta silk ribbon bookmark peeking out from the front edge of the bottom pages
+bookmark = box(0.11, 0.16, 0.012, z0=cover_t + 0.022)
+    | move(0.46, -bd / 2.0 + 0.015, 0.0)
+    | mat("bookmark_ribbon", color=(0.76, 0.30, 0.28), metallic=0.0, roughness=0.82)
+
+# --- 3. Interior Room Floor & Two Perpendicular Origami Walls ---
+floor_slab = box(1.48, 1.44, 0.026, z0=floor_z - 0.008)
+    | move(0.0, 0.02, 0.0)
+    | mat("room_floor", color=(0.82, 0.72, 0.58), metallic=0.0, roughness=0.84)
+
+# Soft woven sage rug centered in room
+rug = box(0.96, 0.86, 0.018, z0=floor_z + 0.010)
+    | bevel(top_rim, 0.006, segs=1)
+    | move(0.14, -0.10, 0.0)
+    | mat("room_rug", color=(0.64, 0.73, 0.67), metallic=0.0, roughness=0.94)
+
+# Back wall (along +Y) with recessed window opening
+wall_back = box(1.48, 0.056, 1.18, z0=floor_z)
+    | cut(box(0.50, 0.20, 0.48, z0=floor_z + 0.46) | move(0.32, 0.0, 0.0))
+    | move(0.0, 0.71, 0.0)
+    | mat("wall_back", color=(0.955, 0.942, 0.915), metallic=0.0, roughness=0.88)
+
+# Left wall (along -X) perpendicular to back wall
+wall_left = box(0.056, 1.44, 1.18, z0=floor_z)
+    | move(-0.715, 0.02, 0.0)
+    | mat("wall_left", color=(0.935, 0.920, 0.890), metallic=0.0, roughness=0.90)
+
+# Subtle wooden baseboard trim along both interior walls
+baseboard = box(1.48, 0.024, 0.075, z0=floor_z + 0.008) | move(0.0, 0.678, 0.0)
+    | add(box(0.024, 1.44, 0.075, z0=floor_z + 0.008) | move(-0.684, 0.02, 0.0))
+    | mat("room_baseboard", color=(0.74, 0.62, 0.48), metallic=0.0, roughness=0.82)
+
+# --- 4. Window Frame + Cross Mullions + Glowing Morning Sky Pane ---
+_win_cx = 0.32
+_win_y = 0.695
+_win_z0 = floor_z + 0.46
+_win_w = 0.52
+_win_h = 0.50
+
+_wf_top = box(_win_w + 0.05, 0.072, 0.038, z0=_win_z0 + _win_h - 0.02) | move(_win_cx, _win_y, 0.0)
+_wf_bot = box(_win_w + 0.08, 0.095, 0.042, z0=_win_z0 - 0.02) | move(_win_cx, _win_y - 0.012, 0.0)
+_wf_l = box(0.038, 0.072, _win_h, z0=_win_z0) | move(_win_cx - _win_w / 2.0, _win_y, 0.0)
+_wf_r = box(0.038, 0.072, _win_h, z0=_win_z0) | move(_win_cx + _win_w / 2.0, _win_y, 0.0)
+_mul_v = box(0.022, 0.058, _win_h - 0.02, z0=_win_z0 + 0.01) | move(_win_cx, _win_y, 0.0)
+_mul_h = box(_win_w - 0.02, 0.058, 0.022, z0=_win_z0 + _win_h * 0.50) | move(_win_cx, _win_y, 0.0)
+
+window_frame = _wf_top
+    | add(_wf_bot)
+    | add(_wf_l)
+    | add(_wf_r)
+    | add(_mul_v)
+    | add(_mul_h)
+    | mat("window_frame_wood", color=(0.56, 0.44, 0.34), metallic=0.0, roughness=0.78)
+
+window_glass = box(_win_w - 0.04, 0.018, _win_h - 0.04, z0=_win_z0 + 0.02)
+    | move(_win_cx, _win_y + 0.018, 0.0)
+    | mat("window_sky", color=(0.76, 0.88, 0.98), emissive=(0.78, 0.90, 1.0), emissive_strength=0.65, roughness=0.25)
+
+# --- 5. Left Wall Floating Shelf & Minimalist Framed Poster ---
+shelf = box(0.095, 0.52, 0.028, z0=floor_z + 0.68)
+    | move(-0.645, 0.24, 0.0)
+    | mat("wall_shelf", color=(0.68, 0.55, 0.41), metallic=0.0, roughness=0.78)
+
+shelf_books = box(0.068, 0.046, 0.145, z0=floor_z + 0.706) | move(-0.648, 0.36, 0.0)
+    | mat("mini_book_1", color=(0.76, 0.42, 0.36), metallic=0.0, roughness=0.84)
+
+shelf_book_2 = box(0.068, 0.042, 0.125, z0=floor_z + 0.706) | move(-0.648, 0.312, 0.0)
+    | mat("mini_book_2", color=(0.36, 0.56, 0.58), metallic=0.0, roughness=0.84)
+
+wall_art_frame = box(0.026, 0.36, 0.42, z0=floor_z + 0.50)
+    | move(-0.682, -0.34, 0.0)
+    | mat("art_frame", color=(0.24, 0.26, 0.30), metallic=0.10, roughness=0.72)
+
+wall_art_canvas = box(0.018, 0.29, 0.35, z0=floor_z + 0.535)
+    | move(-0.668, -0.34, 0.0)
+    | mat("art_canvas", color=(0.91, 0.78, 0.62), metallic=0.0, roughness=0.90)
+
+# --- 6. Minimalist Bed (Back-Left Corner, flush against left & back walls) ---
+_bed_base = box(0.56, 0.88, 0.16, z0=floor_z + 0.012)
+    | bevel(top_rim, 0.014, segs=1)
+    | move(-0.39, 0.23, 0.0)
+_headboard = box(0.58, 0.058, 0.44, z0=floor_z + 0.012)
+    | bevel(top_rim, 0.016, segs=2)
+    | move(-0.39, 0.655, 0.0)
+bed_frame = _bed_base | add(_headboard)
+    | mat("bed_wood", color=(0.66, 0.52, 0.38), metallic=0.0, roughness=0.78)
+
+bed_mattress = box(0.51, 0.81, 0.11, z0=floor_z + 0.162)
+    | bevel(top_rim, 0.022, segs=2)
+    | move(-0.39, 0.22, 0.0)
+    | mat("bed_linen", color=(0.96, 0.95, 0.92), metallic=0.0, roughness=0.92)
+
+bed_blanket = box(0.535, 0.54, 0.125, z0=floor_z + 0.160)
+    | bevel(top_rim, 0.028, segs=2)
+    | move(-0.39, 0.07, 0.0)
+    | mat("bed_blanket", color=(0.76, 0.46, 0.38), metallic=0.0, roughness=0.90)
+
+bed_pillow = box(0.36, 0.21, 0.088, z0=floor_z + 0.264)
+    | bevel(sharp, 0.028, segs=2)
+    | rot(10, 0, 0)
+    | move(-0.39, 0.50, 0.0)
+    | mat("bed_pillow", color=(0.98, 0.97, 0.95), metallic=0.0, roughness=0.94)
+
+# --- 7. Minimalist Desk, Chair & Warm Paper Lamp (Right Side Under Window) ---
+_dx = 0.34
+_dy = 0.46
+_dh = 0.36
+
+_desk_top = box(0.56, 0.34, 0.036, z0=floor_z + _dh)
+    | bevel(top_rim, 0.008, segs=1)
+    | move(_dx, _dy, 0.0)
+_desk_legs = [
+    box(0.036, 0.036, _dh + 0.014, z0=floor_z + 0.008, at=(_dx + sx * 0.24, _dy + sy * 0.13, 0.0))
+    for sx in [-1, 1] for sy in [-1, 1]
+]
+desk = _desk_top
+    | add(_desk_legs)
+    | mat("desk_wood", color=(0.68, 0.55, 0.40), metallic=0.0, roughness=0.76)
+
+# Warm glowing origami desk lamp
+_lamp_stem = cyl(0.014, 0.14, segs=16, z0=floor_z + _dh + 0.032) | move(_dx + 0.18, _dy + 0.06, 0.0)
+desk_lamp_base = cyl(0.052, 0.022, segs=20, z0=floor_z + _dh + 0.030)
+    | move(_dx + 0.18, _dy + 0.06, 0.0)
+    | add(_lamp_stem)
+    | mat("lamp_metal", color=(0.25, 0.27, 0.31), metallic=0.75, roughness=0.35)
+
+desk_lamp_shade = cone(0.078, 0.038, 0.095, segs=20, z0=floor_z + _dh + 0.158)
+    | move(_dx + 0.18, _dy + 0.06, 0.0)
+    | mat("lamp_glow", color=(1.0, 0.89, 0.68), emissive=(1.0, 0.84, 0.54), emissive_strength=1.35, roughness=0.55)
+
+# Minimalist open notebook on desk
+desk_book = box(0.18, 0.13, 0.018, z0=floor_z + _dh + 0.032)
+    | rot(0, 0, -10)
+    | move(_dx - 0.06, _dy - 0.02, 0.0)
+    | mat("desk_notebook", color=(0.95, 0.94, 0.90), metallic=0.0, roughness=0.88)
+
+# Minimalist chair tucked comfortably in front of desk
+_cx = 0.32
+_cy = 0.16
+_ch = 0.21
+_chair_seat = box(0.24, 0.23, 0.028, z0=floor_z + _ch)
+    | bevel(top_rim, 0.006, segs=1)
+    | move(_cx, _cy, 0.0)
+_chair_legs = [
+    box(0.026, 0.026, _ch + 0.010, z0=floor_z + 0.008, at=(_cx + sx * 0.095, _cy + sy * 0.090, 0.0))
+    for sx in [-1, 1] for sy in [-1, 1]
+]
+_chair_back = box(0.24, 0.026, 0.20, z0=floor_z + _ch + 0.020)
+    | bevel(top_rim, 0.006, segs=1)
+    | move(_cx, _cy - 0.100, 0.0)
+chair = _chair_seat
+    | add(_chair_legs)
+    | add(_chair_back)
+    | mat("chair_wood", color=(0.56, 0.45, 0.34), metallic=0.0, roughness=0.80)
+
+# --- 8. Nightstand & Tiny Potted Origami Plant (Front-Left) ---
+nightstand = box(0.24, 0.24, 0.22, z0=floor_z + 0.012)
+    | bevel(top_rim, 0.010, segs=1)
+    | move(-0.48, -0.44, 0.0)
+    | mat("nightstand_wood", color=(0.64, 0.50, 0.36), metallic=0.0, roughness=0.78)
+
+planter_pot = cone(0.048, 0.068, 0.088, segs=18, z0=floor_z + 0.228)
+    | move(-0.48, -0.44, 0.0)
+    | mat("pot_terracotta", color=(0.74, 0.42, 0.30), metallic=0.0, roughness=0.82)
+
+plant_leaves = icosphere(0.072, subdiv=1)
+    | move(-0.48, -0.44, floor_z + 0.338)
+    | mat("plant_sage", color=(0.38, 0.58, 0.40), metallic=0.0, roughness=0.86)
