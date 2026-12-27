@@ -34,7 +34,7 @@ pub(crate) fn validate_entry_path(name: &str) -> Result<(), MiseError> {
 }
 
 /// Writes deterministic ZIP bytes from ordered `(entry_path, raw_bytes)` entries.
-pub(crate) fn write_zip(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, MiseError> {
+pub fn write_zip(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, MiseError> {
     let mut out = Vec::new();
     let mut central = Vec::new();
 
@@ -113,7 +113,7 @@ pub(crate) fn write_zip(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, MiseError>
 }
 
 /// Reads and validates every entry of a ZIP archive, returning a map of validated paths to bytes.
-pub(crate) fn read_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, MiseError> {
+pub fn read_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, MiseError> {
     if bytes.len() < 22 {
         return Err(MiseError::InvalidInput("truncated zip archive".into()));
     }
@@ -160,6 +160,12 @@ pub(crate) fn read_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, MiseEr
             return Err(MiseError::InvalidInput(
                 "invalid local file header signature".into(),
             ));
+        }
+        let lfh_crc = read_u32(bytes, lfh_offset + 14)?;
+        if lfh_crc != 0 && lfh_crc != expected_crc {
+            return Err(MiseError::InvalidInput(format!(
+                "local header CRC-32 mismatch for zip entry `{name}`"
+            )));
         }
         let lfh_name_len = read_u16(bytes, lfh_offset + 26)? as usize;
         let lfh_extra_len = read_u16(bytes, lfh_offset + 28)? as usize;

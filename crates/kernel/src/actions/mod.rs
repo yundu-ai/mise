@@ -1,8 +1,10 @@
 //! Typed `ActionDescriptor` registry and dispatcher for `MiseKernelApp`.
 
+mod contracts;
 mod cooking;
 mod drafts;
 mod logs;
+mod plugins;
 mod recipes;
 #[cfg(test)]
 mod tests;
@@ -37,6 +39,8 @@ pub(crate) fn descriptors() -> Vec<ActionDescriptor> {
     list.extend(logs::descriptors());
     list.extend(cooking::descriptors());
     list.extend(drafts::descriptors());
+    list.extend(contracts::descriptors());
+    list.extend(plugins::descriptors());
     list
 }
 
@@ -54,6 +58,12 @@ pub(crate) fn dispatch(
         return res;
     }
     if let Some(res) = drafts::try_dispatch(app, request) {
+        return res;
+    }
+    if let Some(res) = contracts::try_dispatch(app, request) {
+        return res;
+    }
+    if let Some(res) = plugins::try_dispatch(app, request) {
         return res;
     }
     Err(ActionError::UnknownAction {

@@ -119,4 +119,30 @@ impl MiseStore {
             .map_err(storage_err)?;
         Ok(())
     }
+
+    /// Finds an existing `Collection` matching `name` (trimmed, case-insensitive).
+    pub fn find_collection_by_name(&self, name: &str) -> Result<Option<Collection>, MiseError> {
+        let needle = name.trim().to_lowercase();
+        if needle.is_empty() {
+            return Ok(None);
+        }
+        let all = self.list_collections()?;
+        Ok(all
+            .into_iter()
+            .find(|c| c.name.trim().to_lowercase() == needle))
+    }
+
+    /// Returns an existing `Collection` matching `name`, or creates and persists one if absent.
+    pub fn ensure_collection_by_name(
+        &self,
+        name: &str,
+        now_ms: i64,
+    ) -> Result<Collection, MiseError> {
+        if let Some(existing) = self.find_collection_by_name(name)? {
+            return Ok(existing);
+        }
+        let created = Collection::new(name, now_ms)?;
+        self.upsert_collection(&created)?;
+        Ok(created)
+    }
 }

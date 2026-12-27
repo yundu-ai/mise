@@ -142,8 +142,11 @@ pub fn import_recipe_markdown(
     recipe.subtitle = subtitle;
     recipe.ingredients = ingredients;
     recipe.steps = steps;
+    let fingerprint = recipe.content_fingerprint();
     recipe.origin = RecipeOrigin::Imported {
         source_label: source_label.into(),
+        source_recipe_id: None,
+        source_content_hash: Some(fingerprint),
     };
     Ok(recipe)
 }

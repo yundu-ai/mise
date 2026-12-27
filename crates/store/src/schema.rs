@@ -1,4 +1,4 @@
-//! SQLite schema migrations for Mise.
+//! SQLite schema migrations for Mise (lossless incremental v1 -> v2).
 
 use mise_core::MiseError;
 use rusqlite::Connection;
@@ -105,6 +105,11 @@ CREATE TABLE IF NOT EXISTS sync_meta (
     value TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS app_meta (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_recipes_updated ON recipes(updated_at_ms DESC);
 CREATE INDEX IF NOT EXISTS idx_ingredients_recipe ON ingredient_lines(recipe_id, position ASC);
 CREATE INDEX IF NOT EXISTS idx_steps_recipe ON cook_steps(recipe_id, position ASC);
@@ -112,6 +117,42 @@ CREATE INDEX IF NOT EXISTS idx_recipe_collections_collection ON recipe_collectio
 CREATE INDEX IF NOT EXISTS idx_cook_logs_recipe ON cook_logs(recipe_id, cooked_at_ms DESC);
 ";
 
+const V2_RECIPE_COLUMNS: &[(&str, &str)] = &[
+    ("nutrition_json", "TEXT"),
+    ("prep_duration_secs", "INTEGER"),
+    ("cook_duration_secs", "INTEGER"),
+    ("total_duration_secs", "INTEGER"),
+    ("source_label", "TEXT"),
+    ("source_recipe_id", "TEXT"),
+    ("source_content_hash", "TEXT"),
+    ("locally_modified", "INTEGER NOT NULL DEFAULT 0"),
+];
+
 pub(crate) fn apply_migrations(conn: &Connection) -> Result<(), MiseError> {
-    conn.execute_batch(SCHEMA_V1).map_err(storage_err)
+    conn.execute_batch(SCHEMA_V1).map_err(storage_err)?;
+    migrate_recipes_v2(conn)?;
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_recipes_source ON recipes(source_label, source_recipe_id);",
+    )
+    .map_err(storage_err)?;
+    Ok(())
+}
+
+fn migrate_recipes_v2(conn: &Connection) -> Result<(), MiseError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(recipes)")
+        .map_err(storage_err)?;
+    let existing: Vec<String> = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(storage_err)?
+        .collect::<Result<_, _>>()
+        .map_err(storage_err)?;
+
+    for &(col_name, col_type) in V2_RECIPE_COLUMNS {
+        if !existing.iter().any(|c| c == col_name) {
+            let sql = format!("ALTER TABLE recipes ADD COLUMN {col_name} {col_type}");
+            conn.execute(&sql, []).map_err(storage_err)?;
+        }
+    }
+    Ok(())
 }

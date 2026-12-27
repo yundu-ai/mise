@@ -1,0 +1,9 @@
+.assetsignore
+.cloudflare
+.DS_Store
+cloudflare.config.ts
+node_modules
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+tsconfig.json

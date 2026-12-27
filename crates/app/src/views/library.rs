@@ -6,15 +6,17 @@
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
 use ironside_core::semantic::SemanticKey;
-use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Style};
+use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, FlexWrap, LayoutMode, Style};
 use ironside_reactivity::Signal;
+use mise_plugins::UiSlotId;
 use mise_ui::charts::{BubbleItem, BubblePack, DotMeter, DotState, MiniBarChart};
 use mise_ui::inputs::{MonthCalendar, Weekday};
 use mise_ui::surfaces::{
     PlateGrid, PlateItem, SpiralBinder, TILE_GAP, TileGrid, TileSize, WidgetTile,
 };
 
-use crate::controls::card_border;
+use crate::controls::{TapPill, card_border};
+use crate::persistence::{import_bundle_in_state, reload_starter_pack_in_state};
 use crate::state::{MiseScreen, MiseUiState};
 use crate::theme::{EditorialPalette, Elevation, LayoutMetrics, Radius, Space, Typography};
 
@@ -34,22 +36,158 @@ pub(crate) fn library_view(
     palette: EditorialPalette,
     layout: LayoutMetrics,
 ) -> WidgetNode {
+    let toolbar = build_library_toolbar(sig.clone(), snap, palette);
+
     if snap.recipes.is_empty() {
-        return WidgetNode::text("No recipes yet")
-            .with_style(Typography::BODY.with_color(palette.ink_secondary));
+        return WidgetNode::container(vec![
+            toolbar,
+            WidgetNode::text("No recipes yet — import a .mise bundle or reload the StarterPack.")
+                .with_style(Typography::BODY.with_color(palette.ink_secondary)),
+        ])
+        .with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Column,
+                cross_align: FlexAlign::Stretch,
+                gap: layout.section_gap,
+                ..FlexLayout::default()
+            })),
+            width_percent: Some(100.0),
+            ..Style::empty()
+        });
     }
 
     let plates_section = build_plate_grid(sig.clone(), snap, layout);
     let overview_tiles = build_overview_tiles(sig.clone(), palette, layout);
-    let insights_row = build_insights_row(sig, snap, palette, layout);
+    let insights_row = build_insights_row(sig.clone(), snap, palette, layout);
 
-    WidgetNode::container(vec![plates_section, overview_tiles, insights_row]).with_style(Style {
+    let mut sections = vec![toolbar];
+    if let Some(plugin_tab) = crate::views::render_ui_slot_panel(
+        UiSlotId::LibrarySidebarTab,
+        &snap.library_sidebar_slots,
+        sig,
+        palette,
+    ) {
+        sections.push(plugin_tab);
+    }
+    sections.push(plates_section);
+    sections.push(overview_tiles);
+    sections.push(insights_row);
+
+    WidgetNode::container(sections).with_style(Style {
         layout: Some(LayoutMode::Flex(FlexLayout {
             direction: FlexDirection::Column,
             cross_align: FlexAlign::Stretch,
             gap: layout.section_gap,
             ..FlexLayout::default()
         })),
+        width_percent: Some(100.0),
+        ..Style::empty()
+    })
+}
+
+fn build_library_toolbar(
+    sig: Signal<MiseUiState>,
+    snap: &MiseUiState,
+    palette: EditorialPalette,
+) -> WidgetNode {
+    let sig_import = sig.clone();
+    let sig_reload = sig;
+    let collection_summary = if snap.collections.is_empty() {
+        format!("{} recipes", snap.recipes.len())
+    } else {
+        let names: Vec<&str> = snap
+            .collections
+            .iter()
+            .take(4)
+            .map(|c| c.name.as_str())
+            .collect();
+        format!(
+            "{} recipes · {} collections ({})",
+            snap.recipes.len(),
+            snap.collections.len(),
+            names.join(", ")
+        )
+    };
+
+    let controls_row = WidgetNode::container(vec![
+        WidgetNode::container(vec![
+            WidgetNode::text("LOCAL COOKBOOK")
+                .with_style(Typography::CAPTION.with_color(palette.accent_sage)),
+            WidgetNode::text(collection_summary)
+                .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
+        ])
+        .with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Column,
+                cross_align: FlexAlign::Start,
+                gap: Space::XXS,
+                ..FlexLayout::default()
+            })),
+            flex_grow: Some(1.0),
+            ..Style::empty()
+        }),
+        WidgetNode::container(vec![
+            TapPill::outlined(
+                "Import .mise",
+                palette.surface,
+                palette.ink_primary,
+                palette.divider,
+                move || {
+                    sig_import.update(|st| import_bundle_in_state(st, None));
+                },
+            ),
+            TapPill::node(
+                "Reload Starter",
+                palette.accent_sage,
+                palette.timer_tray_fg,
+                move || {
+                    sig_reload.update(reload_starter_pack_in_state);
+                },
+            ),
+        ])
+        .with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Row,
+                cross_align: FlexAlign::Center,
+                gap: Space::XS,
+                ..FlexLayout::default()
+            })),
+            flex_wrap: Some(FlexWrap::Wrap),
+            ..Style::empty()
+        }),
+    ])
+    .with_style(Style {
+        layout: Some(LayoutMode::Flex(FlexLayout {
+            direction: FlexDirection::Row,
+            main_align: FlexAlign::SpaceBetween,
+            cross_align: FlexAlign::Center,
+            gap: Space::SM,
+        })),
+        flex_wrap: Some(FlexWrap::Wrap),
+        width_percent: Some(100.0),
+        ..Style::empty()
+    });
+
+    let mut nodes = vec![controls_row];
+    if let Some(ref banner) = snap.status_banner {
+        nodes.push(
+            WidgetNode::text(banner.clone())
+                .with_style(Typography::CALLOUT.with_color(palette.accent_terracotta)),
+        );
+    }
+
+    WidgetNode::container(nodes).with_style(Style {
+        layout: Some(LayoutMode::Flex(FlexLayout {
+            direction: FlexDirection::Column,
+            cross_align: FlexAlign::Stretch,
+            gap: Space::XS,
+            ..FlexLayout::default()
+        })),
+        background_color: Some(palette.surface),
+        border: Some(card_border(palette)),
+        box_shadow: Some(Elevation::card(palette)),
+        corner_radius: Some(Radius::LG),
+        padding: Some(Insets::all(Space::MD)),
         width_percent: Some(100.0),
         ..Style::empty()
     })

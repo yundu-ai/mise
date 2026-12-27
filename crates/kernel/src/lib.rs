@@ -18,21 +18,60 @@ use mise_core::{
     CollectionId, CookSession, CookSessionId, CookingTimer, CookingTimerId, MiseError, RecipeDraft,
     RecipeDraftId,
 };
-use mise_store::{MiseStore, RecipeQuery};
+use mise_store::{MediaStore, MiseStore, RecipeQuery, StarterPackSeedReport};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tempfile::TempDir;
 
-/// Default governance policy for Mise (ADR-0003):
+/// Lightweight summary of a loaded plugin exposed through `mise.list_plugins`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginSummaryView {
+    pub plugin_id: String,
+    pub name: String,
+    pub version: String,
+    pub runtime: String,
+    pub state: String,
+    pub extension_points: Vec<String>,
+    pub granted_capabilities: Vec<String>,
+}
+
+/// Optional host-supplied bridge enabling `mise.list_plugins` and `mise.invoke_plugin_tool`
+/// without creating cyclic crate dependencies (`mise-kernel` stays strictly below `mise-plugins`).
+pub trait PluginActionBridge: Send {
+    fn list_plugins(&self) -> Vec<PluginSummaryView>;
+    fn invoke_tool(
+        &mut self,
+        plugin_id: &str,
+        tool_name: &str,
+        params: &Value,
+    ) -> Result<Value, ActionError>;
+}
+
+/// Default governance policy for Mise (ADR-0003 & ADR-0007):
 /// - Human and system actors are allowed by default.
-/// - Agents may read recipes and stage `RecipeDraft`s (`mise.propose_draft`),
-///   but direct mutations on live recipes are denied (default-deny) or require human approval.
+/// - Agents may execute read-only `mise.*` actions and stage `RecipeDraft`s (`mise.propose_draft`),
+///   `mise.accept_draft` requires human approval, and direct mutations on live recipes are denied.
 pub fn mise_default_kernel_config() -> KernelConfig {
     let agent = ActorSelector::Kind {
         kind: ActorKind::Agent,
+    };
+    let plugin = ActorSelector::Kind {
+        kind: ActorKind::Plugin,
     };
     let policy = CapabilityPolicy::human_and_system_default()
         .with_rule(
             CapabilityRule::allow(agent.clone())
                 .with_action_pattern("mise.*")
+                .with_max_risk(ActionRisk::Read),
+        )
+        .with_rule(
+            CapabilityRule::allow(agent.clone())
+                .with_action_pattern("semantic.observe")
+                .with_max_risk(ActionRisk::Read),
+        )
+        .with_rule(
+            CapabilityRule::allow(agent.clone())
+                .with_action_pattern("semantic.subscribe")
                 .with_max_risk(ActionRisk::Read),
         )
         .with_rule(
@@ -44,13 +83,31 @@ pub fn mise_default_kernel_config() -> KernelConfig {
             CapabilityRule::require_approval(agent)
                 .with_action_pattern("mise.accept_draft")
                 .with_max_risk(ActionRisk::Write),
+        )
+        .with_rule(
+            CapabilityRule::allow(plugin.clone())
+                .with_action_pattern("mise.*")
+                .with_max_risk(ActionRisk::Read),
+        )
+        .with_rule(
+            CapabilityRule::allow(plugin.clone())
+                .with_action_pattern("mise.propose_draft")
+                .with_max_risk(ActionRisk::Write),
+        )
+        .with_rule(
+            CapabilityRule::require_approval(plugin)
+                .with_action_pattern("mise.accept_draft")
+                .with_max_risk(ActionRisk::Write),
         );
     KernelConfig::default().with_policy(policy)
 }
 
-/// Headless deterministic `KernelApp` backed by local SQLite (`MiseStore`).
+/// Headless deterministic `KernelApp` backed by local SQLite (`MiseStore`) and `MediaStore`.
 pub struct MiseKernelApp {
     pub(crate) store: MiseStore,
+    pub(crate) media: MediaStore,
+    _ephemeral_media_dir: Option<TempDir>,
+    pub(crate) plugin_bridge: Option<Box<dyn PluginActionBridge>>,
     clock_ms: i64,
     pub(crate) active_search_text: Option<String>,
     pub(crate) active_collection_filter: Option<CollectionId>,
@@ -61,17 +118,45 @@ pub struct MiseKernelApp {
 }
 
 impl MiseKernelApp {
+    /// Opens a persistent SQLite database at `db_path` and a sibling `media/` directory.
     pub fn open(db_path: impl AsRef<Path>) -> Result<Self, MiseError> {
-        Ok(Self::from_store(MiseStore::open(db_path)?))
+        let db_path = db_path.as_ref();
+        let media_dir = db_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+            .join("media");
+        Self::open_with_media(db_path, media_dir)
     }
 
+    /// Opens a persistent SQLite database at `db_path` paired with an explicit `media_dir`.
+    pub fn open_with_media(
+        db_path: impl AsRef<Path>,
+        media_dir: impl AsRef<Path>,
+    ) -> Result<Self, MiseError> {
+        let store = MiseStore::open(db_path)?;
+        let media = MediaStore::open(media_dir)?;
+        Ok(Self::from_parts(store, media, None))
+    }
+
+    /// Opens an ephemeral in-memory SQLite store paired with a scoped temporary media directory.
     pub fn open_in_memory() -> Result<Self, MiseError> {
-        Ok(Self::from_store(MiseStore::open_in_memory()?))
+        let store = MiseStore::open_in_memory()?;
+        let tmp = TempDir::new().map_err(|e| MiseError::Storage(e.to_string()))?;
+        let media = MediaStore::open(tmp.path().join("media"))?;
+        Ok(Self::from_parts(store, media, Some(tmp)))
     }
 
-    fn from_store(store: MiseStore) -> Self {
+    fn from_parts(
+        store: MiseStore,
+        media: MediaStore,
+        _ephemeral_media_dir: Option<TempDir>,
+    ) -> Self {
         Self {
             store,
+            media,
+            _ephemeral_media_dir,
+            plugin_bridge: None,
             clock_ms: 1_700_000_000_000,
             active_search_text: None,
             active_collection_filter: None,
@@ -82,8 +167,33 @@ impl MiseKernelApp {
         }
     }
 
+    pub fn with_plugin_bridge(mut self, bridge: Box<dyn PluginActionBridge>) -> Self {
+        self.plugin_bridge = Some(bridge);
+        self
+    }
+
+    pub fn set_plugin_bridge(&mut self, bridge: Option<Box<dyn PluginActionBridge>>) {
+        self.plugin_bridge = bridge;
+    }
+
+    /// Seeds the copyright-original built-in `StarterPack` once if the store is uninitialized.
+    pub fn seed_starter_pack_if_needed(&mut self) -> Result<StarterPackSeedReport, MiseError> {
+        let now = self.next_timestamp_ms();
+        let report = mise_store::seed_starter_pack_if_needed(&self.store, &self.media, now)?;
+        if let Some(ref imp) = report.import_report {
+            for draft in &imp.conflict_drafts {
+                self.drafts.insert(draft.id, draft.clone());
+            }
+        }
+        Ok(report)
+    }
+
     pub fn store(&self) -> &MiseStore {
         &self.store
+    }
+
+    pub fn media(&self) -> &MediaStore {
+        &self.media
     }
 
     pub fn sessions(&self) -> &BTreeMap<CookSessionId, CookSession> {

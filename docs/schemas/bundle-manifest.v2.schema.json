@@ -1,0 +1,237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mise.ironside.rs/schemas/v2/bundle-manifest.v2.schema.json",
+  "title": "Mise RecipeBundle Manifest v2 Contract",
+  "description": "Authoritative JSON Schema Draft 2020-12 contract for manifest.json inside .mise (com.mise.recipe-bundle) v2 archives.",
+  "type": "object",
+  "required": ["schema_version", "exported_at_ms", "recipes"],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 2
+    },
+    "exported_at_ms": {
+      "type": "integer"
+    },
+    "bundle_meta": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/bundleMetadata" }
+      ]
+    },
+    "collections": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/collection" }
+    },
+    "recipes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/recipe" }
+    },
+    "cook_logs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/cookLog" }
+    },
+    "media_assets": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/mediaAsset" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "uuidString": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "mediaId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "bundleMetadata": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": ["string", "null"] },
+        "author": { "type": ["string", "null"] },
+        "license": { "type": ["string", "null"] },
+        "description": { "type": ["string", "null"] },
+        "source_url": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "collection": {
+      "type": "object",
+      "required": ["id", "name", "created_at_ms", "updated_at_ms"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuidString" },
+        "name": { "type": "string", "minLength": 1 },
+        "created_at_ms": { "type": "integer" },
+        "updated_at_ms": { "type": "integer" }
+      },
+      "additionalProperties": false
+    },
+    "nutritionProfile": {
+      "type": "object",
+      "properties": {
+        "serving_size": { "type": ["string", "null"] },
+        "calories_kcal": { "type": ["number", "null"], "minimum": 0 },
+        "protein_g": { "type": ["number", "null"], "minimum": 0 },
+        "fat_g": { "type": ["number", "null"], "minimum": 0 },
+        "carbohydrate_g": { "type": ["number", "null"], "minimum": 0 },
+        "sodium_mg": { "type": ["number", "null"], "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "recipeOrigin": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind"],
+          "properties": { "kind": { "const": "original" } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "source_recipe_id"],
+          "properties": {
+            "kind": { "const": "forked" },
+            "source_recipe_id": { "type": "string", "minLength": 1 },
+            "source_author": { "type": ["string", "null"] }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "source_label"],
+          "properties": {
+            "kind": { "const": "imported" },
+            "source_label": { "type": "string", "minLength": 1 },
+            "source_recipe_id": { "type": ["string", "null"] },
+            "source_content_hash": { "type": ["string", "null"] }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "provider"],
+          "properties": {
+            "kind": { "const": "ai_generated" },
+            "provider": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ingredientLine": {
+      "type": "object",
+      "required": ["id", "name", "position"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuidString" },
+        "group": { "type": ["string", "null"] },
+        "name": { "type": "string", "minLength": 1 },
+        "quantity": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+        "unit": { "type": ["string", "null"] },
+        "note": { "type": ["string", "null"] },
+        "position": { "type": "number" }
+      },
+      "additionalProperties": false
+    },
+    "cookStep": {
+      "type": "object",
+      "required": ["id", "instruction", "position"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuidString" },
+        "instruction": { "type": "string", "minLength": 1 },
+        "position": { "type": "number" },
+        "media_id": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/mediaId" }
+          ]
+        },
+        "ingredient_ids": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/uuidString" }
+        },
+        "suggested_duration_secs": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "recipe": {
+      "type": "object",
+      "required": ["id", "title", "base_servings", "created_at_ms", "updated_at_ms"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuidString" },
+        "title": { "type": "string", "minLength": 1 },
+        "subtitle": { "type": ["string", "null"] },
+        "base_servings": { "type": "number", "exclusiveMinimum": 0 },
+        "cover_media_id": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/mediaId" }
+          ]
+        },
+        "visibility": { "enum": ["private", "unlisted", "public"] },
+        "origin": { "$ref": "#/$defs/recipeOrigin" },
+        "collection_ids": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/uuidString" }
+        },
+        "ingredients": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ingredientLine" }
+        },
+        "steps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/cookStep" }
+        },
+        "nutrition": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/nutritionProfile" }
+          ]
+        },
+        "prep_duration_secs": { "type": ["integer", "null"], "minimum": 1 },
+        "cook_duration_secs": { "type": ["integer", "null"], "minimum": 1 },
+        "total_duration_secs": { "type": ["integer", "null"], "minimum": 1 },
+        "locally_modified": { "type": "boolean" },
+        "created_at_ms": { "type": "integer" },
+        "updated_at_ms": { "type": "integer" }
+      },
+      "additionalProperties": false
+    },
+    "cookLog": {
+      "type": "object",
+      "required": ["id", "recipe_id", "cooked_at_ms"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuidString" },
+        "recipe_id": { "$ref": "#/$defs/uuidString" },
+        "cooked_at_ms": { "type": "integer" },
+        "rating": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
+        "notes": { "type": "string" },
+        "media_ids": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/mediaId" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "mediaAsset": {
+      "type": "object",
+      "required": ["id", "width", "height", "mime_type", "byte_len", "created_at_ms"],
+      "properties": {
+        "id": { "$ref": "#/$defs/mediaId" },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "mime_type": { "type": "string", "minLength": 1 },
+        "byte_len": { "type": "integer", "minimum": 1 },
+        "placeholder_hex": { "type": ["string", "null"] },
+        "created_at_ms": { "type": "integer" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

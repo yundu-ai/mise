@@ -1,0 +1,21 @@
+{
+  "name": "@mise/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mise static landing page deployed to mise.ironside.rs via Cloudflare Workers Static Assets",
+  "license": "MITNC-1.1",
+  "type": "module",
+  "scripts": {
+    "dev": "python3 -m http.server 8787 --bind 127.0.0.1",
+    "check": "cf deploy . --dry-run",
+    "preview": "cf previews deploy .",
+    "deploy": "cf deploy ."
+  },
+  "devDependencies": {
+    "cf": "^1.1.0"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "packageManager": "pnpm@12.30.1"
+}

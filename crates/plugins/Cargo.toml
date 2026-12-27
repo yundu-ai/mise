@@ -1,0 +1,32 @@
+[package]
+name = "mise-plugins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+wasm-sandbox = ["ironside-plugins/wasm-sandbox"]
+
+[lints]
+workspace = true
+
+[dependencies]
+image.workspace = true
+ironside-core.workspace = true
+ironside-kernel.workspace = true
+ironside-plugins.workspace = true
+ironside-ui = { workspace = true, features = ["bitmap", "plugins"] }
+mise-core.workspace = true
+mise-kernel.workspace = true
+mise-store.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+wat.workspace = true
+wit-component.workspace = true
+wit-parser.workspace = true

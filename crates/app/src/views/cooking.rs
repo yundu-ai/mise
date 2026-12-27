@@ -10,6 +10,7 @@ use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, FlexWrap, Layou
 use ironside_reactivity::Signal;
 use ironside_widget::{Badge, Divider, Tone};
 use mise_core::CookingTimer;
+use mise_plugins::UiSlotId;
 use mise_ui::charts::{GaugeRing, GaugeStyle};
 use mise_ui::inputs::ArcDial;
 use mise_ui::overlays::{PageEntry, PagedArrows};
@@ -32,19 +33,31 @@ pub(crate) fn cook_session_view(
 ) -> WidgetNode {
     let gauges = build_gauges_row(snap, palette);
     let step_pager = build_step_pager(sig.clone(), snap, palette);
-    let timer_dial = build_timer_dial(sig, snap, palette, layout);
+    let timer_dial = build_timer_dial(sig.clone(), snap, palette, layout);
 
-    WidgetNode::container(vec![
+    let mut children = vec![
         WidgetNode::component(Badge::new("Active Dishes").tone(Tone::Success)),
         WidgetNode::text("Hands-Free Kitchen Focus")
             .with_style(Typography::TITLE_MD.with_color(palette.ink_primary)),
         gauges,
+    ];
+    if let Some(overlay_slot) = crate::views::render_ui_slot_panel(
+        UiSlotId::CookSessionOverlay,
+        &snap.cook_overlay_slots,
+        sig,
+        palette,
+    ) {
+        children.push(WidgetNode::component(Divider::horizontal()));
+        children.push(overlay_slot);
+    }
+    children.extend([
         WidgetNode::component(Divider::horizontal()),
         step_pager,
         WidgetNode::component(Divider::horizontal()),
         timer_dial,
-    ])
-    .with_style(Style {
+    ]);
+
+    WidgetNode::container(children).with_style(Style {
         layout: Some(LayoutMode::Flex(FlexLayout {
             direction: FlexDirection::Column,
             cross_align: FlexAlign::Stretch,

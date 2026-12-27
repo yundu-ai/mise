@@ -5,14 +5,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use ironside_ui::{DesktopEventProxy, HostExtensionHooks, WindowConfig, WinitHost};
-use mise_app::{MiseApp, MiseScreen};
+use mise_app::{MiseApp, MiseScreen, ThemeAppearance};
 
 enum HostTick {
     Frame(u64),
 }
 
 fn main() -> Result<(), ironside_ui::Error> {
-    let app = MiseApp::with_demo_library();
+    let app =
+        MiseApp::open_default_persistent(1040.0, ThemeAppearance::Light).unwrap_or_else(|err| {
+            eprintln!("mise-desktop: failed to open persistent SQLite store ({err}); falling back");
+            MiseApp::with_demo_library()
+        });
     let state_tick = app.state_signal();
     let fan_open_tick = app.fan_open_signal();
     let anim_tick = app.anim_signal();

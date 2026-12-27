@@ -16,7 +16,8 @@ use mise_ui::overlays::{CheckStep, ScanFrame, StepState, VerificationSheet};
 use mise_ui::surfaces::{CardAction, GenerationCard, GenerationPhase};
 
 use crate::controls::{TapPill, card_border};
-use crate::state::{AnimClockState, MiseScreen, MiseUiState};
+use crate::persistence::{accept_draft_in_state, discard_draft_in_state};
+use crate::state::{AnimClockState, MiseUiState};
 use crate::theme::{ControlSize, EditorialPalette, LayoutMetrics, Radius, Space, Typography};
 
 const GEN_CARD_W: f32 = 240.0;
@@ -213,7 +214,6 @@ fn build_approval_sheets(
         .iter()
         .map(|d| {
             let draft_id = d.id;
-            let proposed = d.proposed_recipe.clone();
             let s_accept = sig.clone();
             let s_discard = sig.clone();
             let s_verify = sig.clone();
@@ -235,18 +235,13 @@ fn build_approval_sheets(
             let build_action_row = || {
                 let s_accept = s_accept.clone();
                 let s_discard = s_discard.clone();
-                let proposed = proposed.clone();
                 WidgetNode::container(vec![
                     TapPill::node(
                         "Accept to Library",
                         palette.accent_sage,
                         palette.timer_tray_fg,
                         move || {
-                            s_accept.update(|st| {
-                                st.recipes.push(proposed.clone());
-                                st.pending_drafts.retain(|item| item.id != draft_id);
-                                st.screen = MiseScreen::Library;
-                            });
+                            s_accept.update(|st| accept_draft_in_state(st, draft_id));
                         },
                     ),
                     TapPill::outlined(
@@ -255,9 +250,7 @@ fn build_approval_sheets(
                         palette.ink_primary,
                         palette.divider,
                         move || {
-                            s_discard.update(|st| {
-                                st.pending_drafts.retain(|item| item.id != draft_id);
-                            });
+                            s_discard.update(|st| discard_draft_in_state(st, draft_id));
                         },
                     ),
                 ])

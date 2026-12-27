@@ -1,0 +1,45 @@
+{
+  "@context": "https://schema.org",
+  "@type": "Recipe",
+  "identifier": "mise-public-example-001",
+  "name": "Ginger Scallion Poached Chicken",
+  "description": "Silky poached chicken finished with fragrant ginger-scallion oil.",
+  "recipeYield": "4 servings",
+  "prepTime": "PT15M",
+  "cookTime": "PT25M",
+  "totalTime": "PT40M",
+  "recipeCategory": ["Home Classics", "Weeknight Staples"],
+  "recipeIngredient": [
+    "[Main] 600 g Chicken thighs (bone-in, skin-on)",
+    "[Aromatics] 40 g Fresh ginger (finely minced)",
+    "[Aromatics] 50 g Scallions (thinly sliced)",
+    "[Seasoning] Kosher salt (to taste)"
+  ],
+  "recipeInstructions": [
+    {
+      "@type": "HowToSection",
+      "name": "Poach Chicken",
+      "itemListElement": [
+        {
+          "@type": "HowToStep",
+          "text": "Submerge chicken thighs in gently simmering salted water until just cooked through.",
+          "performTime": "PT20M"
+        }
+      ]
+    },
+    {
+      "@type": "HowToStep",
+      "text": "Heat neutral oil until shimmering and pour over minced ginger, scallions, and salt.",
+      "performTime": "PT5M"
+    }
+  ],
+  "nutrition": {
+    "@type": "NutritionInformation",
+    "servingSize": "1 serving (200 g)",
+    "calories": "390 kcal",
+    "proteinContent": "34 g",
+    "fatContent": "26 g",
+    "carbohydrateContent": "4 g",
+    "sodiumContent": "580 mg"
+  }
+}

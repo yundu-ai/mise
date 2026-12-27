@@ -11,6 +11,7 @@ use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, FlexWrap, Layou
 use ironside_reactivity::Signal;
 use ironside_widget::Divider;
 use mise_core::{CookSession, CookingTimer, scale_ingredients};
+use mise_plugins::UiSlotId;
 use mise_ui::inputs::{AmountStepper, OptionTiles, TileOption};
 use mise_ui::surfaces::{ExpandableStack, ReceiptCard, StackItem};
 
@@ -231,7 +232,7 @@ pub(crate) fn detail_view(
     });
 
     let flavor_sig = Signal::new(snap.flavor_profile);
-    let sig_flavor = sig;
+    let sig_flavor = sig.clone();
     let flavor_tiles = OptionTiles::new(
         vec![
             TileOption::new("Classic").subtitle("Balanced").glyph("★"),
@@ -271,14 +272,29 @@ pub(crate) fn detail_view(
         ..Style::empty()
     });
 
-    WidgetNode::container(vec![
-        hero,
-        WidgetNode::component(Divider::horizontal()),
-        body,
-        WidgetNode::component(Divider::horizontal()),
-        flavor_section,
-    ])
-    .with_style(Style {
+    let mut sections = vec![hero, WidgetNode::component(Divider::horizontal()), body];
+
+    if let Some(ref nutrition) = recipe.nutrition {
+        if !nutrition.is_empty() {
+            sections.push(WidgetNode::component(Divider::horizontal()));
+            sections.push(build_nutrition_section(nutrition, palette));
+        }
+    }
+
+    sections.push(WidgetNode::component(Divider::horizontal()));
+    sections.push(flavor_section);
+
+    if let Some(footer_slot) = crate::views::render_ui_slot_panel(
+        UiSlotId::RecipeDetailFooter,
+        &snap.detail_footer_slots,
+        sig,
+        palette,
+    ) {
+        sections.push(WidgetNode::component(Divider::horizontal()));
+        sections.push(footer_slot);
+    }
+
+    WidgetNode::container(sections).with_style(Style {
         layout: Some(LayoutMode::Flex(FlexLayout {
             direction: FlexDirection::Column,
             gap: Space::MD,
@@ -289,6 +305,48 @@ pub(crate) fn detail_view(
         box_shadow: Some(Elevation::card(palette)),
         corner_radius: Some(Radius::LG),
         padding: Some(layout.card_insets()),
+        width_percent: Some(100.0),
+        ..Style::empty()
+    })
+}
+
+fn build_nutrition_section(
+    nutrition: &mise_core::NutritionProfile,
+    palette: EditorialPalette,
+) -> WidgetNode {
+    let mut facts = Vec::new();
+    if let Some(ref basis) = nutrition.serving_size {
+        facts.push(format!("Serving: {basis}"));
+    }
+    if let Some(kcal) = nutrition.calories_kcal {
+        facts.push(format!("{kcal:.0} kcal"));
+    }
+    if let Some(p) = nutrition.protein_g {
+        facts.push(format!("Protein {p:.1}g"));
+    }
+    if let Some(f) = nutrition.fat_g {
+        facts.push(format!("Fat {f:.1}g"));
+    }
+    if let Some(c) = nutrition.carbohydrate_g {
+        facts.push(format!("Carbs {c:.1}g"));
+    }
+    if let Some(na) = nutrition.sodium_mg {
+        facts.push(format!("Sodium {na:.0}mg"));
+    }
+
+    WidgetNode::container(vec![
+        WidgetNode::text("NUTRITION PROFILE")
+            .with_style(Typography::CAPTION.with_color(palette.accent_sage)),
+        WidgetNode::text(facts.join(" · "))
+            .with_style(Typography::CALLOUT.with_color(palette.ink_primary)),
+    ])
+    .with_style(Style {
+        layout: Some(LayoutMode::Flex(FlexLayout {
+            direction: FlexDirection::Column,
+            cross_align: FlexAlign::Start,
+            gap: Space::XS,
+            ..FlexLayout::default()
+        })),
         width_percent: Some(100.0),
         ..Style::empty()
     })

@@ -4,17 +4,29 @@ pub mod bridge;
 mod controls;
 mod demo;
 mod editor;
+pub mod persistence;
 mod state;
 #[cfg(test)]
 mod tests;
 pub mod theme;
 mod views;
 
+use std::path::Path;
+
 use ironside_core::component::{BuildContext, Component, WidgetNode};
 use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Overflow, Style};
 use ironside_reactivity::Signal;
+use mise_core::MiseError;
 
 pub use bridge::{NoopPlatformBridge, PlatformCapabilities, ScheduledNotification};
+pub use persistence::{
+    KernelRef, PersistentKernelHandle, PluginHostHandle, PluginHostRef, accept_draft_in_state,
+    deactivate_plugin_in_state, default_data_dir, delete_recipe_in_state, discard_draft_in_state,
+    dispatch_plugin_slot_action_in_state, fail_plugin_in_state, import_bundle_in_state,
+    open_demo_plugin_runtime, open_persistent_kernel, reload_starter_pack_in_state,
+    save_edit_form_in_state, sync_plugin_slots_from_host, sync_ui_state_from_kernel,
+    unload_plugin_in_state,
+};
 pub use state::{AnimClockState, EditRecipeForm, MiseScreen, MiseUiState};
 pub use theme::{
     ControlSize, EditorialPalette, Elevation, LayoutMetrics, Motion, Radius, Space,
@@ -56,8 +68,32 @@ impl MiseApp {
         self.anim.clone()
     }
 
-    /// Creates a ready-to-run `MiseApp` populated with bilingual sample recipes, an active
-    /// `CookSession`, a running `CookingTimer`, and a pending AI `RecipeDraft` for interactive launch.
+    /// Opens a real persistent SQLite-backed `MiseApp` in `data_dir`, seeding the copyright-safe
+    /// built-in `StarterPack` once on first launch and keeping all edits/deletions across restarts.
+    pub fn open_persistent(
+        data_dir: impl AsRef<Path>,
+        viewport_width: f32,
+        appearance: ThemeAppearance,
+    ) -> Result<Self, MiseError> {
+        let (kernel, plugin_host, seeded) = persistence::open_persistent_kernel(data_dir.as_ref())?;
+        let mut state =
+            MiseUiState::from_persistent_kernel(kernel, plugin_host, viewport_width, appearance);
+        if seeded {
+            state.status_banner = Some("Loaded built-in StarterPack into local cookbook.".into());
+        }
+        Ok(Self::new(Signal::new(state)))
+    }
+
+    /// Opens a real persistent `MiseApp` in the platform default data directory (`MISE_DATA_DIR`
+    /// or OS application support path).
+    pub fn open_default_persistent(
+        viewport_width: f32,
+        appearance: ThemeAppearance,
+    ) -> Result<Self, MiseError> {
+        Self::open_persistent(persistence::default_data_dir(), viewport_width, appearance)
+    }
+
+    /// Creates a demo-only in-memory `MiseApp` retained for headless tests and visual audit fixtures.
     pub fn with_demo_library() -> Self {
         Self::new(Signal::new(demo::build_demo_state()))
     }

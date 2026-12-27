@@ -1,0 +1,77 @@
+{
+  "schema_version": 2,
+  "exported_at_ms": 1735000000000,
+  "bundle_meta": {
+    "name": "Public Spec Sample Bundle",
+    "version": "1.0.0",
+    "author": "Mise Documentation",
+    "license": "CC0-1.0",
+    "description": "Minimal valid .mise RecipeBundle v2 manifest referencing a Collection and NutritionProfile."
+  },
+  "collections": [
+    {
+      "id": "20000000-0000-4000-8000-000000000001",
+      "name": "Weeknight Staples",
+      "created_at_ms": 1735000000000,
+      "updated_at_ms": 1735000000000
+    }
+  ],
+  "recipes": [
+    {
+      "id": "20000000-0000-4000-8000-000000000101",
+      "title": "Garlic Bok Choy",
+      "subtitle": "Crisp wok-tossed greens in under 10 minutes",
+      "base_servings": 2.0,
+      "visibility": "private",
+      "origin": {
+        "kind": "imported",
+        "source_label": "public-spec-example",
+        "source_recipe_id": "garlic-bok-choy"
+      },
+      "collection_ids": ["20000000-0000-4000-8000-000000000001"],
+      "ingredients": [
+        {
+          "id": "20000000-0000-4000-8000-000000000201",
+          "group": "Main",
+          "name": "Baby bok choy",
+          "quantity": 350.0,
+          "unit": "g",
+          "note": "halved lengthwise",
+          "position": 100.0
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000202",
+          "group": "Seasoning",
+          "name": "Sea salt",
+          "note": "a pinch",
+          "position": 200.0
+        }
+      ],
+      "steps": [
+        {
+          "id": "20000000-0000-4000-8000-000000000301",
+          "instruction": "Stir-fry smashed garlic and bok choy over high heat until glossy and tender-crisp.",
+          "position": 100.0,
+          "ingredient_ids": ["20000000-0000-4000-8000-000000000201"],
+          "suggested_duration_secs": 180
+        }
+      ],
+      "nutrition": {
+        "serving_size": "1 plate",
+        "calories_kcal": 115.0,
+        "protein_g": 5.0,
+        "fat_g": 7.0,
+        "carbohydrate_g": 8.0,
+        "sodium_mg": 380.0
+      },
+      "prep_duration_secs": 300,
+      "cook_duration_secs": 180,
+      "total_duration_secs": 480,
+      "locally_modified": false,
+      "created_at_ms": 1735000000000,
+      "updated_at_ms": 1735000000000
+    }
+  ],
+  "cook_logs": [],
+  "media_assets": []
+}

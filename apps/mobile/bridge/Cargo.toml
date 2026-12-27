@@ -13,5 +13,5 @@ name = "mise_mobile_bridge"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-ironside-ui = { workspace = true, features = ["bitmap"] }
+ironside-ui = { workspace = true, features = ["bitmap", "mobile-bridge"] }
 mise-app.workspace = true

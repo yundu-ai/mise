@@ -168,9 +168,23 @@ fn accept_draft(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Action
                 reason: format!("target recipe `{target_id}` no longer exists"),
             })?;
         recipe.created_at_ms = existing.created_at_ms;
-        recipe.origin = existing.origin;
-        recipe.collection_ids = existing.collection_ids;
-        recipe.cover_media_id = existing.cover_media_id;
+        if matches!(recipe.origin, RecipeOrigin::Imported { .. })
+            && recipe.origin.source_content_hash().is_some()
+        {
+            recipe.locally_modified = false;
+        } else {
+            recipe.origin = existing.origin;
+            recipe.locally_modified = true;
+        }
+        if recipe.collection_ids.is_empty() {
+            recipe.collection_ids = existing.collection_ids;
+        }
+        if recipe.cover_media_id.is_none() {
+            recipe.cover_media_id = existing.cover_media_id;
+        }
+        if recipe.nutrition.is_none() {
+            recipe.nutrition = existing.nutrition;
+        }
         recipe.visibility = existing.visibility;
     }
 

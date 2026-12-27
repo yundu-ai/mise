@@ -1,0 +1,16 @@
+{
+  "schema_version": 99,
+  "exported_at_ms": 1735000000000,
+  "recipes": [
+    {
+      "id": "not-a-uuid",
+      "title": "Broken Manifest",
+      "base_servings": -2,
+      "nutrition": {
+        "calories_kcal": -50
+      },
+      "created_at_ms": 1735000000000,
+      "updated_at_ms": 1735000000000
+    }
+  ]
+}

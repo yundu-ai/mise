@@ -155,7 +155,8 @@ pub(crate) fn build_demo_state() -> MiseUiState {
         keep_awake: true,
     };
 
-    MiseUiState {
+    let (demo_kernel, demo_plugins) = crate::persistence::open_demo_plugin_runtime();
+    let mut state = MiseUiState {
         screen: MiseScreen::Library,
         appearance: ThemeAppearance::Light,
         viewport_width: 1040.0,
@@ -177,6 +178,10 @@ pub(crate) fn build_demo_state() -> MiseUiState {
             (2026, 12, 25),
             (2026, 12, 26),
         ],
+        kernel: Some(crate::persistence::KernelRef(demo_kernel)),
+        plugin_host: Some(crate::persistence::PluginHostRef(demo_plugins.clone())),
         ..MiseUiState::default()
-    }
+    };
+    crate::persistence::sync_plugin_slots_from_host(&demo_plugins, &mut state);
+    state
 }

@@ -4,11 +4,12 @@ members = [
     "crates/core",
     "crates/store",
     "crates/kernel",
+    "crates/plugins",
     "crates/app",
     "packages/ui",
+    "apps/cli",
     "apps/desktop",
     "apps/mobile/bridge",
-    "packages/ui",
 ]
 
 [workspace.package]
@@ -32,6 +33,8 @@ all = { level = "warn", priority = -1 }
 # Internal Mise crates
 mise-core = { path = "crates/core" }
 mise-store = { path = "crates/store" }
+mise-kernel = { path = "crates/kernel" }
+mise-plugins = { path = "crates/plugins" }
 mise-app = { path = "crates/app" }
 mise-ui = { path = "packages/ui" }
 
@@ -39,6 +42,8 @@ mise-ui = { path = "packages/ui" }
 ironside-core = { path = "../ironside/crates/core" }
 ironside-engine = { path = "../ironside/crates/engine" }
 ironside-kernel = { path = "../ironside/crates/kernel" }
+ironside-plugins = { path = "../ironside/crates/plugins" }
+ironside-protocol = { path = "../ironside/crates/protocol" }
 ironside-reactivity = { path = "../ironside/crates/reactivity" }
 ironside-render-gpu = { path = "../ironside/crates/render-gpu" }
 ironside-render-software = { path = "../ironside/crates/render-software" }
@@ -46,14 +51,25 @@ ironside-ui = { path = "../ironside/crates/ui", default-features = false }
 ironside-widget = { path = "../ironside/crates/widget" }
 
 # External crates aligned with Ironside's cached lockfile
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
+clap = { version = "4.6", features = ["derive"] }
 crc32fast = "1.5"
 flate2 = "1.1"
 hex = "0.4"
+http = "1"
+http-body-util = "0.1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+jsonschema = { version = "0.66", default-features = false }
+regex = "1.13"
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
 tempfile = "3.27"
 thiserror = "2.0"
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "sync", "time", "macros", "io-util", "signal"] }
+tower = { version = "0.5", default-features = false, features = ["util"] }
 uuid = { version = "1.26", features = ["v4", "v7", "serde"] }
+wat = "1.233"
+wit-component = "0.233"
+wit-parser = "0.233"

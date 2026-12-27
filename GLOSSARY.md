@@ -26,6 +26,10 @@ _Avoid_: 流程、段落
 用于组织多份 **Recipe** 的分组集合（如“快手工作日”“家宴硬菜”），一份 **Recipe** 可同时属于多个 **Collection**。
 _Avoid_: 文件夹、分类目录
 
+**NutritionProfile（营养成分）**:
+附着在 **Recipe** 上的结构化营养信息（包含热量、蛋白质、脂肪、碳水化合物、钠及基准份量说明），语义对齐 Schema.org `NutritionInformation`。
+_Avoid_: 热量表、卡路里文本
+
 ### 烹饪实操与复盘
 
 **CookSession（烹饪会话）**:
@@ -54,8 +58,20 @@ _Avoid_: 临时菜谱、AI 回复
 一份 **Recipe** 的公开范围，分为仅自己可见（Private）、仅凭链接只读分享（Unlisted）与公开发布至社区（Public）。
 _Avoid_: 权限、状态
 
-### 导入导出与便携分享
+### 导入导出、契约与开放扩展
+
+**RecipeContract（菜谱标准契约）**:
+用于跨工具、用户自定义与 AI 协作的权威 **Recipe** 交换格式，以 Schema.org `Recipe`（JSON-LD）为语义基线并提供机器可校验的结构规范。
+_Avoid_: 自定义 JSON、私有导入格式
 
 **RecipeBundle（菜谱便携包）**:
-以 `.mise` 为扩展名（UTI `com.mise.recipe-bundle`）的自包含 ZIP 归档文件，封装一份或多份 **Recipe**（可选附带 **CookLog**）的结构化 JSON 清单与对应内容寻址 **MediaAsset**，用于离线备份、跨端迁移与无后端点对点分享；系统同时支持纯文本 Markdown 格式的双向导入导出。
+以 `.mise` 为扩展名（UTI `com.mise.recipe-bundle`）的自包含 ZIP 归档文件，封装一份或多份 **Recipe**（可选附带 **Collection** 与 **CookLog**）的契约化清单与对应内容寻址 **MediaAsset**，用于离线备份、跨端迁移、社区分发与无后端点对点分享；系统同时支持纯文本 Markdown 格式的双向导入导出。
 _Avoid_: `.ms` 文件、压缩包、备份文件
+
+**StarterPack（预置菜谱包）**:
+应用首次启动时自动装载的默认 **RecipeBundle**，用于提供开箱即用的初始 **Recipe** 与 **Collection**。
+_Avoid_: 测试数据、内置演示、假数据
+
+**MisePlugin（Mise 插件）**:
+用户或第三方为 Mise 编写的沙箱化可扩展单元，通过受控权限与扩展点提供自定义菜谱导入、**Recipe** 改写（经 **RecipeDraft** 审批）、派生工具或受控界面扩展能力。
+_Avoid_: 脚本、外挂、补丁

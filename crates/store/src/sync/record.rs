@@ -72,6 +72,26 @@ impl MiseStore {
                 serde_json::to_string(&recipe.origin).map_err(storage_err)?,
             ),
             (
+                "nutrition",
+                serde_json::to_string(&recipe.nutrition).map_err(storage_err)?,
+            ),
+            (
+                "prep_duration_secs",
+                serde_json::to_string(&recipe.prep_duration_secs).map_err(storage_err)?,
+            ),
+            (
+                "cook_duration_secs",
+                serde_json::to_string(&recipe.cook_duration_secs).map_err(storage_err)?,
+            ),
+            (
+                "total_duration_secs",
+                serde_json::to_string(&recipe.total_duration_secs).map_err(storage_err)?,
+            ),
+            (
+                "locally_modified",
+                serde_json::to_string(&recipe.locally_modified).map_err(storage_err)?,
+            ),
+            (
                 "created_at_ms",
                 serde_json::to_string(&recipe.created_at_ms).map_err(storage_err)?,
             ),

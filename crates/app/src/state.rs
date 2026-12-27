@@ -1,8 +1,13 @@
 //! Reactive UI view state synchronized with `MiseKernelApp` and `PlatformCapabilities`.
 
-use mise_core::{CookSession, CookingTimer, Recipe, RecipeDraft, RecipeId, Visibility};
+use mise_core::{Collection, CookSession, CookingTimer, Recipe, RecipeDraft, RecipeId, Visibility};
+use mise_plugins::ActiveUiSlotContribution;
 
 use crate::bridge::{PlatformCapabilities, ScheduledNotification};
+use crate::persistence::{
+    KernelRef, PersistentKernelHandle, PluginHostHandle, PluginHostRef,
+    sync_plugin_slots_from_host, sync_ui_state_from_kernel,
+};
 use crate::theme::{LayoutMetrics, ThemeAppearance};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -116,11 +121,26 @@ pub struct MiseUiState {
     /// Logical viewport width in points/dp, driving M3 responsive `WindowSizeClass`.
     pub viewport_width: f32,
     pub recipes: Vec<Recipe>,
+    pub collections: Vec<Collection>,
     pub selected_recipe_id: Option<RecipeId>,
     pub active_sessions: Vec<CookSession>,
     pub tray_timers: Vec<CookingTimer>,
     pub pending_drafts: Vec<RecipeDraft>,
     pub edit_form: EditRecipeForm,
+    /// Optional local `.mise` file path targeted by the manual import control.
+    pub import_bundle_path: String,
+    /// User-visible status note for persistence, imports, and starter pack reloads.
+    pub status_banner: Option<String>,
+    /// Persistent local SQLite + `MiseKernelApp` backing real desktop and mobile launches.
+    pub kernel: Option<KernelRef>,
+    /// Sandboxed `MisePluginHost` managing active plugins & declarative UI slot contributions.
+    pub plugin_host: Option<PluginHostRef>,
+    /// Active declarative plugin contributions for `recipe_detail_footer`.
+    pub detail_footer_slots: Vec<ActiveUiSlotContribution>,
+    /// Active declarative plugin contributions for `library_sidebar_tab`.
+    pub library_sidebar_slots: Vec<ActiveUiSlotContribution>,
+    /// Active declarative plugin contributions for `cook_session_overlay`.
+    pub cook_overlay_slots: Vec<ActiveUiSlotContribution>,
     /// Live scaled serving count in RecipeDetail (`AmountStepper`).
     pub detail_servings: f64,
     /// Selected cooking/flavor profile tile in RecipeDetail (`OptionTiles`).
@@ -152,11 +172,19 @@ impl Default for MiseUiState {
             appearance: ThemeAppearance::default(),
             viewport_width: 1040.0,
             recipes: Vec::new(),
+            collections: Vec::new(),
             selected_recipe_id: None,
             active_sessions: Vec::new(),
             tray_timers: Vec::new(),
             pending_drafts: Vec::new(),
             edit_form: EditRecipeForm::default(),
+            import_bundle_path: String::new(),
+            status_banner: None,
+            kernel: None,
+            plugin_host: None,
+            detail_footer_slots: Vec::new(),
+            library_sidebar_slots: Vec::new(),
+            cook_overlay_slots: Vec::new(),
             detail_servings: 2.0,
             flavor_profile: 0,
             expanded_step: Some(0),
@@ -173,6 +201,27 @@ impl Default for MiseUiState {
 }
 
 impl MiseUiState {
+    /// Builds UI state backed by a real persistent local SQLite `AgentKernel<MiseKernelApp>`
+    /// and a sandboxed `MisePluginHost`.
+    pub fn from_persistent_kernel(
+        kernel: PersistentKernelHandle,
+        plugin_host: PluginHostHandle,
+        viewport_width: f32,
+        appearance: ThemeAppearance,
+    ) -> Self {
+        let mut st = Self {
+            screen: MiseScreen::Library,
+            appearance,
+            viewport_width,
+            kernel: Some(KernelRef(kernel.clone())),
+            plugin_host: Some(PluginHostRef(plugin_host.clone())),
+            ..Self::default()
+        };
+        sync_ui_state_from_kernel(&kernel, &mut st);
+        sync_plugin_slots_from_host(&plugin_host, &mut st);
+        st
+    }
+
     pub fn with_sample_recipe(recipe: Recipe) -> Self {
         let selected = Some(recipe.id);
         let base_servings = recipe.base_servings;

@@ -190,3 +190,203 @@ fn tick_timers_and_anim_clock_advance_independently() {
     assert!(clock.clock_secs > initial_secs);
     assert_ne!(clock.scan_progress, initial_scan);
 }
+
+#[test]
+fn persistent_app_seeds_once_persists_edits_never_reseeds_deleted_and_supports_import_and_reload() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data_dir = dir.path().join("mise-app-data");
+
+    // 1. First launch on empty dir seeds StarterPack once and mounts toolbar controls.
+    let initial_count = {
+        let app = MiseApp::open_persistent(&data_dir, 1040.0, ThemeAppearance::Light)
+            .expect("first persistent open");
+        let sig = app.state_signal();
+        let snap = sig.get_untracked();
+        assert!(snap.recipes.len() >= 4);
+        assert!(snap.collections.len() >= 3);
+        let initial_count = snap.recipes.len();
+
+        // Mount full UI and assert Import .mise + Reload Starter controls exist.
+        let mut runtime = Runtime::new();
+        let _root = runtime.mount(app);
+        let tree = runtime.widget_tree().expect("mounted tree");
+        assert!(contains_text(tree, "Import .mise"));
+        assert!(contains_text(tree, "Reload Starter"));
+
+        // Edit the first recipe via UI form save -> persisted to SQLite.
+        sig.update(|st| {
+            st.edit_form.title = "Edited Persistent Starter Dish".into();
+            crate::save_edit_form_in_state(st);
+        });
+        assert!(
+            sig.get_untracked()
+                .recipes
+                .iter()
+                .any(|r| r.title == "Edited Persistent Starter Dish")
+        );
+        initial_count
+    };
+
+    // 2. Second launch preserves the edit, then deletes ALL recipes.
+    {
+        let app = MiseApp::open_persistent(&data_dir, 1040.0, ThemeAppearance::Light)
+            .expect("second persistent open");
+        let sig = app.state_signal();
+        let ids: Vec<_> = sig.get_untracked().recipes.iter().map(|r| r.id).collect();
+        assert_eq!(ids.len(), initial_count);
+        assert!(
+            sig.get_untracked()
+                .recipes
+                .iter()
+                .any(|r| r.title == "Edited Persistent Starter Dish")
+        );
+        for rid in ids {
+            sig.update(|st| crate::delete_recipe_in_state(st, rid));
+        }
+        assert!(sig.get_untracked().recipes.is_empty());
+    }
+
+    // 3. Third launch after deleting everything: must NOT re-seed StarterPack!
+    {
+        let app = MiseApp::open_persistent(&data_dir, 390.0, ThemeAppearance::WarmCharcoalDark)
+            .expect("third persistent open");
+        let sig = app.state_signal();
+        assert!(
+            sig.get_untracked().recipes.is_empty(),
+            "deleting all starter recipes must never trigger automatic re-seeding"
+        );
+
+        // Manual local .mise bundle import succeeds and persists.
+        let bundle_file = dir.path().join("custom.mise");
+        let starter_bytes = mise_store::build_starter_pack_bundle_bytes().unwrap();
+        std::fs::write(&bundle_file, starter_bytes).unwrap();
+        sig.update(|st| {
+            crate::import_bundle_in_state(st, Some(bundle_file.to_str().unwrap()));
+        });
+        assert_eq!(sig.get_untracked().recipes.len(), initial_count);
+
+        // Delete one recipe and explicitly reload StarterPack on demand.
+        let drop_id = sig.get_untracked().recipes[0].id;
+        sig.update(|st| crate::delete_recipe_in_state(st, drop_id));
+        assert_eq!(sig.get_untracked().recipes.len(), initial_count - 1);
+
+        sig.update(crate::reload_starter_pack_in_state);
+        assert_eq!(sig.get_untracked().recipes.len(), initial_count);
+    }
+}
+
+#[test]
+fn declarative_ui_plugin_slots_render_dispatch_gated_actions_and_clear_immediately_on_unload() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = MiseApp::open_persistent(dir.path().join("slot-db"), 1040.0, ThemeAppearance::Light)
+        .expect("open persistent app with plugins");
+    let sig = app.state_signal();
+    let mut runtime = Runtime::new();
+    let _root = runtime.mount(app);
+
+    // 1. Library screen renders `library_sidebar_tab` plugin slot cleanly.
+    let lib_tree = runtime.widget_tree().expect("library tree");
+    assert!(contains_semantic_key(
+        lib_tree,
+        "mise/plugin_slot/library_sidebar_tab"
+    ));
+    assert!(contains_text(lib_tree, "Cookbook Toolbox"));
+
+    // 2. RecipeDetail renders `recipe_detail_footer` plugin slot cleanly.
+    sig.update(|st| st.screen = MiseScreen::RecipeDetail);
+    runtime.update();
+    let det_tree = runtime.widget_tree().expect("detail tree");
+    assert!(contains_semantic_key(
+        det_tree,
+        "mise/plugin_slot/recipe_detail_footer"
+    ));
+    assert!(contains_text(det_tree, "Nutrition & Balance Lens"));
+
+    // 3. Cooking screen renders `cook_session_overlay` AND authorized native view island.
+    sig.update(|st| st.screen = MiseScreen::Cooking);
+    runtime.update();
+    let cook_tree = runtime.widget_tree().expect("cooking tree");
+    assert!(contains_semantic_key(
+        cook_tree,
+        "mise/plugin_slot/cook_session_overlay"
+    ));
+    assert!(contains_semantic_key(
+        cook_tree,
+        "mise/island/kitchen_copilot"
+    ));
+    assert!(contains_text(cook_tree, "Kitchen Copilot Overlay"));
+
+    // 4. Capability-gated dispatch: authorized action succeeds, unauthorized destructive action blocked.
+    let mut authorized_ok = false;
+    let mut unauthorized_ok = true;
+    sig.update(|st| {
+        authorized_ok = crate::dispatch_plugin_slot_action_in_state(
+            st,
+            mise_plugins::SAMPLE_NUTRITION_PLUGIN_ID,
+            "mise.search_recipes",
+            serde_json::json!({ "text": null }),
+        );
+        unauthorized_ok = crate::dispatch_plugin_slot_action_in_state(
+            st,
+            mise_plugins::SAMPLE_NUTRITION_PLUGIN_ID,
+            "mise.delete_recipe",
+            serde_json::json!({ "recipe_id": "00000000-0000-0000-0000-000000000000" }),
+        );
+    });
+    assert!(
+        authorized_ok,
+        "authorized plugin button dispatch must succeed"
+    );
+    assert!(
+        !unauthorized_ok,
+        "unauthorized destructive plugin button dispatch must be blocked"
+    );
+
+    // 5. Deactivate, fail, and unload plugins -> UI slot nodes vanish immediately from mounted tree!
+    let (p_nut, p_side, p_cook) = {
+        let st = sig.get_untracked();
+        let host = st.plugin_host.as_ref().unwrap().0.lock().unwrap();
+        (
+            host.find_plugin_by_key(mise_plugins::SAMPLE_NUTRITION_PLUGIN_ID)
+                .unwrap(),
+            host.find_plugin_by_key(mise_plugins::SAMPLE_SIDEBAR_TOOLS_PLUGIN_ID)
+                .unwrap(),
+            host.find_plugin_by_key(mise_plugins::SAMPLE_KITCHEN_ASSIST_PLUGIN_ID)
+                .unwrap(),
+        )
+    };
+
+    sig.update(|st| crate::fail_plugin_in_state(st, p_cook, "simulated plugin crash"));
+    runtime.update();
+    let cook_after = runtime.widget_tree().expect("cooking tree after failure");
+    assert!(!contains_semantic_key(
+        cook_after,
+        "mise/plugin_slot/cook_session_overlay"
+    ));
+    assert!(!contains_semantic_key(
+        cook_after,
+        "mise/island/kitchen_copilot"
+    ));
+
+    sig.update(|st| {
+        crate::deactivate_plugin_in_state(st, p_nut);
+        st.screen = MiseScreen::RecipeDetail;
+    });
+    runtime.update();
+    let det_after = runtime.widget_tree().expect("detail tree after deactivate");
+    assert!(!contains_semantic_key(
+        det_after,
+        "mise/plugin_slot/recipe_detail_footer"
+    ));
+
+    sig.update(|st| {
+        crate::unload_plugin_in_state(st, p_side);
+        st.screen = MiseScreen::Library;
+    });
+    runtime.update();
+    let lib_after = runtime.widget_tree().expect("library tree after unload");
+    assert!(!contains_semantic_key(
+        lib_after,
+        "mise/plugin_slot/library_sidebar_tab"
+    ));
+}

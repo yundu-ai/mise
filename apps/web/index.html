@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mise — 纯原生、Local-First 的私房食谱与厨房手册</title>
+  <meta name="description" content="Mise 是一款基于 Rust 与 Ironside 构建的纯原生跨端食谱应用：本地 SQLite 单一真源、实时份量缩放、多菜并行计时与 AI 草稿人工审批。" />
+  <link rel="icon" type="image/svg+xml" href="./assets/logo/favicon.svg" />
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/main.css" />
+  <link rel="stylesheet" href="./styles/motion.css?v=3" />
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.20/dist/lenis.min.js"></script>
+  <script>
+    (function () {
+      var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.documentElement.classList.add(window.gsap && window.ScrollTrigger && !reduced ? 'has-motion' : 'is-reduced');
+    })();
+  </script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Illustration sprite: flat ingredients with ink outline, recoloured per mood through CSS variables -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-garlic" viewBox="0 0 100 100">
+        <path class="il f1" d="M50 10C52 22 58 26 66 34C80 46 82 66 70 80C62 90 38 90 30 80C18 66 20 46 34 34C42 26 48 22 50 10Z" />
+        <path class="il nf" d="M50 18V86M39 36C33 54 35 74 43 86M61 36C67 54 65 74 57 86" />
+      </symbol>
+      <symbol id="i-leaf" viewBox="0 0 100 100">
+        <path class="il f2" d="M12 88C10 50 40 14 90 10C92 58 62 90 12 88Z" />
+        <path class="il nf" d="M14 86C38 62 60 40 86 14M40 62L40 40M56 48L72 50M32 74L16 66" />
+      </symbol>
+      <symbol id="i-chili" viewBox="0 0 100 100">
+        <path class="il f3" d="M70 16C80 12 86 20 78 26C60 36 62 58 44 76C34 86 20 92 10 86C22 80 28 70 34 58C44 38 52 26 70 16Z" />
+        <path class="il nf" d="M70 16C68 8 74 4 80 6" />
+      </symbol>
+      <symbol id="i-lemon" viewBox="0 0 100 100">
+        <circle class="il f4" cx="50" cy="50" r="40" />
+        <circle class="il f1" cx="50" cy="50" r="31" />
+        <path class="il nf" d="M50 50V20M50 50L76 35M50 50L76 65M50 50V80M50 50L24 65M50 50L24 35" />
+      </symbol>
+      <symbol id="i-spark" viewBox="0 0 100 100">
+        <path class="il f1" d="M50 4C54 30 70 46 96 50C70 54 54 70 50 96C46 70 30 54 4 50C30 46 46 30 50 4Z" />
+      </symbol>
+      <symbol id="i-pepper" viewBox="0 0 100 100">
+        <circle class="il f3" cx="30" cy="58" r="16" /><circle class="il f3" cx="62" cy="36" r="14" /><circle class="il f3" cx="68" cy="72" r="12" />
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- Preloader: letters pop with a palette cycle, then circles wipe the screen -->
+  <div id="intro" aria-hidden="true">
+    <div class="intro-core">
+      <div class="intro-word" id="intro-word">鱼羊为鲜</div>
+      <div class="intro-sub">
+        <span class="mask"><span>私房食谱，</span></span>
+        <span class="mask"><span>长在你自己的厨房里。</span></span>
+      </div>
+      <svg class="etoile e1" viewBox="0 0 100 100"><use href="#i-spark" /></svg>
+      <svg class="etoile e2" viewBox="0 0 100 100"><use href="#i-spark" /></svg>
+      <svg class="etoile e3" viewBox="0 0 100 100"><use href="#i-spark" /></svg>
+      <svg class="etoile e4" viewBox="0 0 100 100"><use href="#i-spark" /></svg>
+    </div>
+    <div class="intro-wipe" id="intro-wipe"></div>
+  </div>
+
+  <!-- Fixed 3D stage shared by the hero and the orbit sections -->
+  <div id="stage3d" aria-hidden="true">
+    <div class="stage3d-in">
+      <img class="stage-fallback" src="./assets/renders/mise-xiaolongbao-iso.png" alt="" />
+      <canvas id="hero-canvas"></canvas>
+    </div>
+  </div>
+
+  <header class="site-header" id="site-header">
+    <a class="brand-link" href="#top" aria-label="Mise 首页">
+      <img class="brand-lockup" id="brand-logo" src="./assets/logo/lockup-horizontal-color.svg" alt="Mise" width="112" height="28" />
+    </a>
+
+    <nav class="nav-desktop" aria-label="主导航">
+      <a class="nav-pill" href="#scaling">份量缩放</a>
+      <a class="nav-pill" href="#shelf">私房合集</a>
+      <a class="nav-pill" href="#cooking">沉浸做菜</a>
+      <a class="nav-pill" href="#approval">AI 守卫</a>
+      <a class="nav-pill" href="#specs">原生规格</a>
+      <a class="nav-pill nav-pill--primary" href="#start">运行 Mise</a>
+    </nav>
+
+    <button class="nav-menu-btn" id="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-drawer" aria-label="打开导航菜单">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M3 6.5H17M3 13.5H17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+      </svg>
+    </button>
+  </header>
+
+  <nav class="mobile-drawer" id="mobile-drawer" aria-label="移动端导航">
+    <a href="#scaling">实时份量缩放</a>
+    <a href="#shelf">私房食谱合集</a>
+    <a href="#cooking">暖炭沉浸做菜</a>
+    <a href="#approval">AI 草稿审批</a>
+    <a href="#specs">纯原生技术规格</a>
+    <a href="#start">本地构建运行</a>
+  </nav>
+
+  <main id="top">
+    <!-- 1. Hero: pinned, scroll-scrubbed -->
+    <section class="hero" id="hero" data-mood="terracotta" aria-labelledby="hero-title">
+      <div class="orbit-hit" id="orbit-hit" title="按住拖拽 360° 旋转查看 3D 菜品"></div>
+      <div class="illu illu--left" aria-hidden="true">
+        <div class="illu-in">
+          <svg class="it" style="left:5%;bottom:22%;--s:clamp(96px,13vw,190px);--r:-14deg"><use href="#i-garlic" /></svg>
+          <svg class="it" style="left:21%;bottom:44%;--s:clamp(110px,15vw,230px);--r:24deg"><use href="#i-leaf" /></svg>
+          <svg class="it" style="left:1%;bottom:58%;--s:clamp(80px,10vw,150px);--r:10deg"><use href="#i-lemon" /></svg>
+          <svg class="it" style="left:34%;bottom:28%;--s:clamp(28px,3.4vw,54px);--r:0deg"><use href="#i-spark" /></svg>
+          <svg class="it" style="left:12%;bottom:76%;--s:clamp(26px,3vw,46px);--r:12deg"><use href="#i-spark" /></svg>
+        </div>
+      </div>
+      <div class="illu illu--right" aria-hidden="true">
+        <div class="illu-in">
+          <svg class="it" style="right:6%;bottom:22%;--s:clamp(110px,15vw,220px);--r:28deg"><use href="#i-chili" /></svg>
+          <svg class="it flip" style="right:22%;bottom:46%;--s:clamp(100px,14vw,210px);--r:-26deg"><use href="#i-leaf" /></svg>
+          <svg class="it" style="right:2%;bottom:60%;--s:clamp(70px,9vw,130px);--r:-8deg"><use href="#i-pepper" /></svg>
+          <svg class="it" style="right:34%;bottom:28%;--s:clamp(30px,3.6vw,58px);--r:0deg"><use href="#i-spark" /></svg>
+          <svg class="it" style="right:14%;bottom:78%;--s:clamp(24px,2.8vw,42px);--r:-10deg"><use href="#i-spark" /></svg>
+        </div>
+      </div>
+
+      <h1 class="hero-title" id="hero-title">
+        <span class="line" data-split>私房菜谱，</span>
+        <span class="line" data-split>长在本地。</span>
+      </h1>
+
+      <p class="hero-lead">
+        Mise 是纯原生、Local-First 的私房食谱与 AI 厨师应用。菜谱留在你自己的 SQLite 里。
+      </p>
+      <a class="btn btn--primary hero-cta" href="#scaling">试用份量缩放</a>
+
+      <div class="mood-switcher" role="group" aria-label="切换厨房器物氛围">
+        <button class="btn-circle" id="mood-prev" type="button" aria-label="上一个氛围">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10.5 3.5L6 8L10.5 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <button class="mood-pill" id="mood-pill" type="button">蟹粉小笼包 · 竹笼点心</button>
+        <button class="btn-circle" id="mood-next" type="button" aria-label="下一个氛围">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5.5 3.5L10 8L5.5 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+      </div>
+
+      <div class="cam-controls" role="group" aria-label="3D 视角控制">
+        <button class="cam-btn is-active" type="button" data-cam="iso">45°</button>
+        <button class="cam-btn" type="button" data-cam="top">俯拍</button>
+        <button class="cam-btn" type="button" data-cam="front">平视</button>
+        <span class="cam-sep" aria-hidden="true"></span>
+        <button class="cam-btn" type="button" id="cam-zoom-in" aria-label="拉近视角">+</button>
+        <button class="cam-btn" type="button" id="cam-zoom-out" aria-label="拉远视角">−</button>
+      </div>
+    </section>
+
+    <!-- 2. Orbit: pinned wheel; cards sweep around the pot -->
+    <section class="orbit" id="orbit" data-arc aria-label="Mise 是什么">
+      <div class="wheel-wrap">
+        <div class="wheel" id="wheel">
+          <div class="cercle" style="--a:0deg">
+            <div class="cercle-item o-statement">
+              <p class="o-statement-text">Mise ? 食谱 ? 到底是什么手册？</p>
+              <p class="o-statement-sub">（把话说清楚，不兜圈子）</p>
+            </div>
+          </div>
+          <div class="cercle" style="--a:36deg">
+            <article class="cercle-item o-card o-card--paper">
+              <svg class="o-icon" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="5" y="14" width="38" height="20" rx="10" stroke="currentColor" stroke-width="2.2" /><path d="M14 24H20M31 24H37M34 21V27" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+              <h3>份量实时缩放</h3>
+              <p>拨动人份，克数立刻重算；「少许」「适量」原样保留。</p>
+            </article>
+          </div>
+          <div class="cercle" style="--a:70deg">
+            <article class="cercle-item o-card o-card--sage">
+              <svg class="o-icon" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="17" stroke="currentColor" stroke-width="2.2" /><circle cx="24" cy="24" r="10" stroke="currentColor" stroke-width="2.2" opacity=".5" /><path d="M24 14V24L31 28" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+              <h3>多灶并行计时</h3>
+              <p>同心圆弧表盘加常驻托盘，几道菜同时开火也不乱。</p>
+            </article>
+          </div>
+          <div class="cercle" style="--a:104deg">
+            <article class="cercle-item o-card o-card--terracotta">
+              <svg class="o-icon" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M24 5L40 11V23C40 32 33 40 24 43C15 40 8 32 8 23V11L24 5Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" /><path d="M17 24L22 29L31 19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <h3>AI 先交草稿</h3>
+              <p>AI 的改动先进暂存区，你点头之后才会写进私房库。</p>
+            </article>
+          </div>
+          <div class="cercle" style="--a:138deg">
+            <article class="cercle-item o-card o-card--honey">
+              <svg class="o-icon" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M8 20C10 12 17 7 25 7C31 7 36 10 39 14M40 28C38 36 31 41 23 41C17 41 12 38 9 34" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /><path d="M39 6V14H31M9 42V34H17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <h3>离线改，联网合</h3>
+              <p>字段级增量同步，两台设备各改各的，回来自动收敛。</p>
+            </article>
+          </div>
+          <div class="cercle" style="--a:176deg">
+            <div class="cercle-item o-statement o-statement--end">
+              <img src="./assets/logo/symbol-color.svg" alt="" width="84" height="84" />
+              <p class="o-statement-text">鱼羊为鲜。</p>
+              <p class="o-statement-sub">纯原生，零 WebView。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 50/50 editorial hairline duo -->
+    <section class="duo-band" aria-label="核心架构理念">
+      <div class="duo-pane duo-pane--left">
+        <div>
+          <h2 class="duo-heading">零 WebView，把流畅留给油烟与湿手。</h2>
+          <p class="duo-body">
+            浏览与沉浸式做菜视图由 Metal GPU 直接绘制，录入菜谱则调用 macOS AppKit 与 iOS UIKit 的 6 类真原生表单控件。没有壳浏览器，也没有卡顿的列表重排。
+          </p>
+        </div>
+        <div class="duo-facts">
+          <div class="duo-fact"><strong>6 类</strong><span>系统原生表单控件</span></div>
+          <div class="duo-fact"><strong>20 个</strong><span>GPU 自绘通用控件</span></div>
+        </div>
+      </div>
+
+      <div class="duo-pane duo-pane--right">
+        <div>
+          <h2 class="duo-heading">菜谱属于你的硬盘，而不是某家云服务。</h2>
+          <p class="duo-body">
+            所有菜谱、合集与下厨记录都以本地 SQLite 为单一真源，图片按 SHA-256 去重归档。离线改完再联网，字段级 HLC-LWW 同步引擎会自动收敛，不产生冲突副本。
+          </p>
+        </div>
+        <div class="duo-facts">
+          <div class="duo-fact"><strong>.mise</strong><span>安全 ZIP 便携归档</span></div>
+          <div class="duo-fact"><strong>双向</strong><span>Markdown 导入导出</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Live scaling workbench -->
+    <section class="workbench-section" id="scaling" aria-labelledby="scaling-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title" id="scaling-title">份量实时缩放，但不动你的「少许」与「适量」。</h2>
+          <p class="section-desc">
+            Mise 把食材拆成「可计算数值」与「经验调味」两种状态。拨动下方人份步进器，主料克数即刻重算，非数值调味原样保留，原始菜谱零污染。
+          </p>
+        </div>
+
+        <div class="workbench-shell" id="workbench">
+          <div class="workbench-bar">
+            <div class="recipe-tabs" role="group" aria-label="选择示例菜谱">
+              <button class="recipe-tab" type="button" data-recipe="lionhead" aria-pressed="true">清炖狮子头</button>
+              <button class="recipe-tab" type="button" data-recipe="pumpkin" aria-pressed="false">味噌黄油烤南瓜</button>
+              <button class="recipe-tab" type="button" data-recipe="vongole" aria-pressed="false">蒜香白酒蛤蜊面</button>
+            </div>
+
+            <div class="stepper-group">
+              <span class="stepper-label">目标份数</span>
+              <div class="stepper-pill">
+                <button class="stepper-btn" id="servings-dec" type="button" aria-label="减少份数">−</button>
+                <span class="stepper-value" id="servings-display" aria-live="polite">2 人份</span>
+                <button class="stepper-btn" id="servings-inc" type="button" aria-label="增加份数">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="workbench-grid">
+            <div class="ingredient-col">
+              <div class="col-caption">
+                <strong id="recipe-active-name">清炖狮子头 · 结构化主料</strong>
+                <span id="recipe-ratio-note">基准 2 人份 · 1×</span>
+              </div>
+              <ul class="ingredient-list" id="scaled-list"></ul>
+            </div>
+
+            <div class="ingredient-col ingredient-col--notes">
+              <div class="col-caption">
+                <strong>非数值调味（保持原样）</strong>
+                <span>不参与倍乘</span>
+              </div>
+              <ul class="ingredient-list" id="fixed-list"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Shelf: thumbnails swap through growing circle masks on hover -->
+    <section class="shelf-section" id="shelf" aria-labelledby="shelf-title">
+      <div class="container shelf-header">
+        <div class="section-head" style="margin-bottom: 0;">
+          <h2 class="section-title" id="shelf-title">像编辑一本私房画册，而不是维护一张表格。</h2>
+          <p class="section-desc">
+            每次下厨心得独立追加为 CookLog 时间线；从外部导入或 Fork 的菜谱自动保留 RecipeOrigin 溯源，放心改动也不怕丢失原版。
+          </p>
+        </div>
+      </div>
+
+      <div class="shelf-grid">
+        <article class="shelf-card shelf-card--paper">
+          <div class="shelf-thumb" data-thumb>
+            <div class="thumb-base thumb-base--paper">
+              <svg viewBox="0 0 320 200"><use href="#i-garlic" x="30" y="40" width="110" height="110" /><use href="#i-leaf" x="150" y="20" width="130" height="130" /><use href="#i-spark" x="260" y="140" width="34" height="34" /></svg>
+            </div>
+            <div class="thumb-hover thumb-hover--terracotta">
+              <svg viewBox="0 0 320 200"><use href="#i-chili" x="170" y="30" width="130" height="130" /><use href="#i-lemon" x="40" y="50" width="100" height="100" /></svg>
+            </div>
+          </div>
+          <div>
+            <h3>周末慢炖</h3>
+            <p>适合陶锅与铸铁锅的长时炖煮。记录每次收汁火候与盐度微调，越炖越贴近家人口味。</p>
+          </div>
+          <div>
+            <div class="shelf-meta">收录 14 道 · 最近下厨 3 天前 · Origin: 母亲手写本</div>
+            <button class="btn" style="margin-top: 16px;" type="button" data-log-toggle="log-slow" aria-expanded="false">查看最近 CookLog</button>
+            <div class="shelf-log" id="log-slow">
+              <strong>2026-12-23 · 试做第 4 版</strong><br />
+              荸荠切 4mm 小丁口感最脆；小火焖足 75 分钟后汤面清亮，下次可以少放 2g 盐。
+            </div>
+          </div>
+        </article>
+
+        <article class="shelf-card shelf-card--sage">
+          <div class="shelf-thumb" data-thumb>
+            <div class="thumb-base thumb-base--sage">
+              <svg viewBox="0 0 320 200"><use href="#i-lemon" x="40" y="40" width="120" height="120" /><use href="#i-leaf" x="170" y="40" width="110" height="110" /><use href="#i-spark" x="270" y="24" width="30" height="30" /></svg>
+            </div>
+            <div class="thumb-hover thumb-hover--honey">
+              <svg viewBox="0 0 320 200"><use href="#i-garlic" x="150" y="30" width="120" height="120" /><use href="#i-pepper" x="40" y="60" width="90" height="90" /></svg>
+            </div>
+          </div>
+          <div>
+            <h3>十五分钟快手</h3>
+            <p>工作日下班后的高周转菜单。打开即可按今晚人数一键换算备料清单，减少临时翻找。</p>
+          </div>
+          <div>
+            <div class="shelf-meta">收录 22 道 · 最近下厨 昨天 · Origin: 自创原创</div>
+            <button class="btn" style="margin-top: 16px;" type="button" data-log-toggle="log-quick" aria-expanded="false">查看最近 CookLog</button>
+            <div class="shelf-log" id="log-quick">
+              <strong>2026-12-25 · 试做第 7 版</strong><br />
+              蛤蜊提前用淡盐水吐沙 40 分钟，出锅前关火再淋特级初榨橄榄油乳化更顺滑。
+            </div>
+          </div>
+        </article>
+
+        <article class="shelf-card shelf-card--terracotta">
+          <div class="shelf-thumb" data-thumb>
+            <div class="thumb-base thumb-base--terracotta">
+              <svg viewBox="0 0 320 200"><use href="#i-chili" x="40" y="40" width="120" height="120" /><use href="#i-pepper" x="190" y="50" width="100" height="100" /><use href="#i-spark" x="150" y="150" width="30" height="30" /></svg>
+            </div>
+            <div class="thumb-hover thumb-hover--sage">
+              <svg viewBox="0 0 320 200"><use href="#i-leaf" x="30" y="30" width="130" height="130" /><use href="#i-garlic" x="190" y="40" width="100" height="100" /></svg>
+            </div>
+          </div>
+          <div>
+            <h3>秋冬季烤物与配菜</h3>
+            <p>高甜度根茎与发酵酱料的组合。同一道菜可 Fork 出无麸质或减糖分支，互不覆盖。</p>
+          </div>
+          <div>
+            <div class="shelf-meta">收录 9 道 · 最近下厨 上周 · Origin: Fork 自社区 Markdown</div>
+            <button class="btn" style="margin-top: 16px;" type="button" data-log-toggle="log-roast" aria-expanded="false">查看最近 CookLog</button>
+            <div class="shelf-log" id="log-roast">
+              <strong>2026-12-19 · 试做第 2 版</strong><br />
+              白味噌混 15g 融化黄油在最后 8 分钟刷面，表层焦糖化刚好不会发苦。
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 6. Big word, letters pop with a palette cycle -->
+    <section class="bigword-section" aria-label="备料理念">
+      <div class="container bigword-wrap">
+        <div class="bigword" id="bigword">一切就绪</div>
+        <svg class="etoile b1" viewBox="0 0 100 100" aria-hidden="true"><use href="#i-spark" /></svg>
+        <svg class="etoile b2" viewBox="0 0 100 100" aria-hidden="true"><use href="#i-spark" /></svg>
+        <svg class="etoile b3" viewBox="0 0 100 100" aria-hidden="true"><use href="#i-spark" /></svg>
+        <p class="bigword-caption">mise en place，法语「各就各位」。<br />先把料备好，再开火。</p>
+      </div>
+    </section>
+
+    <section class="manifesto-section" aria-label="数据主权宣言">
+      <div class="container">
+        <p class="manifesto-text">
+          你的菜谱先写入本地<span class="nowrap"><span class="inline-chip">SQLite</span>，</span>跨设备用<span class="inline-chip inline-chip--sage">HLC-LWW</span>无冲突合并，照片按<span class="inline-chip inline-chip--terracotta">SHA-256</span>去重存放，随时打包带走。
+        </p>
+        <p class="manifesto-sub">
+          核心业务全部沉淀在零 UI 依赖的 mise-core 与 mise-kernel 中，既能驱动桌面与移动端原生界面，也能通过标准类型化 Action 与语义树安全协作。
+        </p>
+      </div>
+    </section>
+
+    <!-- 7. Warm charcoal cooking mode -->
+    <section class="cooking-section" id="cooking" data-arc aria-labelledby="cooking-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title" id="cooking-title">暖炭深色做菜态，多灶并行也不慌。</h2>
+          <p class="section-desc">
+            进入沉浸做菜模式，界面自动切为低眩光暖炭底<span class="nowrap">（#1B1917）。</span>多个 CookSession 的倒计时集中在同心圆弧表盘与常驻计时托盘里，大字分步翻页一眼看清。
+          </p>
+        </div>
+
+        <div class="cooking-grid">
+          <div class="timer-hud-card">
+            <div class="hud-dial-wrap">
+              <svg class="hud-svg" viewBox="0 0 260 260" role="img" aria-label="多灶并行同心圆弧计时表盘">
+                <circle class="hud-ring-track" cx="130" cy="130" r="108" />
+                <circle class="hud-ring-active" id="ring-outer" cx="130" cy="130" r="108" stroke="#DF7655" stroke-width="10" transform="rotate(-90 130 130)" />
+                <circle class="hud-ring-track" cx="130" cy="130" r="84" />
+                <circle class="hud-ring-active" id="ring-inner" cx="130" cy="130" r="84" stroke="#7B9E87" stroke-width="8" transform="rotate(-90 130 130)" />
+                <text class="hud-center-time" id="hud-time" x="130" y="132" text-anchor="middle">15:00</text>
+                <text class="hud-center-label" id="hud-label" x="130" y="156" text-anchor="middle">陶锅慢炖 · 进行中</text>
+              </svg>
+
+              <div class="timer-switcher" role="group" aria-label="选择计时灶头">
+                <button class="timer-chip" type="button" data-timer="pot" aria-pressed="true">陶锅慢炖（主灶）</button>
+                <button class="timer-chip" type="button" data-timer="oven" aria-pressed="false">烤箱刷酱（副灶）</button>
+              </div>
+
+              <div class="timer-controls">
+                <button class="btn btn--dark-accent" id="timer-toggle" type="button">启动计时</button>
+                <button class="btn btn--dark" id="timer-reset" type="button">重置</button>
+              </div>
+            </div>
+
+            <div class="timer-tray" aria-live="polite">
+              <span>全局计时托盘</span>
+              <span id="tray-summary">陶锅 <strong>15:00</strong> · 烤箱 <strong>08:00</strong></span>
+            </div>
+          </div>
+
+          <div class="step-reader-card">
+            <div class="step-progress">
+              <span id="step-counter">第 1 步 / 共 4 步</span>
+              <span>清炖狮子头 · 分步朗读视图</span>
+            </div>
+            <div class="step-body">
+              <h3 class="step-title" id="step-title">细切粗斩，保留肥瘦颗粒感</h3>
+              <p class="step-text" id="step-text">
+                五花肉去皮切石榴粒大小，再用刀背轻剁十余下。不要用绞肉机打成泥，颗粒之间的空隙才是清炖松软的关键。
+              </p>
+            </div>
+            <div class="step-nav">
+              <button class="btn btn--dark" id="step-prev" type="button">上一步</button>
+              <button class="btn btn--dark-accent" id="step-next" type="button">下一步</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. AI draft approval -->
+    <section class="approval-section" id="approval" aria-labelledby="approval-title">
+      <div class="container approval-grid">
+        <div>
+          <h2 class="section-title" id="approval-title">AI 可以起草菜谱，但不能擅自改你的库。</h2>
+          <p class="section-desc" style="margin-top: 16px;">
+            Mise 内置 Ironside Approval 守卫机制。任何来自 AI 厨师的整理、翻译或改编提议，都必须先落入 RecipeDraft 暂存区，由你逐条核验后显式批准才可写入正式私房库。
+          </p>
+        </div>
+
+        <div class="draft-card" id="draft-card">
+          <div class="draft-header">
+            <div>
+              <strong>待审阅草稿：味噌黄油烤南瓜（减糖版）</strong>
+              <div style="font-size: 13px; color: var(--ink-muted);">来源：RecipeDraft · 需要 Approval 确认</div>
+            </div>
+            <span class="status-pill" id="approval-status">待人工确认</span>
+          </div>
+
+          <div class="draft-diff">
+            <div>建议改动：味淋由 30&nbsp;ml 调整为 15&nbsp;ml，保留白味噌 40&nbsp;g 与无盐黄油 25&nbsp;g。</div>
+            <div>溯源策略：Copy-on-Write 新建分支，原版《味噌黄油烤南瓜》保持只读不受影响。</div>
+          </div>
+
+          <div class="draft-actions">
+            <button class="btn btn--sage" id="btn-approve" type="button">批准写入私房库</button>
+            <button class="btn" id="btn-reject" type="button">退回修改</button>
+            <button class="btn" id="btn-reset-draft" type="button" style="display: none;">重新演示审批</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. Specs -->
+    <section class="specs-section" id="specs" aria-labelledby="specs-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title" id="specs-title">为长期使用而写的底层规格。</h2>
+          <p class="section-desc">每一项能力都已通过离线单元与集成测试，无隐藏云端绑定，源码架构清晰分层。</p>
+        </div>
+
+        <div class="specs-table">
+          <div class="spec-cell"><h3>四包核心 + 独立控件库</h3><p>mise-core、mise-store、mise-kernel、mise-app 单向依赖分层，搭配与业务解耦的 mise-ui 公共 GPU 控件库。</p></div>
+          <div class="spec-cell spec-cell--accent"><h3>macOS &amp; iOS 纯原生外壳</h3><p>桌面端基于 WinitHost + Metal + AppKit；移动端为零 winit 的 staticlib C-ABI 桥接与原生 Xcode 工程。</p></div>
+          <div class="spec-cell spec-cell--accent"><h3>安全 .mise 归档包</h3><p>内置路径穿越防护与 CRC-32 校验的 ZIP 打包格式（UTI: com.mise.recipe-bundle），支持与 Markdown 双向流转。</p></div>
+          <div class="spec-cell"><h3>内容寻址媒体库</h3><p>所有菜谱图片按 SHA-256 存放在外部目录，长边自动规范至 2048px 以内，并支持可达性垃圾回收。</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. Closing: curved edge, floating recipe cards drift with scroll -->
+    <section class="closing-section" id="start" data-arc aria-labelledby="closing-title">
+      <div class="float-cards" aria-hidden="true">
+        <div class="float-card fc0"><strong>清炖狮子头</strong><span>75 分钟 · 2 人份</span></div>
+        <div class="float-card fc1"><strong>蒜香白酒蛤蜊面</strong><span>20 分钟 · 2 人份</span></div>
+        <div class="float-card fc2"><strong>味噌黄油烤南瓜</strong><span>35 分钟 · 4 人份</span></div>
+        <div class="float-card fc3"><strong>周末慢炖</strong><span>14 道 · 本地合集</span></div>
+      </div>
+      <div class="container closing-inner">
+        <img src="./assets/logo/symbol-color.svg" alt="Mise 鲜 m 标志" width="60" height="60" />
+        <h2 class="closing-title" id="closing-title">在你的 Mac 上，亲自翻开这本厨房<span class="nowrap">手册。</span></h2>
+        <p class="section-desc" style="text-align: center;">本地已配置 Rust 1.85+（Edition 2024）即可直接离线编译并启动桌面端。</p>
+
+        <div class="cmd-box">
+          <code id="run-cmd">cargo run -p mise-desktop --offline</code>
+          <button class="cmd-copy-btn" id="copy-cmd-btn" type="button">复制命令</button>
+        </div>
+
+        <div class="hero-actions" style="justify-content: center;">
+          <a class="btn btn--primary" href="#top">回到顶部看 3D 名菜</a>
+          <a class="btn" href="#scaling">再次试用份量缩放</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <a class="brand-link" href="#top" aria-label="返回 Mise 顶部">
+        <img class="brand-lockup" src="./assets/logo/lockup-horizontal-color.svg" alt="Mise" width="96" height="24" />
+      </a>
+      <div class="footer-links">
+        <span>MITNC-1.1 License</span>
+        <a href="#scaling">份量缩放</a>
+        <a href="#cooking">沉浸做菜</a>
+        <a href="#specs">原生规格</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./scripts/app.js"></script>
+  <script type="module" src="./scripts/motion.js"></script>
+</body>
+</html>

@@ -14,6 +14,8 @@ use ironside_widget::{
 };
 use mise_core::Visibility;
 
+use crate::controls::TapPill;
+use crate::persistence::save_edit_form_in_state;
 use crate::state::MiseUiState;
 use crate::theme::{ControlSize, EditorialPalette, LayoutMetrics, Space, Typography};
 
@@ -150,9 +152,32 @@ impl Component for NativeRecipeEditor {
                 )
             }));
 
-        WidgetNode::container(vec![
+        let sig_save = self.sig.clone();
+        let header_row = WidgetNode::container(vec![
             WidgetNode::text("Edit Recipe")
                 .with_style(Typography::TITLE_MD.with_color(self.palette.ink_primary)),
+            TapPill::node(
+                "Save Recipe",
+                self.palette.accent_terracotta,
+                self.palette.timer_tray_fg,
+                move || {
+                    sig_save.update(save_edit_form_in_state);
+                },
+            ),
+        ])
+        .with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Row,
+                main_align: FlexAlign::SpaceBetween,
+                cross_align: FlexAlign::Center,
+                gap: Space::SM,
+            })),
+            width_percent: Some(100.0),
+            ..Style::empty()
+        });
+
+        WidgetNode::container(vec![
+            header_row,
             WidgetNode::component(metadata_section),
             WidgetNode::component(prefs_section),
         ])

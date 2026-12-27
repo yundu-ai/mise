@@ -203,6 +203,7 @@ fn update_recipe(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
     if let Some(vis) = params.get("visibility").and_then(Value::as_str) {
         recipe.visibility = Visibility::parse(vis).map_err(map_err)?;
     }
+    recipe.locally_modified = true;
     recipe.updated_at_ms = app.next_timestamp_ms();
     app.store.upsert_recipe(&recipe).map_err(map_err)?;
     Ok(json!({ "recipe": recipe }))
@@ -270,6 +271,7 @@ fn set_recipe_content(app: &mut MiseKernelApp, params: &Value) -> Result<Value, 
             serde_json::from_value(step_val.clone()).map_err(|e| invalid(e.to_string()))?;
         recipe.steps = steps;
     }
+    recipe.locally_modified = true;
     recipe.updated_at_ms = app.next_timestamp_ms();
     app.store.upsert_recipe(&recipe).map_err(map_err)?;
     Ok(json!({ "recipe": recipe }))

@@ -2,10 +2,20 @@ import UIKit
 
 @main
 final class MiseAppDelegate: UIResponder, UIApplicationDelegate {
+    private func configureMiseDataDirectory() {
+        let fm = FileManager.default
+        if let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            let miseDir = appSupport.appendingPathComponent("Mise", isDirectory: true)
+            try? fm.createDirectory(at: miseDir, withIntermediateDirectories: true)
+            setenv("MISE_DATA_DIR", miseDir.path, 0)
+        }
+    }
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        configureMiseDataDirectory()
         mise_mobile_register()
         return true
     }

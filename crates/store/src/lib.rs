@@ -6,6 +6,7 @@ mod cook_logs;
 mod media;
 mod recipes;
 mod schema;
+mod starter_pack;
 mod sync;
 #[cfg(test)]
 mod tests;
@@ -16,11 +17,16 @@ use mise_core::MiseError;
 use rusqlite::Connection;
 
 pub use bundle::{
-    BundleImportReport, export_mise_bundle, export_recipe_markdown, import_mise_bundle,
-    import_recipe_markdown,
+    BundleArchiveValidation, BundleImportReport, export_mise_bundle, export_mise_bundle_with_meta,
+    export_recipe_markdown, import_mise_bundle, import_recipe_markdown, pack_manifest_to_zip,
+    read_zip, validate_mise_bundle_bytes, write_zip,
 };
 pub use media::{MediaGcReport, MediaStore, compute_media_id};
 pub use recipes::RecipeQuery;
+pub use starter_pack::{
+    META_STARTER_PACK_SEEDED, STARTER_PACK_SOURCE_LABEL, StarterPackSeedReport,
+    build_starter_pack_bundle_bytes, reload_starter_pack, seed_starter_pack_if_needed,
+};
 pub use sync::SyncReport;
 
 /// Local SQLite single source of truth for Mise.

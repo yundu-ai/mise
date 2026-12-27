@@ -4,6 +4,8 @@
 target/
 
 .cloudflare/
+**/.cloudflare/
+node_modules/
 # .scratch/
 
 logo-design/
@@ -50,3 +52,8 @@ platform-shells/ios/*.xcodeproj/project.xcworkspace/
 
 # Generated iOS XCFramework and Xcode build artifacts
 apps/mobile/ios/build/
+
+# Generated third-party .mise bundles & unlicensed external recipe datasets
+*.mise
+CookLikeHOC/
+external-datasets/

@@ -20,14 +20,19 @@ pub extern "C" fn mise_mobile_register() {
     ironside_ui::mobile_bridge::register_mobile_app_factory("mise", create_mise_controller);
 }
 
-/// Creates a controller for one mobile app instance, mounted at a compact phone width.
+/// Creates a controller for one mobile app instance backed by real local SQLite + StarterPack.
 fn create_mise_controller() -> AppController {
     let mut controller = AppController::new();
-    controller.start(MiseApp::with_demo_viewport(
-        MOBILE_PLACEHOLDER_WIDTH,
-        MiseScreen::Library,
-        ThemeAppearance::Light,
-    ));
+    let app = MiseApp::open_default_persistent(MOBILE_PLACEHOLDER_WIDTH, ThemeAppearance::Light)
+        .unwrap_or_else(|err| {
+            eprintln!("mise-mobile-bridge: persistent store open failed ({err}); falling back");
+            MiseApp::with_demo_viewport(
+                MOBILE_PLACEHOLDER_WIDTH,
+                MiseScreen::Library,
+                ThemeAppearance::Light,
+            )
+        });
+    controller.start(app);
     controller
 }
 
