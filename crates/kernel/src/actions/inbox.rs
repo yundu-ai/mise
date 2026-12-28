@@ -1,0 +1,275 @@
+//! Typed `RecipeInbox` multi-source capture and embedded `AiProvider` micro-tool actions.
+//! Every write proposal lands as a reviewable `RecipeDraft` under ADR-0003.
+
+use ironside_core::agent::{ActionDescriptor, ActionError, ActionRequest, ActionRisk};
+use mise_core::{
+    InboxSourceKind, InboxStatus, RecipeDraft, RecipeInboxItem, RecipeInboxItemId,
+    extract_json_ld_recipe_from_html, schema_org_to_recipe,
+};
+use serde_json::{Value, json};
+
+use crate::actions::{object_schema, parse_recipe_id, req_str};
+use crate::{MiseKernelApp, map_err};
+
+pub(super) fn descriptors() -> Vec<ActionDescriptor> {
+    vec![
+        ActionDescriptor::new(
+            "mise.list_inbox_items",
+            "List Recipe Inbox",
+            "List captured RecipeInbox items and their parsing status",
+            ActionRisk::Read,
+            object_schema(json!({}), &[]),
+        ),
+        ActionDescriptor::new(
+            "mise.submit_inbox_item",
+            "Submit Recipe Inbox Item",
+            "Capture text, public web HTML/JSON-LD, or OCR text into RecipeInbox and stage a RecipeDraft",
+            ActionRisk::Write,
+            object_schema(
+                json!({
+                    "source_kind": { "type": "string", "enum": ["text_paste", "share_sheet", "public_url", "photo_ocr"] },
+                    "raw_payload": { "type": "string" },
+                    "source_url": { "type": "string" }
+                }),
+                &["source_kind", "raw_payload"],
+            ),
+        ),
+        ActionDescriptor::new(
+            "mise.adapt_recipe_with_ai",
+            "Adapt Recipe With AI",
+            "Propose an adapted RecipeDraft respecting KitchenProfile dietary tags and leftovers",
+            ActionRisk::Write,
+            object_schema(
+                json!({
+                    "recipe_id": { "type": "string" },
+                    "instruction": { "type": "string" }
+                }),
+                &["recipe_id", "instruction"],
+            ),
+        ),
+        ActionDescriptor::new(
+            "mise.estimate_nutrition_with_ai",
+            "Estimate Nutrition With AI",
+            "Propose a RecipeDraft with AI-estimated NutritionProfile",
+            ActionRisk::Write,
+            object_schema(
+                json!({
+                    "recipe_id": { "type": "string" }
+                }),
+                &["recipe_id"],
+            ),
+        ),
+        ActionDescriptor::new(
+            "mise.propose_weekly_meal_plan",
+            "Propose Weekly Meal Plan",
+            "Read-only AI suggestion of weekly dinners from the user's own Recipe library",
+            ActionRisk::Read,
+            object_schema(
+                json!({
+                    "start_date": { "type": "string" },
+                    "days": { "type": "integer", "minimum": 1, "maximum": 7 }
+                }),
+                &["start_date"],
+            ),
+        ),
+    ]
+}
+
+pub(super) fn try_dispatch(
+    app: &mut MiseKernelApp,
+    request: &ActionRequest,
+) -> Option<Result<Value, ActionError>> {
+    match request.action.as_str() {
+        "mise.list_inbox_items" => Some(handle_list(app)),
+        "mise.submit_inbox_item" => Some(handle_submit(app, &request.params)),
+        "mise.adapt_recipe_with_ai" => Some(handle_adapt(app, &request.params)),
+        "mise.estimate_nutrition_with_ai" => Some(handle_nutrition(app, &request.params)),
+        "mise.propose_weekly_meal_plan" => Some(handle_propose_plan(app, &request.params)),
+        _ => None,
+    }
+}
+
+fn handle_list(app: &MiseKernelApp) -> Result<Value, ActionError> {
+    let items = app.store.list_inbox_items().map_err(map_err)?;
+    Ok(json!({ "items": items }))
+}
+
+fn handle_submit(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
+    let source_kind = InboxSourceKind::parse(req_str(params, "source_kind")?).map_err(map_err)?;
+    let raw_payload = req_str(params, "raw_payload")?.to_string();
+    let source_url = params
+        .get("source_url")
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+    let now = app.next_timestamp_ms();
+    let mut item = RecipeInboxItem {
+        id: RecipeInboxItemId::new(),
+        source_kind,
+        raw_payload: raw_payload.clone(),
+        source_url,
+        status: InboxStatus::Pending,
+        created_at_ms: now,
+        updated_at_ms: now,
+    };
+
+    // Fast path: deterministic zero-AI-cost Schema.org JSON-LD parsing.
+    if let Some(json_ld) = extract_json_ld_recipe_from_html(&raw_payload) {
+        if let Ok(doc) = serde_json::from_str::<Value>(&json_ld) {
+            if let Ok(imported) = schema_org_to_recipe(&doc, "recipe-inbox", now) {
+                let draft = RecipeDraft::new(
+                    None,
+                    imported.recipe,
+                    "recipe-inbox:json-ld",
+                    "Parsed deterministically from Schema.org JSON-LD",
+                    now,
+                );
+                let draft_id = draft.id;
+                app.drafts.insert(draft_id, draft.clone());
+                item.status = InboxStatus::Parsed { draft_id };
+                app.store.upsert_inbox_item(&item).map_err(map_err)?;
+                return Ok(json!({
+                    "inbox_item": item,
+                    "draft": draft,
+                    "used_ai": false
+                }));
+            }
+        }
+    }
+
+    // Fallback path: delegate unstructured text / OCR to pluggable AiProvider -> RecipeDraft.
+    let profile = app.kitchen_profile();
+    let ai_result = match app.ai_provider.as_mut() {
+        Some(provider) => {
+            let name = provider.provider_name().to_string();
+            provider
+                .extract_recipe_from_text(&raw_payload, &profile, now)
+                .map(|r| (r, name))
+        }
+        None => Err(mise_core::MiseError::PermissionDenied(
+            "No AiProvider configured; enable Mise Pro or configure BYOK".into(),
+        )),
+    };
+
+    match ai_result {
+        Ok((recipe, provider_name)) => {
+            let draft = RecipeDraft::new(
+                None,
+                recipe,
+                format!("recipe-inbox:{provider_name}"),
+                "Extracted from RecipeInbox via embedded AI micro-tool",
+                now,
+            );
+            let draft_id = draft.id;
+            app.drafts.insert(draft_id, draft.clone());
+            item.status = InboxStatus::Parsed { draft_id };
+            app.store.upsert_inbox_item(&item).map_err(map_err)?;
+            Ok(json!({
+                "inbox_item": item,
+                "draft": draft,
+                "used_ai": true
+            }))
+        }
+        Err(err) => {
+            item.status = InboxStatus::Failed {
+                reason: err.to_string(),
+            };
+            app.store.upsert_inbox_item(&item).map_err(map_err)?;
+            Err(map_err(err))
+        }
+    }
+}
+
+fn handle_adapt(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
+    let recipe_id = parse_recipe_id(req_str(params, "recipe_id")?)?;
+    let instruction = req_str(params, "instruction")?;
+    let recipe = app
+        .store
+        .get_recipe(recipe_id)
+        .map_err(map_err)?
+        .ok_or_else(|| ActionError::ExecutionFailed {
+            reason: format!("recipe `{recipe_id}` not found"),
+        })?;
+    let profile = app.kitchen_profile();
+    let now = app.next_timestamp_ms();
+    let provider = app
+        .ai_provider
+        .as_mut()
+        .ok_or_else(|| ActionError::ExecutionFailed {
+            reason: "No AiProvider configured".into(),
+        })?;
+    let provider_name = provider.provider_name().to_string();
+    let adapted = provider
+        .adapt_recipe(&recipe, instruction, &profile, now)
+        .map_err(map_err)?;
+    let draft = RecipeDraft::new(
+        Some(recipe_id),
+        adapted,
+        format!("ai-adapt:{provider_name}"),
+        instruction,
+        now,
+    );
+    app.drafts.insert(draft.id, draft.clone());
+    Ok(json!({ "draft": draft }))
+}
+
+fn handle_nutrition(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
+    let recipe_id = parse_recipe_id(req_str(params, "recipe_id")?)?;
+    let mut recipe = app
+        .store
+        .get_recipe(recipe_id)
+        .map_err(map_err)?
+        .ok_or_else(|| ActionError::ExecutionFailed {
+            reason: format!("recipe `{recipe_id}` not found"),
+        })?;
+    let now = app.next_timestamp_ms();
+    let provider = app
+        .ai_provider
+        .as_mut()
+        .ok_or_else(|| ActionError::ExecutionFailed {
+            reason: "No AiProvider configured".into(),
+        })?;
+    let provider_name = provider.provider_name().to_string();
+    let nutrition = provider.estimate_nutrition(&recipe).map_err(map_err)?;
+    recipe.nutrition = Some(nutrition.clone());
+    recipe.updated_at_ms = now;
+    let draft = RecipeDraft::new(
+        Some(recipe_id),
+        recipe,
+        format!("ai-nutrition:{provider_name}"),
+        "Estimated NutritionProfile via AI micro-tool",
+        now,
+    );
+    app.drafts.insert(draft.id, draft.clone());
+    Ok(json!({ "draft": draft, "nutrition": nutrition }))
+}
+
+fn handle_propose_plan(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
+    let start_date = req_str(params, "start_date")?;
+    let days = params.get("days").and_then(Value::as_u64).unwrap_or(5) as u8;
+    let recipes = app
+        .store
+        .search_recipes(&Default::default())
+        .map_err(map_err)?;
+    let profile = app.kitchen_profile();
+    let provider = app
+        .ai_provider
+        .as_mut()
+        .ok_or_else(|| ActionError::ExecutionFailed {
+            reason: "No AiProvider configured".into(),
+        })?;
+    let proposals = provider
+        .propose_weekly_plan(&recipes, &profile, start_date, days)
+        .map_err(map_err)?;
+    let items: Vec<Value> = proposals
+        .into_iter()
+        .map(|(date, slot, recipe_id)| {
+            json!({
+                "date": date,
+                "slot": slot.as_str(),
+                "recipe_id": recipe_id,
+                "servings": profile.default_servings()
+            })
+        })
+        .collect();
+    Ok(json!({ "proposals": items }))
+}

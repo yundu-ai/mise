@@ -49,6 +49,9 @@ uuid_id!(CookLogId);
 uuid_id!(CookSessionId);
 uuid_id!(CookingTimerId);
 uuid_id!(RecipeDraftId);
+uuid_id!(MealPlanEntryId);
+uuid_id!(ShoppingListItemId);
+uuid_id!(RecipeInboxItemId);
 
 /// Content-addressed SHA-256 hex digest identifying an immutable `MediaAsset`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

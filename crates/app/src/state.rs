@@ -1,6 +1,10 @@
 //! Reactive UI view state synchronized with `MiseKernelApp` and `PlatformCapabilities`.
 
-use mise_core::{Collection, CookSession, CookingTimer, Recipe, RecipeDraft, RecipeId, Visibility};
+use mise_core::{
+    AdScreenContext, Collection, CookSession, CookingTimer, EntitlementTier, KitchenProfile,
+    MealPlanEntry, NativeAdCard, NativeAdPlacement, NativeAdPolicy, Recipe, RecipeDraft, RecipeId,
+    ShoppingListItem, Visibility,
+};
 use mise_plugins::ActiveUiSlotContribution;
 
 use crate::bridge::{PlatformCapabilities, ScheduledNotification};
@@ -163,6 +167,16 @@ pub struct MiseUiState {
     pub action_fan_progress: f32,
     /// Whether the AI draft safety checklist has been marked verified (`VerificationSheet`).
     pub draft_verified: bool,
+    /// Synced first-run kitchen persona driving home focus, servings, and progressive disclosure.
+    pub kitchen_profile: KitchenProfile,
+    /// Active step (`0..=2`) during the <= 3 step first-run onboarding flow.
+    pub onboarding_step: u8,
+    /// Weekly `MealPlan` entries synced from SQLite.
+    pub meal_plan: Vec<MealPlanEntry>,
+    /// Active `ShoppingList` items synced from SQLite.
+    pub shopping_list: Vec<ShoppingListItem>,
+    /// Current monetization entitlement tier (`Free` vs `Pro`).
+    pub entitlement: EntitlementTier,
 }
 
 impl Default for MiseUiState {
@@ -196,6 +210,11 @@ impl Default for MiseUiState {
             action_fan_open: false,
             action_fan_progress: 1.0,
             draft_verified: false,
+            kitchen_profile: KitchenProfile::default(),
+            onboarding_step: 0,
+            meal_plan: Vec::new(),
+            shopping_list: Vec::new(),
+            entitlement: EntitlementTier::Free,
         }
     }
 }
@@ -246,6 +265,32 @@ impl MiseUiState {
 
     pub fn layout_metrics(&self) -> LayoutMetrics {
         LayoutMetrics::for_viewport_width(self.viewport_width)
+    }
+
+    pub fn needs_onboarding(&self) -> bool {
+        !self.kitchen_profile.onboarding_completed
+    }
+
+    pub fn developer_mode_visible(&self) -> bool {
+        self.kitchen_profile.is_developer_mode_visible()
+    }
+
+    /// Evaluates whether a native in-feed ad may render on the current screen (enforces ADR-0008).
+    pub fn visible_native_ad(
+        &self,
+        placement: NativeAdPlacement,
+        bridge: &dyn PlatformCapabilities,
+    ) -> Option<NativeAdCard> {
+        let screen_ctx = match self.screen {
+            MiseScreen::Library => AdScreenContext::Library,
+            MiseScreen::RecipeDetail => AdScreenContext::RecipeDetail,
+            MiseScreen::Cooking => AdScreenContext::CookSession,
+            MiseScreen::EditRecipe | MiseScreen::DraftReview => AdScreenContext::Onboarding,
+        };
+        if !NativeAdPolicy::should_render_ad(self.entitlement, screen_ctx, placement) {
+            return None;
+        }
+        bridge.fetch_native_ad(placement)
     }
 
     pub fn selected_recipe(&self) -> Option<&Recipe> {

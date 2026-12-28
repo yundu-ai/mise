@@ -15,8 +15,8 @@ use ironside_core::agent::{
 use ironside_core::semantic::{SemanticTree, SemanticTreeError};
 use ironside_kernel::{KernelApp, KernelAppMetadata, KernelConfig};
 use mise_core::{
-    CollectionId, CookSession, CookSessionId, CookingTimer, CookingTimerId, MiseError, RecipeDraft,
-    RecipeDraftId,
+    AiProvider, CollectionId, CookSession, CookSessionId, CookingTimer, CookingTimerId, HlcClock,
+    KitchenProfile, MiseError, RecipeDraft, RecipeDraftId,
 };
 use mise_store::{MediaStore, MiseStore, RecipeQuery, StarterPackSeedReport};
 use serde::{Deserialize, Serialize};
@@ -108,6 +108,8 @@ pub struct MiseKernelApp {
     pub(crate) media: MediaStore,
     _ephemeral_media_dir: Option<TempDir>,
     pub(crate) plugin_bridge: Option<Box<dyn PluginActionBridge>>,
+    pub(crate) ai_provider: Option<Box<dyn AiProvider>>,
+    pub(crate) hlc_clock: HlcClock,
     clock_ms: i64,
     pub(crate) active_search_text: Option<String>,
     pub(crate) active_collection_filter: Option<CollectionId>,
@@ -157,6 +159,8 @@ impl MiseKernelApp {
             media,
             _ephemeral_media_dir,
             plugin_bridge: None,
+            ai_provider: None,
+            hlc_clock: HlcClock::new("local"),
             clock_ms: 1_700_000_000_000,
             active_search_text: None,
             active_collection_filter: None,
@@ -174,6 +178,15 @@ impl MiseKernelApp {
 
     pub fn set_plugin_bridge(&mut self, bridge: Option<Box<dyn PluginActionBridge>>) {
         self.plugin_bridge = bridge;
+    }
+
+    pub fn with_ai_provider(mut self, provider: Box<dyn AiProvider>) -> Self {
+        self.ai_provider = Some(provider);
+        self
+    }
+
+    pub fn set_ai_provider(&mut self, provider: Option<Box<dyn AiProvider>>) {
+        self.ai_provider = provider;
     }
 
     /// Seeds the copyright-original built-in `StarterPack` once if the store is uninitialized.
@@ -206,6 +219,13 @@ impl MiseKernelApp {
 
     pub fn drafts(&self) -> &BTreeMap<RecipeDraftId, RecipeDraft> {
         &self.drafts
+    }
+
+    /// Returns the persisted `KitchenProfile` or default uncompleted C1 profile.
+    pub fn kitchen_profile(&self) -> KitchenProfile {
+        self.store
+            .get_kitchen_profile_or_default()
+            .unwrap_or_default()
     }
 
     pub(crate) fn next_timestamp_ms(&mut self) -> i64 {

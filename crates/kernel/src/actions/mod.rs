@@ -3,11 +3,18 @@
 mod contracts;
 mod cooking;
 mod drafts;
+mod inbox;
 mod logs;
+mod meal_plan;
 mod plugins;
+mod profile;
+mod qr_sync;
 mod recipes;
+mod shopping;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod v1_tests;
 
 use ironside_core::agent::{ActionDescriptor, ActionError, ActionRequest};
 use mise_core::RecipeId;
@@ -41,6 +48,11 @@ pub(crate) fn descriptors() -> Vec<ActionDescriptor> {
     list.extend(drafts::descriptors());
     list.extend(contracts::descriptors());
     list.extend(plugins::descriptors());
+    list.extend(profile::descriptors());
+    list.extend(meal_plan::descriptors());
+    list.extend(shopping::descriptors());
+    list.extend(inbox::descriptors());
+    list.extend(qr_sync::descriptors());
     list
 }
 
@@ -64,6 +76,21 @@ pub(crate) fn dispatch(
         return res;
     }
     if let Some(res) = plugins::try_dispatch(app, request) {
+        return res;
+    }
+    if let Some(res) = profile::try_dispatch(app, request) {
+        return res;
+    }
+    if let Some(res) = meal_plan::try_dispatch(app, request) {
+        return res;
+    }
+    if let Some(res) = shopping::try_dispatch(app, request) {
+        return res;
+    }
+    if let Some(res) = inbox::try_dispatch(app, request) {
+        return res;
+    }
+    if let Some(res) = qr_sync::try_dispatch(app, request) {
         return res;
     }
     Err(ActionError::UnknownAction {

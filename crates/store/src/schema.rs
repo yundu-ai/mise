@@ -1,4 +1,4 @@
-//! SQLite schema migrations for Mise (lossless incremental v1 -> v2).
+//! SQLite schema migrations for Mise (lossless incremental v1 -> v2 -> v3).
 
 use mise_core::MiseError;
 use rusqlite::Connection;
@@ -128,6 +128,59 @@ const V2_RECIPE_COLUMNS: &[(&str, &str)] = &[
     ("locally_modified", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
+const SCHEMA_V3: &str = "
+CREATE TABLE IF NOT EXISTS kitchen_profile (
+    id TEXT PRIMARY KEY NOT NULL,
+    role TEXT NOT NULL,
+    household_size INTEGER NOT NULL,
+    dietary_tags_json TEXT NOT NULL DEFAULT '[]',
+    appliances_json TEXT NOT NULL DEFAULT '[]',
+    onboarding_completed INTEGER NOT NULL DEFAULT 0,
+    developer_mode_enabled INTEGER NOT NULL DEFAULT 0,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS meal_plan_entries (
+    id TEXT PRIMARY KEY NOT NULL,
+    plan_date TEXT NOT NULL,
+    slot TEXT NOT NULL,
+    recipe_id TEXT NOT NULL,
+    servings REAL NOT NULL,
+    position REAL NOT NULL,
+    note TEXT,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_meal_plan_date ON meal_plan_entries(plan_date ASC, slot ASC, position ASC);
+
+CREATE TABLE IF NOT EXISTS shopping_list_items (
+    id TEXT PRIMARY KEY NOT NULL,
+    ingredient_name TEXT NOT NULL,
+    aisle TEXT NOT NULL,
+    amounts_json TEXT NOT NULL DEFAULT '[]',
+    checked INTEGER NOT NULL DEFAULT 0,
+    in_pantry INTEGER NOT NULL DEFAULT 0,
+    is_manual INTEGER NOT NULL DEFAULT 0,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pantry_staples (
+    ingredient_key TEXT PRIMARY KEY NOT NULL,
+    ingredient_name TEXT NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recipe_inbox_items (
+    id TEXT PRIMARY KEY NOT NULL,
+    source_kind TEXT NOT NULL,
+    raw_payload TEXT NOT NULL,
+    source_url TEXT,
+    status_json TEXT NOT NULL,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+";
+
 pub(crate) fn apply_migrations(conn: &Connection) -> Result<(), MiseError> {
     conn.execute_batch(SCHEMA_V1).map_err(storage_err)?;
     migrate_recipes_v2(conn)?;
@@ -135,6 +188,7 @@ pub(crate) fn apply_migrations(conn: &Connection) -> Result<(), MiseError> {
         "CREATE INDEX IF NOT EXISTS idx_recipes_source ON recipes(source_label, source_recipe_id);",
     )
     .map_err(storage_err)?;
+    conn.execute_batch(SCHEMA_V3).map_err(storage_err)?;
     Ok(())
 }
 

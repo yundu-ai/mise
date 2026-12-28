@@ -3,9 +3,15 @@
 mod bundle;
 mod collections;
 mod cook_logs;
+mod inbox;
+mod meal_plan;
 mod media;
+mod profile;
+#[cfg(test)]
+mod profile_tests;
 mod recipes;
 mod schema;
+mod shopping;
 mod starter_pack;
 mod sync;
 #[cfg(test)]
@@ -27,7 +33,7 @@ pub use starter_pack::{
     META_STARTER_PACK_SEEDED, STARTER_PACK_SOURCE_LABEL, StarterPackSeedReport,
     build_starter_pack_bundle_bytes, reload_starter_pack, seed_starter_pack_if_needed,
 };
-pub use sync::SyncReport;
+pub use sync::{LanQrSyncHost, SyncReport, join_lan_qr_sync_session};
 
 /// Local SQLite single source of truth for Mise.
 pub struct MiseStore {

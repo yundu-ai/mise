@@ -45,8 +45,8 @@ ironside-kernel = { path = "../ironside/crates/kernel" }
 ironside-plugins = { path = "../ironside/crates/plugins" }
 ironside-protocol = { path = "../ironside/crates/protocol" }
 ironside-reactivity = { path = "../ironside/crates/reactivity" }
-ironside-render-gpu = { path = "../ironside/crates/render-gpu" }
-ironside-render-software = { path = "../ironside/crates/render-software" }
+ironside-render-gpu = { path = "../ironside/crates/render/gpu" }
+ironside-render-software = { path = "../ironside/crates/render/software" }
 ironside-ui = { path = "../ironside/crates/ui", default-features = false }
 ironside-widget = { path = "../ironside/crates/widget" }
 

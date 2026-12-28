@@ -141,11 +141,27 @@ pub fn sync_ui_state_from_kernel(kernel_handle: &PersistentKernelHandle, st: &mu
         return;
     };
     let app = kernel.app();
-    if let Ok(recipes) = app.store().search_recipes(&Default::default()) {
+    st.kitchen_profile = app.kitchen_profile();
+    if let Ok(mut recipes) = app.store().search_recipes(&Default::default()) {
+        if !st.kitchen_profile.dietary_tags.is_empty() || !st.kitchen_profile.appliances.is_empty()
+        {
+            let profile = st.kitchen_profile.clone();
+            recipes.sort_by(|a, b| {
+                let sa = profile.recommendation_score(&a.title, a.subtitle.as_deref());
+                let sb = profile.recommendation_score(&b.title, b.subtitle.as_deref());
+                sb.cmp(&sa)
+            });
+        }
         st.recipes = recipes;
     }
     if let Ok(cols) = app.store().list_collections() {
         st.collections = cols;
+    }
+    if let Ok(entries) = app.store().list_meal_plan_range(None, None) {
+        st.meal_plan = entries;
+    }
+    if let Ok(items) = app.store().list_shopping_items() {
+        st.shopping_list = items;
     }
     st.pending_drafts = app
         .drafts()

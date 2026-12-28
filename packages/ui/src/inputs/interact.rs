@@ -13,7 +13,11 @@ use ironside_reactivity::Signal;
 pub(crate) const TOUCH_MIN: f32 = 44.0;
 
 /// Writes `next` into `sig` and notifies `cb` only when the value actually changed.
-pub(crate) fn commit<T: PartialEq + Clone>(sig: &Signal<T>, cb: Option<&Rc<dyn Fn(T)>>, next: T) {
+pub(crate) fn commit<T: PartialEq + Clone + 'static>(
+    sig: &Signal<T>,
+    cb: Option<&Rc<dyn Fn(T)>>,
+    next: T,
+) {
     if sig.set_if_changed(next.clone())
         && let Some(cb) = cb
     {

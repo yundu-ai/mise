@@ -1,7 +1,8 @@
 //! Deterministic HLC-LWW comparison and entity materialization into SQLite tables.
 
 use mise_core::{
-    CookLog, CookStep, IngredientLine, MediaId, MiseError, RecipeId, RecipeOrigin, SyncEntityKind,
+    CookLog, CookStep, IngredientLine, MealPlanEntry, MealPlanEntryId, MediaId, MiseError,
+    PantryStaple, RecipeId, RecipeOrigin, ShoppingListItem, ShoppingListItemId, SyncEntityKind,
     SyncFieldOp, Visibility,
 };
 use rusqlite::params;
@@ -35,8 +36,122 @@ impl MiseStore {
             SyncEntityKind::Recipe => self.materialize_recipe_op(op),
             SyncEntityKind::IngredientLine => self.materialize_ingredient_op(op),
             SyncEntityKind::CookStep => self.materialize_step_op(op),
+            SyncEntityKind::KitchenProfile => self.materialize_kitchen_profile_op(op),
+            SyncEntityKind::MealPlanEntry => self.materialize_meal_plan_op(op),
+            SyncEntityKind::ShoppingListItem => self.materialize_shopping_item_op(op),
+            SyncEntityKind::PantryStaple => self.materialize_pantry_staple_op(op),
             SyncEntityKind::Collection | SyncEntityKind::CookLog => Ok(()),
         }
+    }
+
+    fn materialize_shopping_item_op(&self, op: &SyncFieldOp) -> Result<(), MiseError> {
+        let item_id = ShoppingListItemId::parse(&op.entity_id).map_err(storage_err)?;
+        if op.field == "deleted" {
+            if let Some(item_hlc) =
+                self.get_field_hlc(SyncEntityKind::ShoppingListItem, &op.entity_id, "item")?
+            {
+                if item_hlc > op.hlc {
+                    return Ok(());
+                }
+            }
+            self.delete_shopping_item(item_id)?;
+            return Ok(());
+        }
+        if op.field != "item" {
+            return Ok(());
+        }
+        if let Some(del_hlc) =
+            self.get_field_hlc(SyncEntityKind::ShoppingListItem, &op.entity_id, "deleted")?
+        {
+            if del_hlc >= op.hlc {
+                return Ok(());
+            }
+        }
+        let item: ShoppingListItem = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+        self.upsert_shopping_item(&item)
+    }
+
+    fn materialize_pantry_staple_op(&self, op: &SyncFieldOp) -> Result<(), MiseError> {
+        if op.field == "deleted" {
+            if let Some(item_hlc) =
+                self.get_field_hlc(SyncEntityKind::PantryStaple, &op.entity_id, "item")?
+            {
+                if item_hlc > op.hlc {
+                    return Ok(());
+                }
+            }
+            self.delete_pantry_staple(&op.entity_id)?;
+            return Ok(());
+        }
+        if op.field != "item" {
+            return Ok(());
+        }
+        if let Some(del_hlc) =
+            self.get_field_hlc(SyncEntityKind::PantryStaple, &op.entity_id, "deleted")?
+        {
+            if del_hlc >= op.hlc {
+                return Ok(());
+            }
+        }
+        let staple: PantryStaple = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+        self.upsert_pantry_staple(&staple)
+    }
+
+    fn materialize_meal_plan_op(&self, op: &SyncFieldOp) -> Result<(), MiseError> {
+        let entry_id = MealPlanEntryId::parse(&op.entity_id).map_err(storage_err)?;
+        if op.field == "deleted" {
+            if let Some(item_hlc) =
+                self.get_field_hlc(SyncEntityKind::MealPlanEntry, &op.entity_id, "item")?
+            {
+                if item_hlc > op.hlc {
+                    return Ok(());
+                }
+            }
+            self.delete_meal_plan_entry(entry_id)?;
+            return Ok(());
+        }
+        if op.field != "item" {
+            return Ok(());
+        }
+        if let Some(del_hlc) =
+            self.get_field_hlc(SyncEntityKind::MealPlanEntry, &op.entity_id, "deleted")?
+        {
+            if del_hlc >= op.hlc {
+                return Ok(());
+            }
+        }
+        let entry: MealPlanEntry = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+        self.upsert_meal_plan_entry(&entry)
+    }
+
+    fn materialize_kitchen_profile_op(&self, op: &SyncFieldOp) -> Result<(), MiseError> {
+        let mut profile = self.get_kitchen_profile_or_default()?;
+        match op.field.as_str() {
+            "role" => {
+                profile.role = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+            }
+            "household_size" => {
+                profile.household_size =
+                    serde_json::from_str(&op.value_json).map_err(storage_err)?;
+            }
+            "dietary_tags" => {
+                profile.dietary_tags = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+            }
+            "appliances" => {
+                profile.appliances = serde_json::from_str(&op.value_json).map_err(storage_err)?;
+            }
+            "onboarding_completed" => {
+                profile.onboarding_completed =
+                    serde_json::from_str(&op.value_json).map_err(storage_err)?;
+            }
+            "developer_mode_enabled" => {
+                profile.developer_mode_enabled =
+                    serde_json::from_str(&op.value_json).map_err(storage_err)?;
+            }
+            _ => return Ok(()),
+        }
+        profile.updated_at_ms = profile.updated_at_ms.max(op.hlc.physical_ms);
+        self.upsert_kitchen_profile(&profile)
     }
 
     fn materialize_recipe_op(&self, op: &SyncFieldOp) -> Result<(), MiseError> {

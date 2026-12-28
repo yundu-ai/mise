@@ -9,6 +9,8 @@ mod state;
 #[cfg(test)]
 mod tests;
 pub mod theme;
+#[cfg(test)]
+mod v1_tests;
 mod views;
 
 use std::path::Path;

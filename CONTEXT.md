@@ -6,7 +6,8 @@
 
 ## 1. 项目定位与架构红线
 
-- **产品定位**：面向个人私房库 + 公开社区 + AI 厨师的跨端原生食谱 App，按 **V1（个人闭环 + iCloud）→ V2（权威契约 + 开放插件 + AI Agent 生态 + 周计划/采购）→ V3（社区广场 + 评论后端）** 递进。
+- **产品定位**：面向 **C1（2–4 口双职工小家庭备餐主厨）→ A（认真下厨的品质生活者）→ B（极客 / AI 重度用户）** 演进的 Local-First 跨端原生食谱与厨房操作系统；1.0 聚焦 **macOS + iOS 双端联动** 的「`KitchenProfile` → `RecipeInbox` → `MealPlan` → `ShoppingList` → `CookSession`」每周高频闭环，**砍掉重运营中心化 UGC 社区与重度冰箱库存账本**，以去中心化 `.mise` 菜谱包分发替代。
+- **商业化与广告红线**：免费版永久可用（含类 X/Twitter 风格原生信息流广告，严格遵守 **`CookSession` 与开屏永远零广告、零弹窗/插屏、纯原生组件渲染** 三条铁律）；Mise Pro（年订阅为主 + 买断可选，支持 Apple Family Sharing）提供无广告、嵌入式 AI 微工具、智能周计划与同步增强。
 - **优先平台**：iOS / macOS，核心业务逻辑 100% 平台无关，后续可扩展 Windows / Linux / Android / HarmonyOS。
 - **零 WebView / DOM**：严格遵循 Ironside 纯原生渲染路线，编辑表单走 Ironside 统一 `.native()` 6 类原生控件，浏览、沉浸式做菜态与声明式插件 UI 槽位走 GPU 自绘。
 - **文件组织红线**：全仓手写 `.rs` 生产文件严格 `<= 500` 行、零 `A/A.rs` 模块套娃、零 `#[path = "..."]`、子目录单测归位 `tests.rs`、回复全程使用简体中文。
@@ -42,17 +43,26 @@
   - `07` 独立 `mise-cli` 工具链与标准 **MCP `2026-07-28`** 服务端（stdio 与 Streamable HTTP `/mcp`）。
   - `08` 面向小白与 AI 的公开菜谱包规范文档（`docs/specs/recipe-bundle-public-spec.md`）、公开 `mise-recipes` Skill（`skills/mise-recipes/SKILL.md`，已软链至 `.agents/skills` / `.claude/skills`）及正反例零漂移自动化测试。
 
-- **后续待办**：
-  - 将 `apps/mobile/ios/App/MiseAppleCapabilities.swift` 中的通用原生能力（`PHPicker`、防锁屏常亮、定时本地通知）回馈至 `ironside` 框架并在真机 Xcode 工程联调。
-  - V2 AI 厨师增强：接入可插拔 `AiProvider`（BYOK OpenAI 兼容 / 本地 Ollama / 苹果 FoundationModels）、周计划与采购清单。
+- **1.0 上架冲刺：家庭备餐闭环、扫码协同与商业化收口（Issues 01–07，已全量落地并通过全工作区门禁）**：
+  - `01` `KitchenProfile` 首次 ≤3 步画像（角色 C1/A/B、常驻人数、口味忌口、常用厨具）、SQLite v2→v3 无损迁移 + HLC-LWW 同步、按画像推荐排序与渐进式披露（C1/A 隐藏 MCP/WASM/CLI）。
+  - `02` `MealPlan` 周计划编排（默认聚焦晚餐，早午可展开、继承家庭人数/单顿覆盖、一键拉起带份量 `CookSession`）与 HLC-LWW 同步。
+  - `03` `ShoppingList` 安全合并引擎（同量纲 `g`/`kg`、`ml`/`L` 自动累加，异量纲与“少许”按同食材归组并列保留来源菜谱）、5 大超市动线分组、记忆「常备已有」与纯文本/Apple Reminders 导出。
+  - `04` `RecipeInbox` 三通道（文本/Share Sheet、公开网页 Schema.org JSON-LD 零 AI 成本直取、拍照/截图 OCR）与可插拔 `AiProvider` 抽象（支持 BYOK / 本地 Ollama / Apple FoundationModels / 托管额度 + 离线 Mock），所有写提议强制走 `RecipeDraft` 审批守卫。
+  - `05` 局域网扫码跨设备同步 `DeviceSyncSession`（短时效二维码 + SHA-256 CTR/HMAC-SHA256 端到端加密传输 `KitchenProfile`/菜谱/`MealPlan`/`ShoppingList`/`CookLog`/SHA-256 去重媒体，与 CloudKit 通道混用 HLC-LWW 零冲突）。
+  - `06` 免费版类 X/Twitter 原生信息流广告位与 `Mise Pro` 权益门控（类型系统与测试双重守卫 **`CookSession` 与冷启动开屏永远零广告、零弹窗/插屏、清晰「推广」标识**）。
+  - `07` 苹果双端原生能力桥接补齐（`MiseAppleCapabilities.swift` 新增 EventKit Reminders 导出与 StoreKit 2 Pro/Family Sharing 权益查询）及全工作区测试/行数/依赖树门禁通过。
+
+- **后续待办（详见 `docs/specs/product-strategy-and-roadmap.md` 第 9 节）**：
+  - 真机联调与 TestFlight 打包：在真机 Xcode 工程完成 CloudKit Private DB 实测、StoreKit 2 沙盒购买与 `MiseAppleCapabilities.swift` 通用原生能力回馈至 `ironside`。
+  - **延后路线图（V1.5 / V2.0+）**：跨 Apple ID 多人 `Household`（`CKShare`）、视频语音转写收录、其余四端（Win/Linux/Android/HarmonyOS）、去中心化 `.mise` 菜谱包索引、厨房免提交互（语音/Live Activity/Watch）。
 
 ---
 
 ## 4. 关键文档、公开入口与质量门禁
 
 - 术语表：[GLOSSARY.md](file:///Users/cyrus/codes/hubs/mise/GLOSSARY.md)
-- 架构决策：[docs/adr/](file:///Users/cyrus/codes/hubs/mise/docs/adr)（`0001`–`0007`）
-- 规格书：[V1](file:///Users/cyrus/codes/hubs/mise/docs/specs/v1-mise-foundation.md) · [V2](file:///Users/cyrus/codes/hubs/mise/docs/specs/v2-recipe-contracts-plugins-and-agents.md) · [公开菜谱包规范](file:///Users/cyrus/codes/hubs/mise/docs/specs/recipe-bundle-public-spec.md)
+- 架构决策：[docs/adr/](file:///Users/cyrus/codes/hubs/mise/docs/adr)（`0001`–`0009`）
+- 规格与战略：[产品战略与路线图](file:///Users/cyrus/codes/hubs/mise/docs/specs/product-strategy-and-roadmap.md) · [V1](file:///Users/cyrus/codes/hubs/mise/docs/specs/v1-mise-foundation.md) · [V2](file:///Users/cyrus/codes/hubs/mise/docs/specs/v2-recipe-contracts-plugins-and-agents.md) · [公开菜谱包规范](file:///Users/cyrus/codes/hubs/mise/docs/specs/recipe-bundle-public-spec.md)
 - 权威 JSON Schema（Draft 2020-12 单一真源）：`docs/schemas/recipe.schema.json`、`docs/schemas/bundle-manifest.v2.schema.json`（配套正反例位于 `docs/examples/contracts/`）
 - 公开 Skills（均已软链至 `.agents/skills` 与 `.claude/skills`）：
   - UI 设计与视觉验收：[skills/mise-design/SKILL.md](file:///Users/cyrus/codes/hubs/mise/skills/mise-design/SKILL.md)（CLI：`skills/mise-design/scripts/mdsg --json check`）

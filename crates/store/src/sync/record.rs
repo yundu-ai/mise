@@ -1,8 +1,10 @@
 //! Local delta emission, transport push/pull orchestration, and lazy media fetch.
 
 use mise_core::{
-    CookLog, CookStep, CookStepId, HlcClock, IngredientLine, IngredientLineId, MediaAsset,
-    MiseError, Recipe, RecipeId, SyncEntityKind, SyncFieldOp, SyncTransport,
+    CookLog, CookStep, CookStepId, HlcClock, IngredientLine, IngredientLineId,
+    KITCHEN_PROFILE_ENTITY_ID, KitchenProfile, MealPlanEntry, MealPlanEntryId, MediaAsset,
+    MiseError, PantryStaple, Recipe, RecipeId, ShoppingListItem, ShoppingListItemId,
+    SyncEntityKind, SyncFieldOp, SyncTransport, normalize_ingredient_key,
 };
 
 use crate::{MediaStore, MiseStore, storage_err};
@@ -201,6 +203,173 @@ impl MiseStore {
             parent_id: Some(log.recipe_id.to_string()),
             field: "append".to_string(),
             value_json: serde_json::to_string(log).map_err(storage_err)?,
+            hlc: clock.tick(wall_ms),
+        };
+        self.apply_and_enqueue_local(&op)?;
+        Ok(op)
+    }
+
+    /// Emits field-level HLC-LWW deltas for the singleton `KitchenProfile`.
+    pub fn record_kitchen_profile_snapshot(
+        &self,
+        profile: &KitchenProfile,
+        clock: &mut HlcClock,
+        wall_ms: i64,
+    ) -> Result<Vec<SyncFieldOp>, MiseError> {
+        let normalized = profile.clone().normalized()?;
+        self.upsert_kitchen_profile(&normalized)?;
+        let fields = [
+            (
+                "role",
+                serde_json::to_string(&normalized.role).map_err(storage_err)?,
+            ),
+            (
+                "household_size",
+                serde_json::to_string(&normalized.household_size).map_err(storage_err)?,
+            ),
+            (
+                "dietary_tags",
+                serde_json::to_string(&normalized.dietary_tags).map_err(storage_err)?,
+            ),
+            (
+                "appliances",
+                serde_json::to_string(&normalized.appliances).map_err(storage_err)?,
+            ),
+            (
+                "onboarding_completed",
+                serde_json::to_string(&normalized.onboarding_completed).map_err(storage_err)?,
+            ),
+            (
+                "developer_mode_enabled",
+                serde_json::to_string(&normalized.developer_mode_enabled).map_err(storage_err)?,
+            ),
+        ];
+        let mut ops = Vec::with_capacity(fields.len());
+        for (field, value_json) in fields {
+            let op = SyncFieldOp {
+                entity_kind: SyncEntityKind::KitchenProfile,
+                entity_id: KITCHEN_PROFILE_ENTITY_ID.to_string(),
+                parent_id: None,
+                field: field.to_string(),
+                value_json,
+                hlc: clock.tick(wall_ms),
+            };
+            self.apply_and_enqueue_local(&op)?;
+            ops.push(op);
+        }
+        Ok(ops)
+    }
+
+    /// Emits a UUID-keyed `MealPlanEntry` upsert delta.
+    pub fn record_meal_plan_upsert(
+        &self,
+        entry: &MealPlanEntry,
+        clock: &mut HlcClock,
+        wall_ms: i64,
+    ) -> Result<SyncFieldOp, MiseError> {
+        let op = SyncFieldOp {
+            entity_kind: SyncEntityKind::MealPlanEntry,
+            entity_id: entry.id.to_string(),
+            parent_id: None,
+            field: "item".to_string(),
+            value_json: serde_json::to_string(entry).map_err(storage_err)?,
+            hlc: clock.tick(wall_ms),
+        };
+        self.apply_and_enqueue_local(&op)?;
+        Ok(op)
+    }
+
+    /// Emits a tombstone deletion delta for a `MealPlanEntry`.
+    pub fn record_meal_plan_tombstone(
+        &self,
+        entry_id: MealPlanEntryId,
+        clock: &mut HlcClock,
+        wall_ms: i64,
+    ) -> Result<SyncFieldOp, MiseError> {
+        let op = SyncFieldOp {
+            entity_kind: SyncEntityKind::MealPlanEntry,
+            entity_id: entry_id.to_string(),
+            parent_id: None,
+            field: "deleted".to_string(),
+            value_json: "true".to_string(),
+            hlc: clock.tick(wall_ms),
+        };
+        self.apply_and_enqueue_local(&op)?;
+        Ok(op)
+    }
+
+    /// Emits a UUID-keyed `ShoppingListItem` upsert delta.
+    pub fn record_shopping_item_upsert(
+        &self,
+        item: &ShoppingListItem,
+        clock: &mut HlcClock,
+        wall_ms: i64,
+    ) -> Result<SyncFieldOp, MiseError> {
+        let op = SyncFieldOp {
+            entity_kind: SyncEntityKind::ShoppingListItem,
+            entity_id: item.id.to_string(),
+            parent_id: None,
+            field: "item".to_string(),
+            value_json: serde_json::to_string(item).map_err(storage_err)?,
+            hlc: clock.tick(wall_ms),
+        };
+        self.apply_and_enqueue_local(&op)?;
+        Ok(op)
+    }
+
+    /// Emits a tombstone deletion delta for a `ShoppingListItem`.
+    pub fn record_shopping_item_tombstone(
+        &self,
+        item_id: ShoppingListItemId,
+        clock: &mut HlcClock,
+        wall_ms: i64,
+    ) -> Result<SyncFieldOp, MiseError> {
+        let op = SyncFieldOp {
+            entity_kind: SyncEntityKind::ShoppingListItem,
+            entity_id: item_id.to_string(),
+            parent_id: None,
+            field: "deleted".to_string(),
+            value_json: "true".to_string(),
+            hlc: clock.tick(wall_ms),
+        };
+        self.apply_and_enqueue_local(&op)?;
+        Ok(op)
+    }
+
+    /// Emits a `PantryStaple` upsert delta.
+    pub fn record_pantry_staple_upsert(
+        &self,
+        staple: &PantryStaple,
+        clock: &mut HlcClock,
+        wall_ms: i64,
+    ) -> Result<SyncFieldOp, MiseError> {
+        let key = normalize_ingredient_key(&staple.ingredient_name);
+        let op = SyncFieldOp {
+            entity_kind: SyncEntityKind::PantryStaple,
+            entity_id: key,
+            parent_id: None,
+            field: "item".to_string(),
+            value_json: serde_json::to_string(staple).map_err(storage_err)?,
+            hlc: clock.tick(wall_ms),
+        };
+        self.apply_and_enqueue_local(&op)?;
+        Ok(op)
+    }
+
+    /// Emits a `PantryStaple` tombstone deletion delta.
+    pub fn record_pantry_staple_tombstone(
+        &self,
+        ingredient_name: &str,
+        clock: &mut HlcClock,
+        wall_ms: i64,
+    ) -> Result<SyncFieldOp, MiseError> {
+        let key = normalize_ingredient_key(ingredient_name);
+        let op = SyncFieldOp {
+            entity_kind: SyncEntityKind::PantryStaple,
+            entity_id: key,
+            parent_id: None,
+            field: "deleted".to_string(),
+            value_json: "true".to_string(),
             hlc: clock.tick(wall_ms),
         };
         self.apply_and_enqueue_local(&op)?;
