@@ -22,15 +22,19 @@ pub(crate) fn header_bar(
     palette: EditorialPalette,
 ) -> WidgetNode {
     let subtitle = match snap.screen {
-        MiseScreen::Library => "PERSONAL COOKBOOK",
-        MiseScreen::RecipeDetail => "EDITORIAL VIEW",
-        MiseScreen::Cooking => "IMMERSIVE COOK SESSION",
-        MiseScreen::EditRecipe => "RECIPE STUDIO",
-        MiseScreen::DraftReview => "AI DRAFT APPROVAL",
-        MiseScreen::MealPlan => "WEEKLY MEAL PLAN & GROCERY",
-        MiseScreen::InboxSync => "INBOX & CROSS-DEVICE SYNC",
+        MiseScreen::Library => "私房菜谱库",
+        MiseScreen::RecipeDetail => "菜谱详情",
+        MiseScreen::Cooking => "沉浸式做菜",
+        MiseScreen::EditRecipe => "编辑菜谱",
+        MiseScreen::DraftReview => "AI 草稿审阅",
+        MiseScreen::MealPlan => "本周晚餐与采购",
+        MiseScreen::InboxSync => "收件箱与扫码同步",
     };
-    let mode_label = format!("Theme: {}", snap.appearance.label());
+    let mode_label = match snap.appearance {
+        crate::theme::ThemeAppearance::Light => "外观：浅色",
+        crate::theme::ThemeAppearance::WarmCharcoalDark => "外观：暖炭",
+        crate::theme::ThemeAppearance::System => "外观：自动",
+    };
     let sig_theme = sig.clone();
 
     let brand_stack = WidgetNode::container(vec![
@@ -132,28 +136,47 @@ pub(crate) fn nav_bar(
     palette: EditorialPalette,
 ) -> WidgetNode {
     let is_compact = snap.layout_metrics().size_class == crate::theme::WindowSizeClass::Compact;
-    let labels = if is_compact {
-        vec![
-            "Lib".into(),
-            "Dish".into(),
-            "Cook".into(),
-            "Edit".into(),
-            "AI".into(),
-            "Plan".into(),
-            "Sync".into(),
-        ]
+    let (labels, screens): (Vec<String>, Vec<MiseScreen>) = if is_compact {
+        (
+            vec![
+                "私房库".into(),
+                "周计划".into(),
+                "做菜".into(),
+                "收件箱".into(),
+                "草稿".into(),
+            ],
+            vec![
+                MiseScreen::Library,
+                MiseScreen::MealPlan,
+                MiseScreen::Cooking,
+                MiseScreen::InboxSync,
+                MiseScreen::DraftReview,
+            ],
+        )
     } else {
-        vec![
-            "Library".into(),
-            "Recipe".into(),
-            "Cook".into(),
-            "Edit".into(),
-            "Drafts".into(),
-            "Meal Plan".into(),
-            "Inbox & Sync".into(),
-        ]
+        (
+            vec![
+                "私房库".into(),
+                "周计划".into(),
+                "详情".into(),
+                "做菜".into(),
+                "编辑".into(),
+                "收件箱".into(),
+                "草稿".into(),
+            ],
+            vec![
+                MiseScreen::Library,
+                MiseScreen::MealPlan,
+                MiseScreen::RecipeDetail,
+                MiseScreen::Cooking,
+                MiseScreen::EditRecipe,
+                MiseScreen::InboxSync,
+                MiseScreen::DraftReview,
+            ],
+        )
     };
-    let selected = Signal::new(snap.screen.index());
+    let active_idx = screens.iter().position(|&s| s == snap.screen).unwrap_or(0);
+    let selected = Signal::new(active_idx);
     let pills = SegmentedPills::new(labels, selected)
         .style(SegmentStyle::Track)
         .track_color(palette.surface_muted)
@@ -162,7 +185,9 @@ pub(crate) fn nav_bar(
         .active_text_color(palette.timer_tray_fg)
         .semantic_key(SemanticKey::new("mise/shell/nav_pills").expect("valid key"))
         .on_change(move |idx| {
-            sig.update(|st| st.screen = MiseScreen::from_index(idx));
+            if let Some(&target) = screens.get(idx) {
+                sig.update(|st| st.screen = target);
+            }
         });
 
     WidgetNode::container(vec![

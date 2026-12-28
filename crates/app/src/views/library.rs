@@ -62,13 +62,16 @@ pub(crate) fn library_view(
     let insights_row = build_insights_row(sig.clone(), snap, palette, layout);
 
     let mut sections = vec![toolbar];
-    if let Some(plugin_tab) = crate::views::render_ui_slot_panel(
-        UiSlotId::LibrarySidebarTab,
-        &snap.library_sidebar_slots,
-        sig,
-        palette,
-    ) {
-        sections.push(plugin_tab);
+    // Progressive disclosure (ADR-0008): hide developer plugin toolbox for mainstream C1/A users.
+    if snap.developer_mode_visible() {
+        if let Some(plugin_tab) = crate::views::render_ui_slot_panel(
+            UiSlotId::LibrarySidebarTab,
+            &snap.library_sidebar_slots,
+            sig,
+            palette,
+        ) {
+            sections.push(plugin_tab);
+        }
     }
     sections.push(plates_section);
     if NativeAdPolicy::should_render_ad(
@@ -102,7 +105,7 @@ fn build_library_toolbar(
     let sig_import = sig.clone();
     let sig_reload = sig;
     let collection_summary = if snap.collections.is_empty() {
-        format!("{} recipes", snap.recipes.len())
+        format!("共 {} 道私房菜谱", snap.recipes.len())
     } else {
         let names: Vec<&str> = snap
             .collections
@@ -111,16 +114,16 @@ fn build_library_toolbar(
             .map(|c| c.name.as_str())
             .collect();
         format!(
-            "{} recipes · {} collections ({})",
+            "{} 道菜谱 · {} 个合集（{}）",
             snap.recipes.len(),
             snap.collections.len(),
-            names.join(", ")
+            names.join("、")
         )
     };
 
     let controls_row = WidgetNode::container(vec![
         WidgetNode::container(vec![
-            WidgetNode::text("LOCAL COOKBOOK")
+            WidgetNode::text("本地私房库")
                 .with_style(Typography::CAPTION.with_color(palette.accent_sage)),
             WidgetNode::text(collection_summary)
                 .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
@@ -137,7 +140,7 @@ fn build_library_toolbar(
         }),
         WidgetNode::container(vec![
             TapPill::outlined(
-                "Import .mise",
+                "导入菜谱包",
                 palette.surface,
                 palette.ink_primary,
                 palette.divider,
@@ -146,7 +149,7 @@ fn build_library_toolbar(
                 },
             ),
             TapPill::node(
-                "Reload Starter",
+                "重载预置菜谱",
                 palette.accent_sage,
                 palette.timer_tray_fg,
                 move || {

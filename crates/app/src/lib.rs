@@ -81,7 +81,7 @@ impl MiseApp {
         let mut state =
             MiseUiState::from_persistent_kernel(kernel, plugin_host, viewport_width, appearance);
         if seeded {
-            state.status_banner = Some("Loaded built-in StarterPack into local cookbook.".into());
+            state.status_banner = Some("已装载内置预置菜谱，随时可按家庭口味自由编辑。".into());
         }
         Ok(Self::new(Signal::new(state)))
     }

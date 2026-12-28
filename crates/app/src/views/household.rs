@@ -60,38 +60,70 @@ pub(crate) fn onboarding_card(
         ..Style::empty()
     });
 
+    let current_role = snap.kitchen_profile.role;
+    let current_size = snap.kitchen_profile.household_size;
+    let current_tags = &snap.kitchen_profile.dietary_tags;
     let choices: Vec<WidgetNode> = match step {
         0 => vec![
             role_pill(
                 sig,
                 "家庭备餐主厨（周计划 + 买菜）",
                 CookingRole::FamilyPlanner,
+                current_role == CookingRole::FamilyPlanner,
                 palette,
             ),
             role_pill(
                 sig,
                 "品质独享生活者（私房库）",
                 CookingRole::SoloCook,
+                current_role == CookingRole::SoloCook,
                 palette,
             ),
             role_pill(
                 sig,
                 "极客 / AI 玩家（MCP 与插件）",
                 CookingRole::GeekBuilder,
+                current_role == CookingRole::GeekBuilder,
                 palette,
             ),
         ],
         1 => vec![
-            size_pill(sig, "1 人", 1, palette),
-            size_pill(sig, "2 人", 2, palette),
-            size_pill(sig, "3–4 人", 4, palette),
-            size_pill(sig, "5+ 人", 6, palette),
+            size_pill(sig, "1 人", 1, current_size == 1, palette),
+            size_pill(sig, "2 人", 2, current_size == 2, palette),
+            size_pill(
+                sig,
+                "3–4 人",
+                4,
+                current_size == 3 || current_size == 4,
+                palette,
+            ),
+            size_pill(sig, "5+ 人", 6, current_size >= 5, palette),
         ],
         _ => vec![
-            tag_pill(sig, "快手家常", palette),
-            tag_pill(sig, "孩子不吃辣", palette),
-            tag_pill(sig, "少油轻食", palette),
-            tag_pill(sig, "海鲜过敏", palette),
+            tag_pill(
+                sig,
+                "快手家常",
+                current_tags.iter().any(|t| t == "快手家常"),
+                palette,
+            ),
+            tag_pill(
+                sig,
+                "孩子不吃辣",
+                current_tags.iter().any(|t| t == "孩子不吃辣"),
+                palette,
+            ),
+            tag_pill(
+                sig,
+                "少油轻食",
+                current_tags.iter().any(|t| t == "少油轻食"),
+                palette,
+            ),
+            tag_pill(
+                sig,
+                "海鲜过敏",
+                current_tags.iter().any(|t| t == "海鲜过敏"),
+                palette,
+            ),
         ],
     };
 
@@ -363,55 +395,94 @@ fn role_pill(
     sig: Signal<MiseUiState>,
     label: &'static str,
     role: CookingRole,
+    selected: bool,
     palette: EditorialPalette,
 ) -> WidgetNode {
-    TapPill::outlined(
-        label,
-        palette.surface_muted,
-        palette.ink_primary,
-        palette.divider,
-        move || {
-            sig.update(|st| {
-                st.kitchen_profile.role = role;
-                if role == CookingRole::GeekBuilder {
-                    st.kitchen_profile.developer_mode_enabled = true;
-                }
-            });
-        },
-    )
+    let on_press = move || {
+        sig.update(|st| {
+            st.kitchen_profile.role = role;
+            if role == CookingRole::GeekBuilder {
+                st.kitchen_profile.developer_mode_enabled = true;
+            }
+        });
+    };
+    if selected {
+        TapPill::node(
+            label,
+            palette.accent_terracotta,
+            palette.timer_tray_fg,
+            on_press,
+        )
+    } else {
+        TapPill::outlined(
+            label,
+            palette.surface_muted,
+            palette.ink_primary,
+            palette.divider,
+            on_press,
+        )
+    }
 }
 
 fn size_pill(
     sig: Signal<MiseUiState>,
     label: &'static str,
     size: u8,
+    selected: bool,
     palette: EditorialPalette,
 ) -> WidgetNode {
-    TapPill::outlined(
-        label,
-        palette.surface_muted,
-        palette.ink_primary,
-        palette.divider,
-        move || {
-            sig.update(|st| {
-                st.kitchen_profile.household_size = size;
-            });
-        },
-    )
+    let on_press = move || {
+        sig.update(|st| {
+            st.kitchen_profile.household_size = size;
+        });
+    };
+    if selected {
+        TapPill::node(
+            label,
+            palette.accent_terracotta,
+            palette.timer_tray_fg,
+            on_press,
+        )
+    } else {
+        TapPill::outlined(
+            label,
+            palette.surface_muted,
+            palette.ink_primary,
+            palette.divider,
+            on_press,
+        )
+    }
 }
 
-fn tag_pill(sig: Signal<MiseUiState>, tag: &'static str, palette: EditorialPalette) -> WidgetNode {
-    TapPill::outlined(
-        tag,
-        palette.surface_muted,
-        palette.ink_primary,
-        palette.divider,
-        move || {
-            sig.update(|st| {
-                if !st.kitchen_profile.dietary_tags.iter().any(|t| t == tag) {
-                    st.kitchen_profile.dietary_tags.push(tag.to_string());
-                }
-            });
-        },
-    )
+fn tag_pill(
+    sig: Signal<MiseUiState>,
+    tag: &'static str,
+    selected: bool,
+    palette: EditorialPalette,
+) -> WidgetNode {
+    let on_press = move || {
+        sig.update(|st| {
+            if let Some(pos) = st
+                .kitchen_profile
+                .dietary_tags
+                .iter()
+                .position(|t| t == tag)
+            {
+                st.kitchen_profile.dietary_tags.remove(pos);
+            } else {
+                st.kitchen_profile.dietary_tags.push(tag.to_string());
+            }
+        });
+    };
+    if selected {
+        TapPill::node(tag, palette.accent_sage, palette.timer_tray_fg, on_press)
+    } else {
+        TapPill::outlined(
+            tag,
+            palette.surface_muted,
+            palette.ink_primary,
+            palette.divider,
+            on_press,
+        )
+    }
 }

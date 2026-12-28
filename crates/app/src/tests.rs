@@ -86,7 +86,7 @@ fn editorial_shell_renders_all_screens_native_form_and_persistent_timer_tray() {
     });
     runtime.update();
     let dark_tree = runtime.widget_tree().expect("updated widget tree");
-    assert!(contains_text(dark_tree, "IMMERSIVE COOK SESSION"));
+    assert!(contains_text(dark_tree, "沉浸式做菜"));
     assert!(contains_text(dark_tree, "Broil salmon · 07:00"));
 }
 
@@ -210,8 +210,8 @@ fn persistent_app_seeds_once_persists_edits_never_reseeds_deleted_and_supports_i
         let mut runtime = Runtime::new();
         let _root = runtime.mount(app);
         let tree = runtime.widget_tree().expect("mounted tree");
-        assert!(contains_text(tree, "Import .mise"));
-        assert!(contains_text(tree, "Reload Starter"));
+        assert!(contains_text(tree, "导入菜谱包"));
+        assert!(contains_text(tree, "重载预置菜谱"));
 
         // Edit the first recipe via UI form save -> persisted to SQLite.
         sig.update(|st| {
@@ -284,7 +284,11 @@ fn declarative_ui_plugin_slots_render_dispatch_gated_actions_and_clear_immediate
     let mut runtime = Runtime::new();
     let _root = runtime.mount(app);
 
-    // 1. Library screen renders `library_sidebar_tab` plugin slot cleanly.
+    // 1. Library screen hides developer plugin toolbox for C1 default, and shows it in developer mode.
+    let c1_tree = runtime.widget_tree().expect("c1 library tree");
+    assert!(!contains_text(c1_tree, "Cookbook Toolbox"));
+    sig.update(|st| st.kitchen_profile.developer_mode_enabled = true);
+    runtime.update();
     let lib_tree = runtime.widget_tree().expect("library tree");
     assert!(contains_semantic_key(
         lib_tree,
