@@ -19,6 +19,7 @@ ironside-kernel.workspace = true
 ironside-plugins.workspace = true
 ironside-ui = { workspace = true, features = ["bitmap", "plugins"] }
 mise-core.workspace = true
+mise-i18n.workspace = true
 mise-kernel.workspace = true
 mise-store.workspace = true
 regex.workspace = true

@@ -1,0 +1,27 @@
+[package]
+name = "mise-features"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Shared cross-platform Mise business UI features, design tokens, media assets, and adaptive layout primitives."
+
+[lints]
+workspace = true
+
+[dependencies]
+image.workspace = true
+ironside-core.workspace = true
+ironside-engine.workspace = true
+ironside-reactivity.workspace = true
+ironside-widget.workspace = true
+mise-core.workspace = true
+mise-i18n.workspace = true
+mise-plugins.workspace = true
+mise-runtime.workspace = true
+mise-ui.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+mise-store.workspace = true
+tempfile.workspace = true

@@ -2,14 +2,18 @@
 resolver = "3"
 members = [
     "crates/core",
+    "crates/i18n",
     "crates/store",
     "crates/kernel",
     "crates/plugins",
-    "crates/app",
-    "packages/ui",
+    "crates/runtime",
+    "crates/ui",
+    "crates/features",
     "apps/cli",
     "apps/desktop",
-    "apps/mobile/bridge",
+    "apps/mobile/shell",
+    "apps/mobile/ffi",
+    "tools/visual-audit",
 ]
 
 [workspace.package]
@@ -32,11 +36,15 @@ all = { level = "warn", priority = -1 }
 [workspace.dependencies]
 # Internal Mise crates
 mise-core = { path = "crates/core" }
+mise-i18n = { path = "crates/i18n" }
 mise-store = { path = "crates/store" }
 mise-kernel = { path = "crates/kernel" }
 mise-plugins = { path = "crates/plugins" }
-mise-app = { path = "crates/app" }
-mise-ui = { path = "packages/ui" }
+mise-runtime = { path = "crates/runtime" }
+mise-ui = { path = "crates/ui" }
+mise-features = { path = "crates/features" }
+mise-desktop = { path = "apps/desktop" }
+mise-mobile-shell = { path = "apps/mobile/shell" }
 
 # Local Ironside framework crates (v0.6.0)
 ironside-core = { path = "../ironside/crates/core" }
@@ -55,6 +63,9 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 clap = { version = "4.6", features = ["derive"] }
 crc32fast = "1.5"
 flate2 = "1.1"
+fluent-bundle = "0.16"
+fluent-langneg = "0.13"
+fluent-syntax = "0.12"
 hex = "0.4"
 http = "1"
 http-body-util = "0.1"
@@ -65,10 +76,12 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
+sys-locale = "0.3"
 tempfile = "3.27"
 thiserror = "2.0"
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "sync", "time", "macros", "io-util", "signal"] }
 tower = { version = "0.5", default-features = false, features = ["util"] }
+unic-langid = "0.9"
 uuid = { version = "1.26", features = ["v4", "v7", "serde"] }
 wat = "1.233"
 wit-component = "0.233"

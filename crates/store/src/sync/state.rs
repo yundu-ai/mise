@@ -173,4 +173,20 @@ impl MiseStore {
             .map_err(storage_err)?;
         Ok(())
     }
+
+    /// Peeks pending local outbox deltas (`(seq, SyncFieldOp)`) for external async transports
+    /// (e.g. Swift `CloudKitSyncTransport`) without clearing them until acknowledged.
+    pub fn peek_sync_outbox(&self) -> Result<Vec<(i64, SyncFieldOp)>, MiseError> {
+        self.peek_outbox()
+    }
+
+    /// Acknowledges and deletes outbox deltas up through `max_seq` after confirmed remote push.
+    pub fn ack_sync_outbox_up_to(&self, max_seq: i64) -> Result<(), MiseError> {
+        self.ack_outbox_up_to(max_seq)
+    }
+
+    /// Applies one remote delta via deterministic field-level HLC-LWW merge (ADR-0004).
+    pub fn apply_remote_sync_op(&self, op: &SyncFieldOp) -> Result<bool, MiseError> {
+        self.apply_op_lww(op)
+    }
 }

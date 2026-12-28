@@ -50,16 +50,18 @@ pub struct NativeAdCard {
 }
 
 impl NativeAdCard {
-    /// Constructs a calm editorial native sponsored card with mandatory disclosure badge.
+    /// Constructs a calm editorial native sponsored card with canonical English disclosure copy.
+    ///
+    /// User-facing UI layers localize every field via `mise_runtime::localize_native_ad_card`.
     pub fn sponsored_sample(placement: NativeAdPlacement) -> Self {
         Self {
             id: format!("native-ad-{placement:?}"),
             placement,
-            badge_label: "推广".into(),
-            headline: "周末鲜食材次日达 · 精选应季蔬菜礼盒".into(),
-            subtitle: "与 Mise 家庭周计划搭配，省去超市排队".into(),
-            cta_label: "了解详情".into(),
-            upgrade_cta_label: "升级 Mise Pro 去广告".into(),
+            badge_label: "Sponsored".into(),
+            headline: "Seasonal Produce Box · Next-Day Delivery".into(),
+            subtitle: "Pairs with your weekly Mise meal plan with zero grocery lines.".into(),
+            cta_label: "Learn more".into(),
+            upgrade_cta_label: "Upgrade to Mise Pro to remove ads".into(),
         }
     }
 }

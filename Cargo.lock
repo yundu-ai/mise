@@ -791,6 +791,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
+name = "derive-where"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e2b94854e8576378ccda7c8de8a66ed8b4e8acbd2c50ec3418ea6c8aaf4b567"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -814,6 +825,17 @@ checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
 dependencies = [
  "bitflags 2.13.2",
  "objc2 0.6.5",
+]
+
+[[package]]
+name = "displaydoc"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -966,6 +988,41 @@ dependencies = [
  "crc32fast",
  "miniz_oxide 0.9.1",
  "zlib-rs",
+]
+
+[[package]]
+name = "fluent-bundle"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01203cb8918f5711e73891b347816d932046f95f54207710bda99beaeb423bf4"
+dependencies = [
+ "fluent-langneg",
+ "fluent-syntax",
+ "intl-memoizer",
+ "intl_pluralrules",
+ "rustc-hash 2.1.5",
+ "self_cell",
+ "smallvec",
+ "unic-langid",
+]
+
+[[package]]
+name = "fluent-langneg"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7eebbe59450baee8282d71676f3bfed5689aeab00b27545e83e5f14b1195e8b0"
+dependencies = [
+ "unic-langid",
+]
+
+[[package]]
+name = "fluent-syntax"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54f0d287c53ffd184d04d8677f590f4ac5379785529e5e08b1c8083acdd5c198"
+dependencies = [
+ "memchr",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1411,6 +1468,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "intl-memoizer"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "310da2e345f5eb861e7a07ee182262e94975051db9e4223e909ba90f392f163f"
+dependencies = [
+ "type-map",
+ "unic-langid",
+]
+
+[[package]]
+name = "intl_pluralrules"
+version = "7.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "078ea7b7c29a2b4df841a7f6ac8775ff6074020c6776d48491ce2268e068f972"
+dependencies = [
+ "unic-langid",
+]
+
+[[package]]
 name = "ironside-core"
 version = "0.6.0"
 dependencies = [
@@ -1554,7 +1630,8 @@ version = "0.6.0"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "rstml",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -1967,24 +2044,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mise-app"
-version = "0.1.0"
-dependencies = [
- "ironside-core",
- "ironside-engine",
- "ironside-kernel",
- "ironside-reactivity",
- "ironside-widget",
- "mise-core",
- "mise-kernel",
- "mise-plugins",
- "mise-store",
- "mise-ui",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
 name = "mise-cli"
 version = "0.1.0"
 dependencies = [
@@ -2000,6 +2059,7 @@ dependencies = [
  "mise-core",
  "mise-kernel",
  "mise-plugins",
+ "mise-runtime",
  "mise-store",
  "serde",
  "serde_json",
@@ -2025,12 +2085,44 @@ dependencies = [
 name = "mise-desktop"
 version = "0.1.0"
 dependencies = [
+ "ironside-core",
+ "ironside-engine",
+ "ironside-reactivity",
+ "ironside-ui",
+ "mise-core",
+ "mise-features",
+ "mise-i18n",
+ "mise-runtime",
+ "sys-locale",
+]
+
+[[package]]
+name = "mise-features"
+version = "0.1.0"
+dependencies = [
  "image",
  "ironside-core",
- "ironside-render-gpu",
- "ironside-render-software",
- "ironside-ui",
- "mise-app",
+ "ironside-engine",
+ "ironside-reactivity",
+ "ironside-widget",
+ "mise-core",
+ "mise-i18n",
+ "mise-plugins",
+ "mise-runtime",
+ "mise-store",
+ "mise-ui",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "mise-i18n"
+version = "0.1.0"
+dependencies = [
+ "fluent-bundle",
+ "fluent-langneg",
+ "fluent-syntax",
+ "unic-langid",
 ]
 
 [[package]]
@@ -2048,11 +2140,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "mise-mobile-bridge"
+name = "mise-mobile-ffi"
 version = "0.1.0"
 dependencies = [
+ "ironside-reactivity",
  "ironside-ui",
- "mise-app",
+ "mise-core",
+ "mise-features",
+ "mise-mobile-shell",
+ "mise-runtime",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "mise-mobile-shell"
+version = "0.1.0"
+dependencies = [
+ "ironside-core",
+ "ironside-engine",
+ "ironside-reactivity",
+ "ironside-widget",
+ "mise-core",
+ "mise-features",
+ "mise-i18n",
+ "mise-runtime",
+ "mise-ui",
 ]
 
 [[package]]
@@ -2065,6 +2178,7 @@ dependencies = [
  "ironside-plugins",
  "ironside-ui",
  "mise-core",
+ "mise-i18n",
  "mise-kernel",
  "mise-store",
  "regex",
@@ -2077,6 +2191,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "mise-runtime"
+version = "0.1.0"
+dependencies = [
+ "ironside-core",
+ "ironside-kernel",
+ "mise-core",
+ "mise-i18n",
+ "mise-kernel",
+ "mise-plugins",
+ "mise-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "mise-store"
 version = "0.1.0"
 dependencies = [
@@ -2085,6 +2215,7 @@ dependencies = [
  "hex",
  "image",
  "mise-core",
+ "mise-i18n",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2102,6 +2233,22 @@ dependencies = [
  "ironside-engine",
  "ironside-reactivity",
  "ironside-widget",
+ "mise-i18n",
+]
+
+[[package]]
+name = "mise-visual-audit"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "ironside-core",
+ "ironside-render-gpu",
+ "ironside-render-software",
+ "ironside-ui",
+ "mise-desktop",
+ "mise-features",
+ "mise-i18n",
+ "mise-mobile-shell",
 ]
 
 [[package]]
@@ -2817,6 +2964,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "proc-macro2-diagnostics"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df921e1ef974ebc8dd9effdb0c037a96928ae8cbf871438e02d6fd67204b595e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "version_check",
+]
+
+[[package]]
 name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3053,6 +3212,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "rstml"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6bd1bfba3c4c0b57aae906204d9e5744f3f65800ce6c75bd4cc162f2c26f3aa"
+dependencies = [
+ "derive-where",
+ "proc-macro2",
+ "proc-macro2-diagnostics",
+ "quote",
+ "syn 3.0.10",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3679,6 +3852,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinystr"
+version = "0.8.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "abc840c238154d58f9e86b2792261edfde565a17696e1cda1a449de27979801a"
+dependencies = [
+ "displaydoc",
+ "serde_core",
+ "zerovec",
+]
+
+[[package]]
 name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3826,10 +4010,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "type-map"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb30dbbd9036155e74adad6812e9898d03ec374946234fbcebd5dfc7b9187b90"
+dependencies = [
+ "rustc-hash 2.1.5",
+]
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+
+[[package]]
+name = "unic-langid"
+version = "0.9.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a28ba52c9b05311f4f6e62d5d9d46f094bd6e84cb8df7b3ef952748d752a7d05"
+dependencies = [
+ "unic-langid-impl",
+]
+
+[[package]]
+name = "unic-langid-impl"
+version = "0.9.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dce1bf08044d4b7a94028c93786f8566047edc11110595914de93362559bc658"
+dependencies = [
+ "tinystr",
+]
 
 [[package]]
 name = "unicode-bidi"
@@ -5023,6 +5234,16 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "synstructure",
+]
+
+[[package]]
+name = "zerovec"
+version = "0.11.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f58a2799cfe9a1670c7ea8edbd52ef8edb93cb37a7f83bf31ba9e35d9dae6a40"
+dependencies = [
+ "serde",
+ "zerofrom",
 ]
 
 [[package]]

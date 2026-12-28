@@ -36,6 +36,19 @@ pub fn import_mise_bundle(
     source_label: impl Into<String>,
     now_ms: i64,
 ) -> Result<BundleImportReport, MiseError> {
+    import_mise_bundle_with_policy(store, media, zip_bytes, source_label, now_ms, false)
+}
+
+/// Same atomic import as [`import_mise_bundle`], optionally routing every hash-mismatched
+/// same-source recipe through `RecipeDraft` even when `locally_modified` is still `false`.
+pub(crate) fn import_mise_bundle_with_policy(
+    store: &MiseStore,
+    media: &MediaStore,
+    zip_bytes: &[u8],
+    source_label: impl Into<String>,
+    now_ms: i64,
+    force_draft_on_conflict: bool,
+) -> Result<BundleImportReport, MiseError> {
     let verified = prevalidate_zip_and_manifest(zip_bytes)?;
     let manifest = verified.manifest;
     let verified_media = verified.media;
@@ -92,7 +105,7 @@ pub fn import_mise_bundle(
                     continue;
                 }
 
-                if existing.locally_modified {
+                if existing.locally_modified || force_draft_on_conflict {
                     let proposed = build_updated_copy(
                         &existing,
                         &orig,

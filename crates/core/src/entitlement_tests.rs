@@ -48,7 +48,7 @@ fn cook_session_splash_and_pro_tier_are_strictly_ad_free() {
     ));
 
     let card = NativeAdCard::sponsored_sample(NativeAdPlacement::RecipeFeed);
-    assert_eq!(card.badge_label, "推广");
+    assert_eq!(card.badge_label, "Sponsored");
     assert_eq!(
         NativeAdPolicy::in_feed_insertion_indices(14, 6),
         vec![6, 12]

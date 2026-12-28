@@ -64,11 +64,11 @@ fn shopping_list_sums_compatible_units_and_keeps_incompatible_units_side_by_side
     assert!((soy.amounts[0].quantity.unwrap() - 50.0).abs() < 1e-6);
     assert_eq!(soy.amounts[0].unit.as_deref(), Some("ml"));
 
-    // Export omits in_pantry items (生抽) and groups remaining items by aisle.
+    // Export omits in_pantry items (生抽) and groups remaining items by canonical aisle.
     let text = format_shopping_list_text(&items);
-    assert!(text.contains("【蔬菜水果】"));
+    assert!(text.contains("[Produce]"));
     assert!(text.contains("大葱"));
-    assert!(text.contains("【肉蛋水产】"));
+    assert!(text.contains("[Meat & Dairy]"));
     assert!(text.contains("1kg"));
     assert!(!text.contains("生抽"));
 }

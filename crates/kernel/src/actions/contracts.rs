@@ -7,7 +7,10 @@ use mise_core::{
     BundleMetadata, CollectionId, ContractKind, Recipe, RecipeDraft, RecipeId, RecipeOrigin,
     recipe_to_schema_org, schema_org_to_recipe, validate_contract_document,
 };
-use mise_store::{export_mise_bundle_with_meta, import_mise_bundle, reload_starter_pack};
+use mise_store::{
+    export_mise_bundle_with_meta, import_mise_bundle, parse_starter_pack_locale,
+    reload_starter_pack_for,
+};
 use serde_json::{Value, json};
 
 use super::{invalid, object_schema, parse_recipe_id, req_str};
@@ -82,7 +85,12 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
             "Reload StarterPack",
             "Reload the built-in copyright-original StarterPack idempotently on demand",
             ActionRisk::Write,
-            object_schema(json!({}), &[]),
+            object_schema(
+                json!({
+                    "locale": { "type": "string", "minLength": 2 }
+                }),
+                &[],
+            ),
         ),
     ]
 }
@@ -97,7 +105,7 @@ pub(super) fn try_dispatch(
         "mise.export_schema_org" => Some(export_schema_org(app, &request.params)),
         "mise.import_recipe_bundle" => Some(import_recipe_bundle(app, &request.params)),
         "mise.export_recipe_bundle" => Some(export_recipe_bundle(app, &request.params)),
-        "mise.reload_starter_pack" => Some(reload_starter_pack_action(app)),
+        "mise.reload_starter_pack" => Some(reload_starter_pack_action(app, &request.params)),
         _ => None,
     }
 }
@@ -302,13 +310,22 @@ fn export_recipe_bundle(app: &mut MiseKernelApp, params: &Value) -> Result<Value
     }))
 }
 
-fn reload_starter_pack_action(app: &mut MiseKernelApp) -> Result<Value, ActionError> {
+fn reload_starter_pack_action(
+    app: &mut MiseKernelApp,
+    params: &Value,
+) -> Result<Value, ActionError> {
     let now = app.next_timestamp_ms();
-    let report = reload_starter_pack(&app.store, &app.media, now).map_err(map_err)?;
+    let raw_locale = params
+        .get("locale")
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned)
+        .or_else(|| app.store.get_app_meta("device_locale").ok().flatten());
+    let locale = parse_starter_pack_locale(raw_locale.as_deref());
+    let report = reload_starter_pack_for(&app.store, &app.media, locale, now).map_err(map_err)?;
     for draft in &report.conflict_drafts {
         app.drafts.insert(draft.id, draft.clone());
     }
-    Ok(json!({ "report": report }))
+    Ok(json!({ "report": report, "locale": locale.tag() }))
 }
 
 fn merge_imported_recipe(

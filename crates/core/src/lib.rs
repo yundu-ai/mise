@@ -1,6 +1,7 @@
 //! Pure domain models, authoritative contracts, scaling, fractional ordering, and sync primitives.
 
 pub mod bundle;
+pub mod capabilities;
 pub mod collection;
 pub mod contract;
 pub mod cook_log;
@@ -32,6 +33,7 @@ pub use bundle::{
     BUNDLE_EXTENSION, BUNDLE_SCHEMA_VERSION, BUNDLE_SCHEMA_VERSION_V1, BUNDLE_UTI, BundleMetadata,
     RecipeBundleManifest,
 };
+pub use capabilities::{NoopPlatformBridge, PlatformCapabilities, ScheduledNotification};
 pub use collection::Collection;
 pub use contract::{
     BUNDLE_MANIFEST_V2_SCHEMA_ID, BUNDLE_MANIFEST_V2_SCHEMA_JSON, ContractKind,

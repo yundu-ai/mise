@@ -191,8 +191,18 @@ impl MiseKernelApp {
 
     /// Seeds the copyright-original built-in `StarterPack` once if the store is uninitialized.
     pub fn seed_starter_pack_if_needed(&mut self) -> Result<StarterPackSeedReport, MiseError> {
+        self.seed_starter_pack_if_needed_for("zh-CN")
+    }
+
+    /// Seeds the copyright-original built-in `StarterPack` once for the given BCP-47 locale tag.
+    pub fn seed_starter_pack_if_needed_for(
+        &mut self,
+        locale_tag: &str,
+    ) -> Result<StarterPackSeedReport, MiseError> {
         let now = self.next_timestamp_ms();
-        let report = mise_store::seed_starter_pack_if_needed(&self.store, &self.media, now)?;
+        let locale = mise_store::parse_starter_pack_locale(Some(locale_tag));
+        let report =
+            mise_store::seed_starter_pack_if_needed_for(&self.store, &self.media, locale, now)?;
         if let Some(ref imp) = report.import_report {
             for draft in &imp.conflict_drafts {
                 self.drafts.insert(draft.id, draft.clone());

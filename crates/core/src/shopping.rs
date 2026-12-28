@@ -40,13 +40,14 @@ impl AisleCategory {
         }
     }
 
-    pub fn label_zh(self) -> &'static str {
+    /// Canonical English aisle name used by machine/kernel exports (UI uses `mise-i18n`).
+    pub fn canonical_label(self) -> &'static str {
         match self {
-            Self::Produce => "蔬菜水果",
-            Self::MeatSeafoodEggs => "肉蛋水产",
-            Self::PantrySeasonings => "干货调料",
-            Self::ChilledFrozen => "冷冻冷藏",
-            Self::Other => "其他",
+            Self::Produce => "Produce",
+            Self::MeatSeafoodEggs => "Meat & Dairy",
+            Self::PantrySeasonings => "Pantry & Spices",
+            Self::ChilledFrozen => "Chilled & Frozen",
+            Self::Other => "Other",
         }
     }
 
@@ -93,6 +94,10 @@ impl AisleCategory {
             "carrot",
             "potato",
             "spinach",
+            "scallion",
+            "ginger",
+            "daikon",
+            "radish",
         ];
         if produce.iter().any(|k| lower.contains(k)) {
             return Self::Produce;
@@ -114,7 +119,7 @@ impl AisleCategory {
         let pantry = [
             "盐", "糖", "酱油", "生抽", "老抽", "醋", "料酒", "蚝油", "油", "淀粉", "面粉", "米",
             "面条", "花椒", "八角", "桂皮", "胡椒", "孜然", "豆瓣", "salt", "sugar", "soy",
-            "vinegar", "oil", "flour", "rice", "pepper", "starch",
+            "vinegar", "oil", "flour", "rice", "pepper", "starch", "noodle", "miso", "mirin",
         ];
         if pantry.iter().any(|k| lower.contains(k)) {
             return Self::PantrySeasonings;
@@ -137,6 +142,7 @@ pub struct ShoppingAmountEntry {
 }
 
 impl ShoppingAmountEntry {
+    /// Formats the numeric/unit/note parts without inventing a locale-specific default note.
     pub fn display_compact(&self) -> String {
         let mut parts = Vec::new();
         if let Some(q) = self.quantity {
@@ -155,11 +161,7 @@ impl ShoppingAmountEntry {
                 parts.push(note.trim().to_string());
             }
         }
-        if parts.is_empty() {
-            "适量".to_string()
-        } else {
-            parts.join(" ")
-        }
+        parts.join(" ")
     }
 }
 
@@ -245,7 +247,7 @@ pub fn build_shopping_list(
                     .as_deref()
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
-                    .unwrap_or("适量")
+                    .unwrap_or("")
                     .to_string();
                 bucket
                     .non_numeric
@@ -276,7 +278,7 @@ pub fn build_shopping_list(
             amounts.push(ShoppingAmountEntry {
                 quantity: None,
                 unit: None,
-                note: Some(note),
+                note: (!note.is_empty()).then_some(note),
                 source_recipes: sources.into_iter().collect(),
             });
         }
@@ -302,7 +304,9 @@ pub fn build_shopping_list(
     items
 }
 
-/// Formats active (unchecked, not in-pantry) items grouped by aisle for WeChat / Apple Reminders.
+/// Formats active (unchecked, not in-pantry) items grouped by canonical English aisle name.
+///
+/// User-facing UI and native exports should use `mise_runtime::format_shopping_list_text_l10n`.
 pub fn format_shopping_list_text(items: &[ShoppingListItem]) -> String {
     let mut lines = Vec::new();
     for aisle in AisleCategory::ALL {
@@ -313,21 +317,30 @@ pub fn format_shopping_list_text(items: &[ShoppingListItem]) -> String {
         if group.is_empty() {
             continue;
         }
-        lines.push(format!("【{}】", aisle.label_zh()));
+        lines.push(format!("[{}]", aisle.canonical_label()));
         for item in group {
             let amount_str = item
                 .amounts
                 .iter()
-                .map(ShoppingAmountEntry::display_compact)
+                .map(|a| {
+                    let s = a.display_compact();
+                    if s.is_empty() {
+                        "to taste".to_string()
+                    } else {
+                        s
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(" + ");
-            lines.push(format!("- {}：{}", item.ingredient_name, amount_str));
+            lines.push(format!("- {}: {}", item.ingredient_name, amount_str));
         }
     }
     lines.join("\n")
 }
 
-/// Returns flat reminder item strings for one-tap Apple Reminders export.
+/// Returns flat reminder item strings using canonical English aisle names.
+///
+/// User-facing OS Reminders exports should use `mise_runtime::shopping_list_reminder_items_l10n`.
 pub fn shopping_list_reminder_items(items: &[ShoppingListItem]) -> Vec<String> {
     items
         .iter()
@@ -336,12 +349,19 @@ pub fn shopping_list_reminder_items(items: &[ShoppingListItem]) -> Vec<String> {
             let amount_str = item
                 .amounts
                 .iter()
-                .map(ShoppingAmountEntry::display_compact)
+                .map(|a| {
+                    let s = a.display_compact();
+                    if s.is_empty() {
+                        "to taste".to_string()
+                    } else {
+                        s
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(" + ");
             format!(
                 "[{}] {} ({})",
-                item.aisle.label_zh(),
+                item.aisle.canonical_label(),
                 item.ingredient_name,
                 amount_str
             )

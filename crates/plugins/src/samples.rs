@@ -8,13 +8,15 @@ use ironside_kernel::AgentKernel;
 use ironside_plugins::api::{HostServices, PluginHostBridge, PluginId, PluginLifecycle};
 use ironside_plugins::manifest::{Contribution, PluginInfo, PluginManifest, RuntimeType};
 use mise_core::{MiseError, Recipe};
+use mise_i18n::I18nContext;
 use mise_kernel::MiseKernelApp;
 use serde_json::{Value, json};
 
 use crate::host::MisePluginHost;
 use crate::points::{
-    ButtonEmphasis, CAP_ISLAND_DECLARE, CAP_TOOL_INVOKE, CAP_TRANSFORMER_RUN, EXT_TOOL,
-    EXT_TRANSFORMER, EXT_UI_SLOT, NativeIslandHint, UiNode, UiSlotContribution, UiSlotId,
+    ActiveUiSlotContribution, ButtonEmphasis, CAP_ISLAND_DECLARE, CAP_TOOL_INVOKE,
+    CAP_TRANSFORMER_RUN, EXT_TOOL, EXT_TRANSFORMER, EXT_UI_SLOT, NativeIslandHint, UiNode,
+    UiSlotContribution, UiSlotId,
 };
 use crate::traits::{ToolHandler, TransformerHandler, TransformerProposal};
 
@@ -338,6 +340,113 @@ pub fn register_sample_ui_plugins(
     ids.push(p3);
 
     Ok(ids)
+}
+
+/// Localizes a built-in sample plugin's declarative UI slot contribution for `i18n`.
+///
+/// Third-party plugins are left untouched so their own contributed copy stays intact.
+pub fn localize_sample_ui_slot(
+    mut entry: ActiveUiSlotContribution,
+    i18n: &I18nContext,
+) -> ActiveUiSlotContribution {
+    let localized = match entry.plugin_key.as_str() {
+        SAMPLE_NUTRITION_PLUGIN_ID => Some(sample_detail_slot(i18n)),
+        SAMPLE_SIDEBAR_TOOLS_PLUGIN_ID => Some(sample_sidebar_slot(i18n)),
+        SAMPLE_KITCHEN_ASSIST_PLUGIN_ID => Some(sample_overlay_slot(i18n)),
+        _ => None,
+    };
+    if let Some(contribution) = localized {
+        entry.contribution = contribution;
+    }
+    entry
+}
+
+fn sample_detail_slot(i18n: &I18nContext) -> UiSlotContribution {
+    UiSlotContribution {
+        slot: UiSlotId::RecipeDetailFooter,
+        title: i18n.t("plugin-detail-title"),
+        badge: Some(i18n.t("plugin-detail-badge")),
+        nodes: vec![
+            UiNode::Card {
+                title: i18n.t("plugin-detail-card-title"),
+                subtitle: Some(i18n.t("plugin-detail-card-subtitle")),
+                children: vec![
+                    UiNode::Metric {
+                        label: i18n.t("plugin-detail-metric-cal-label"),
+                        value: i18n.t("plugin-detail-metric-cal-value"),
+                        caption: Some(i18n.t("plugin-detail-metric-cal-caption")),
+                    },
+                    UiNode::Metric {
+                        label: i18n.t("plugin-detail-metric-scale-label"),
+                        value: i18n.t("plugin-detail-metric-scale-value"),
+                        caption: Some(i18n.t("plugin-detail-metric-scale-caption")),
+                    },
+                ],
+            },
+            UiNode::ActionButton {
+                label: i18n.t("plugin-detail-action"),
+                action: "mise.search_recipes".into(),
+                params: json!({ "text": null }),
+                emphasis: ButtonEmphasis::Secondary,
+            },
+        ],
+        native_island: None,
+    }
+}
+
+fn sample_sidebar_slot(i18n: &I18nContext) -> UiSlotContribution {
+    UiSlotContribution {
+        slot: UiSlotId::LibrarySidebarTab,
+        title: i18n.t("plugin-sidebar-title"),
+        badge: Some(i18n.t("plugin-sidebar-badge")),
+        nodes: vec![
+            UiNode::List {
+                heading: Some(i18n.t("plugin-sidebar-heading")),
+                items: vec![
+                    i18n.t("plugin-sidebar-item-importer"),
+                    i18n.t("plugin-sidebar-item-scaler"),
+                    i18n.t("plugin-sidebar-item-pantry"),
+                ],
+            },
+            UiNode::ActionButton {
+                label: i18n.t("plugin-sidebar-action"),
+                action: "mise.search_recipes".into(),
+                params: json!({ "text": null }),
+                emphasis: ButtonEmphasis::Primary,
+            },
+        ],
+        native_island: None,
+    }
+}
+
+fn sample_overlay_slot(i18n: &I18nContext) -> UiSlotContribution {
+    UiSlotContribution {
+        slot: UiSlotId::CookSessionOverlay,
+        title: i18n.t("plugin-overlay-title"),
+        badge: Some(i18n.t("plugin-overlay-badge")),
+        nodes: vec![
+            UiNode::Card {
+                title: i18n.t("plugin-overlay-card-title"),
+                subtitle: Some(i18n.t("plugin-overlay-card-subtitle")),
+                children: vec![UiNode::Metric {
+                    label: i18n.t("plugin-overlay-metric-label"),
+                    value: i18n.t("plugin-overlay-metric-value"),
+                    caption: Some(i18n.t("plugin-overlay-metric-caption")),
+                }],
+            },
+            UiNode::ActionButton {
+                label: i18n.t("plugin-overlay-action"),
+                action: "mise.list_drafts".into(),
+                params: json!({}),
+                emphasis: ButtonEmphasis::Secondary,
+            },
+        ],
+        native_island: Some(NativeIslandHint {
+            semantic_key: "mise/island/kitchen_copilot".into(),
+            host_kind: "mise.kitchen.hud".into(),
+            title: Some(i18n.t("plugin-overlay-island-title")),
+        }),
+    }
 }
 
 pub fn static_manifest(

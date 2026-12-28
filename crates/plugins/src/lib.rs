@@ -31,7 +31,7 @@ pub use points::{
 pub use samples::{
     HomeScaleTransformer, PantrySummaryTool, SAMPLE_KITCHEN_ASSIST_PLUGIN_ID,
     SAMPLE_NUTRITION_PLUGIN_ID, SAMPLE_SIDEBAR_TOOLS_PLUGIN_ID, StaticManifestPlugin,
-    register_sample_ui_plugins, static_manifest,
+    localize_sample_ui_slot, register_sample_ui_plugins, static_manifest,
 };
 pub use traits::{
     ImporterHandler, ImporterOutput, ToolHandler, TransformerHandler, TransformerProposal,

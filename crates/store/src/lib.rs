@@ -31,7 +31,9 @@ pub use media::{MediaGcReport, MediaStore, compute_media_id};
 pub use recipes::RecipeQuery;
 pub use starter_pack::{
     META_STARTER_PACK_SEEDED, STARTER_PACK_SOURCE_LABEL, StarterPackSeedReport,
-    build_starter_pack_bundle_bytes, reload_starter_pack, seed_starter_pack_if_needed,
+    build_starter_pack_bundle_bytes, build_starter_pack_bundle_bytes_for,
+    parse_starter_pack_locale, reload_starter_pack, reload_starter_pack_for,
+    seed_starter_pack_if_needed, seed_starter_pack_if_needed_for,
 };
 pub use sync::{LanQrSyncHost, SyncReport, join_lan_qr_sync_session};
 

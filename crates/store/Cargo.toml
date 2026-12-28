@@ -14,6 +14,7 @@ flate2.workspace = true
 hex.workspace = true
 image.workspace = true
 mise-core.workspace = true
+mise-i18n.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
