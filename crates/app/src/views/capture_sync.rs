@@ -7,6 +7,7 @@ use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, FlexWrap, Layou
 use ironside_reactivity::Signal;
 
 use crate::controls::{TapPill, card_border};
+use crate::persistence::{import_bundle_in_state, reload_starter_pack_in_state};
 use crate::state::{MiseScreen, MiseUiState};
 use crate::theme::{EditorialPalette, Elevation, LayoutMetrics, Radius, Space, Typography};
 
@@ -57,20 +58,36 @@ pub(crate) fn inbox_and_sync_view(
             "在 iPhone 选好厨房画像与菜谱后，在 Mac 直接扫码即可端到端加密同步全部历史与高清图片，与 iCloud 自动同步无缝共存。",
         )
         .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
-        WidgetNode::container(vec![TapPill::outlined(
-            "生成短时效同步二维码",
-            palette.surface_muted,
-            palette.ink_primary,
-            palette.divider,
-            move || {
-                s_qr.update(|st| {
-                    st.status_banner = Some(
-                        "局域网加密同步会话就绪（120 秒有效）；若 Wi-Fi 受限可随时改用 .mise 菜谱包互传。"
-                            .into(),
-                    );
-                });
-            },
-        )])
+        WidgetNode::container(vec![
+            TapPill::outlined(
+                "生成短时效同步二维码",
+                palette.surface_muted,
+                palette.ink_primary,
+                palette.divider,
+                move || {
+                    s_qr.update(|st| {
+                        st.status_banner = Some(
+                            "局域网加密同步会话就绪（120 秒有效）；若 Wi-Fi 受限可随时改用 .mise 菜谱包互传。"
+                                .into(),
+                        );
+                    });
+                },
+            ),
+            TapPill::outlined(
+                "导入菜谱包",
+                palette.surface,
+                palette.ink_primary,
+                palette.divider,
+                move || sig.update(|st| import_bundle_in_state(st, None)),
+            ),
+            TapPill::outlined(
+                "重载预置菜谱",
+                palette.surface,
+                palette.accent_sage,
+                palette.divider,
+                move || sig.update(reload_starter_pack_in_state),
+            ),
+        ])
         .with_style(Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
                 direction: FlexDirection::Row,

@@ -23,21 +23,9 @@ pub struct StarterPackSeedReport {
 /// Builds the copyright-original built-in `StarterPack` as a deterministic `.mise` v2 ZIP archive.
 pub fn build_starter_pack_bundle_bytes() -> Result<Vec<u8>, MiseError> {
     let ts = 1_735_000_000_000_i64;
-    let col_weeknight = fixed_collection(
-        "10000000-0000-4000-8000-000000000001",
-        "Weeknight Staples",
-        ts,
-    );
-    let col_braise = fixed_collection(
-        "10000000-0000-4000-8000-000000000002",
-        "Slow Weekend Braises",
-        ts,
-    );
-    let col_breakfast = fixed_collection(
-        "10000000-0000-4000-8000-000000000003",
-        "Morning Comfort",
-        ts,
-    );
+    let col_weeknight = fixed_collection("10000000-0000-4000-8000-000000000001", "工作日快手", ts);
+    let col_braise = fixed_collection("10000000-0000-4000-8000-000000000002", "周末慢炖", ts);
+    let col_breakfast = fixed_collection("10000000-0000-4000-8000-000000000003", "元气早餐", ts);
 
     let r1 = starter_ginger_scallion_noodles(col_weeknight.id, ts)?;
     let r2 = starter_miso_roasted_salmon(col_weeknight.id, ts)?;
@@ -126,8 +114,8 @@ fn attach_starter_origin(recipe: &mut Recipe, slug: &str) {
 }
 
 fn starter_ginger_scallion_noodles(col: CollectionId, ts: i64) -> Result<Recipe, MiseError> {
-    let mut r = Recipe::new("Ginger Scallion Oil Noodles", 2.0, ts)?;
-    r.subtitle = Some("Crisp shallot-scallion oil folded through chewy wheat noodles".into());
+    let mut r = Recipe::new("姜葱捞面", 2.0, ts)?;
+    r.subtitle = Some("15 分钟快手晚饭 · 热油激出姜葱焦香".into());
     r.collection_ids = vec![col];
     r.prep_duration_secs = Some(480);
     r.cook_duration_secs = Some(720);
@@ -172,8 +160,8 @@ fn starter_ginger_scallion_noodles(col: CollectionId, ts: i64) -> Result<Recipe,
 }
 
 fn starter_miso_roasted_salmon(col: CollectionId, ts: i64) -> Result<Recipe, MiseError> {
-    let mut r = Recipe::new("White Miso Citrus Salmon", 2.0, ts)?;
-    r.subtitle = Some("Caramelized sweet miso glaze with yuzu zest".into());
+    let mut r = Recipe::new("味噌烤三文鱼", 2.0, ts)?;
+    r.subtitle = Some("免看火空气炸锅/烤箱主菜 · 焦香嫩滑".into());
     r.collection_ids = vec![col];
     r.prep_duration_secs = Some(600);
     r.cook_duration_secs = Some(720);
@@ -217,8 +205,8 @@ fn starter_miso_roasted_salmon(col: CollectionId, ts: i64) -> Result<Recipe, Mis
 }
 
 fn starter_braised_radish_beef(col: CollectionId, ts: i64) -> Result<Recipe, MiseError> {
-    let mut r = Recipe::new("Clear-Broth Braised Beef & Daikon", 4.0, ts)?;
-    r.subtitle = Some("Warm winter claypot with star anise and sweet winter radish".into());
+    let mut r = Recipe::new("清炖白萝卜牛腩", 4.0, ts)?;
+    r.subtitle = Some("周末一锅炖全家 · 汤清肉烂萝卜回甜".into());
     r.collection_ids = vec![col];
     r.prep_duration_secs = Some(900);
     r.cook_duration_secs = Some(4_500);
@@ -269,8 +257,8 @@ fn starter_braised_radish_beef(col: CollectionId, ts: i64) -> Result<Recipe, Mis
 }
 
 fn starter_silky_steamed_egg(col: CollectionId, ts: i64) -> Result<Recipe, MiseError> {
-    let mut r = Recipe::new("Silky Savory Steamed Egg Custard", 2.0, ts)?;
-    r.subtitle = Some("Mirror-smooth warm custard finished with sesame oil".into());
+    let mut r = Recipe::new("嫩滑蒸水蛋", 2.0, ts)?;
+    r.subtitle = Some("镜面无气孔 · 孩子和大人都爱的快手嫩蛋".into());
     r.collection_ids = vec![col];
     r.prep_duration_secs = Some(300);
     r.cook_duration_secs = Some(600);

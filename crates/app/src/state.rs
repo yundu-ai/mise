@@ -1,9 +1,9 @@
 //! Reactive UI view state synchronized with `MiseKernelApp` and `PlatformCapabilities`.
 
 use mise_core::{
-    AdScreenContext, Collection, CookSession, CookingTimer, EntitlementTier, KitchenProfile,
-    MealPlanEntry, NativeAdCard, NativeAdPlacement, NativeAdPolicy, Recipe, RecipeDraft, RecipeId,
-    ShoppingListItem, Visibility,
+    AdScreenContext, Collection, CollectionId, CookSession, CookingTimer, EntitlementTier,
+    KitchenProfile, MealPlanEntry, NativeAdCard, NativeAdPlacement, NativeAdPolicy, Recipe,
+    RecipeDraft, RecipeId, ShoppingListItem, Visibility,
 };
 use mise_plugins::ActiveUiSlotContribution;
 
@@ -23,17 +23,19 @@ pub enum MiseScreen {
     EditRecipe,
     DraftReview,
     MealPlan,
+    Shopping,
     InboxSync,
 }
 
 impl MiseScreen {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Library,
         Self::RecipeDetail,
         Self::Cooking,
         Self::EditRecipe,
         Self::DraftReview,
         Self::MealPlan,
+        Self::Shopping,
         Self::InboxSync,
     ];
 
@@ -45,7 +47,8 @@ impl MiseScreen {
             Self::EditRecipe => 3,
             Self::DraftReview => 4,
             Self::MealPlan => 5,
-            Self::InboxSync => 6,
+            Self::Shopping => 6,
+            Self::InboxSync => 7,
         }
     }
 
@@ -57,6 +60,7 @@ impl MiseScreen {
             3 => Self::EditRecipe,
             4 => Self::DraftReview,
             5 => Self::MealPlan,
+            6 => Self::Shopping,
             _ => Self::InboxSync,
         }
     }
@@ -185,6 +189,8 @@ pub struct MiseUiState {
     pub shopping_list: Vec<ShoppingListItem>,
     /// Current monetization entitlement tier (`Free` vs `Pro`).
     pub entitlement: EntitlementTier,
+    /// Optional active collection filter on the Library screen.
+    pub selected_collection_id: Option<CollectionId>,
 }
 
 impl Default for MiseUiState {
@@ -223,6 +229,7 @@ impl Default for MiseUiState {
             meal_plan: Vec::new(),
             shopping_list: Vec::new(),
             entitlement: EntitlementTier::Free,
+            selected_collection_id: None,
         }
     }
 }
@@ -293,7 +300,7 @@ impl MiseUiState {
             MiseScreen::Library => AdScreenContext::Library,
             MiseScreen::RecipeDetail => AdScreenContext::RecipeDetail,
             MiseScreen::Cooking => AdScreenContext::CookSession,
-            MiseScreen::MealPlan => AdScreenContext::ShoppingList,
+            MiseScreen::MealPlan | MiseScreen::Shopping => AdScreenContext::ShoppingList,
             MiseScreen::EditRecipe | MiseScreen::DraftReview | MiseScreen::InboxSync => {
                 AdScreenContext::Onboarding
             }

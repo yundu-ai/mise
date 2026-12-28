@@ -120,12 +120,6 @@ fn all_twenty_mise_ui_controls_mount_across_mise_screens() {
                 "mise/shell/action_fan",
                 "mise/shell/nav_pills",
                 "mise/shell/floating_dock",
-                "mise/library/weekly_bars",
-                "mise/library/rhythm_tile",
-                "mise/library/prep_dots",
-                "mise/library/meal_tile",
-                "mise/library/cuisine_bubbles",
-                "mise/library/cook_calendar",
             ],
         ),
         (
@@ -168,9 +162,9 @@ fn all_twenty_mise_ui_controls_mount_across_mise_screens() {
             );
         }
         if screen == MiseScreen::Library {
-            // PlateGrid + SpiralBinder are mounted alongside the keyed dashboard controls.
+            // Editorial recipe cards + direct meal-planning CTA replace decorative dashboard charts.
             assert!(contains_text(tree, "川味麻婆豆腐"));
-            assert!(contains_text(tree, "COOK LOG JOURNAL"));
+            assert!(contains_text(tree, "排入今晚"));
         }
     }
 }
@@ -206,7 +200,12 @@ fn persistent_app_seeds_once_persists_edits_never_reseeds_deleted_and_supports_i
         assert!(snap.collections.len() >= 3);
         let initial_count = snap.recipes.len();
 
-        // Mount full UI and assert Import .mise + Reload Starter controls exist.
+        // Mount InboxSync screen and assert 导入菜谱包 + 重载预置菜谱 controls live cleanly off the main feed.
+        let sig = app.state_signal();
+        sig.update(|st| {
+            st.kitchen_profile.onboarding_completed = true;
+            st.screen = MiseScreen::InboxSync;
+        });
         let mut runtime = Runtime::new();
         let _root = runtime.mount(app);
         let tree = runtime.widget_tree().expect("mounted tree");
@@ -285,6 +284,8 @@ fn declarative_ui_plugin_slots_render_dispatch_gated_actions_and_clear_immediate
     let _root = runtime.mount(app);
 
     // 1. Library screen hides developer plugin toolbox for C1 default, and shows it in developer mode.
+    sig.update(|st| st.kitchen_profile.onboarding_completed = true);
+    runtime.update();
     let c1_tree = runtime.widget_tree().expect("c1 library tree");
     assert!(!contains_text(c1_tree, "Cookbook Toolbox"));
     sig.update(|st| st.kitchen_profile.developer_mode_enabled = true);

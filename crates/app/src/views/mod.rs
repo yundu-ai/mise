@@ -17,7 +17,7 @@ pub(crate) use chrome::{floating_dock_bar, global_timer_tray, header_bar, nav_ba
 pub(crate) use cooking::cook_session_view;
 pub(crate) use detail::detail_view;
 pub(crate) use drafts::draft_review_view;
-pub(crate) use household::{meal_plan_and_shopping_view, onboarding_card};
+pub(crate) use household::{meal_plan_view, onboarding_screen, shopping_list_view};
 pub(crate) use library::library_view;
 pub(crate) use native_ad::native_ad_card;
 pub(crate) use plugins::render_ui_slot_panel;

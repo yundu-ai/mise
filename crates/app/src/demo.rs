@@ -160,6 +160,10 @@ pub(crate) fn build_demo_state() -> MiseUiState {
         screen: MiseScreen::Library,
         appearance: ThemeAppearance::Light,
         viewport_width: 1040.0,
+        kitchen_profile: mise_core::KitchenProfile {
+            onboarding_completed: true,
+            ..mise_core::KitchenProfile::default()
+        },
         recipes: vec![mapo, basque, beef, oyakodon],
         selected_recipe_id: Some(selected_id),
         active_sessions: vec![session],

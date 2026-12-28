@@ -85,8 +85,17 @@ fn meal_plan_and_inbox_sync_screens_build_across_compact_and_expanded_viewports(
             ThemeAppearance::Light,
         ));
         let plan_tree = rt_plan.widget_tree().expect("meal plan tree");
-        assert!(has_text(plan_tree, "本周晚餐计划"));
-        assert!(has_text(plan_tree, "超市采购清单"));
+        assert!(has_text(plan_tree, "今晚吃什么"));
+        assert!(has_text(plan_tree, "本周晚餐安排"));
+
+        let mut rt_shop = Runtime::new();
+        rt_shop.mount(MiseApp::with_demo_viewport(
+            width,
+            MiseScreen::Shopping,
+            ThemeAppearance::Light,
+        ));
+        let shop_tree = rt_shop.widget_tree().expect("shopping tree");
+        assert!(has_text(shop_tree, "导出提醒事项"));
 
         let mut rt_inbox = Runtime::new();
         rt_inbox.mount(MiseApp::with_demo_viewport(
@@ -107,6 +116,6 @@ fn meal_plan_and_inbox_sync_screens_build_across_compact_and_expanded_viewports(
         ));
         let cook_tree = rt_cook.widget_tree().expect("cook tree");
         assert!(!has_text(cook_tree, "推广"));
-        assert!(!has_text(cook_tree, "选择你的厨房节奏"));
+        assert!(!has_text(cook_tree, "先告诉 Mise 你家的做饭习惯"));
     }
 }

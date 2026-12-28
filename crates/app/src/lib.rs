@@ -122,36 +122,44 @@ impl Component for MiseApp {
         let palette = EditorialPalette::from_current_theme();
         let layout = snap.layout_metrics();
 
-        let mut children = vec![
-            views::header_bar(self.state.clone(), self.fan_open.clone(), &snap, palette),
-            views::nav_bar(self.state.clone(), &snap, palette),
-        ];
+        // Dedicated full-screen <= 3-step onboarding on first launch (zero chrome clutter, zero ads).
+        let show_fullscreen_onboarding = snap.needs_onboarding()
+            && matches!(snap.screen, MiseScreen::Library | MiseScreen::MealPlan);
+        let children = if show_fullscreen_onboarding {
+            vec![views::onboarding_screen(self.state, &snap, palette)]
+        } else {
+            let mut list = vec![views::header_bar(self.state, self.fan_open, &snap, palette)];
+            // Compact mobile uses only the bottom FloatingDock (no redundant top nav strip).
+            if layout.size_class != WindowSizeClass::Compact && snap.screen != MiseScreen::Cooking {
+                list.push(views::nav_bar(self.state, &snap, palette));
+            }
+            let main_view = match snap.screen {
+                MiseScreen::Library => views::library_view(self.state, &snap, palette, layout),
+                MiseScreen::RecipeDetail => views::detail_view(self.state, &snap, palette, layout),
+                MiseScreen::Cooking => views::cook_session_view(self.state, &snap, palette, layout),
+                MiseScreen::EditRecipe => editor::recipe_editor_view(self.state, palette, layout),
+                MiseScreen::DraftReview => {
+                    views::draft_review_view(self.state, self.anim, &snap, palette, layout)
+                }
+                MiseScreen::MealPlan => views::meal_plan_view(self.state, &snap, palette, layout),
+                MiseScreen::Shopping => {
+                    views::shopping_list_view(self.state, &snap, palette, layout)
+                }
+                MiseScreen::InboxSync => {
+                    views::inbox_and_sync_view(self.state, &snap, palette, layout)
+                }
+            };
+            list.push(main_view);
 
-        let main_view = match snap.screen {
-            MiseScreen::Library => views::library_view(self.state, &snap, palette, layout),
-            MiseScreen::RecipeDetail => views::detail_view(self.state, &snap, palette, layout),
-            MiseScreen::Cooking => views::cook_session_view(self.state, &snap, palette, layout),
-            MiseScreen::EditRecipe => editor::recipe_editor_view(self.state, palette, layout),
-            MiseScreen::DraftReview => {
-                views::draft_review_view(self.state, self.anim, &snap, palette, layout)
+            if !snap.tray_timers.is_empty() {
+                list.push(views::global_timer_tray(&snap, palette));
             }
-            MiseScreen::MealPlan => {
-                views::meal_plan_and_shopping_view(self.state, &snap, palette, layout)
+            // Hide dock in immersive Cooking mode for zero distraction.
+            if snap.screen != MiseScreen::Cooking {
+                list.push(views::floating_dock_bar(self.state, &snap, palette));
             }
-            MiseScreen::InboxSync => views::inbox_and_sync_view(self.state, &snap, palette, layout),
+            list
         };
-        if snap.needs_onboarding() && snap.screen != MiseScreen::Cooking {
-            children.push(views::onboarding_card(self.state, &snap, palette));
-        }
-        children.push(main_view);
-
-        // Persistent global timer tray visible across all screens whenever any timer is active/paused.
-        if !snap.tray_timers.is_empty() {
-            children.push(views::global_timer_tray(&snap, palette));
-        }
-
-        // Bottom floating capsule dock for quick cross-screen navigation.
-        children.push(views::floating_dock_bar(self.state.clone(), &snap, palette));
 
         let content_shell = WidgetNode::container(children).with_style(Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
