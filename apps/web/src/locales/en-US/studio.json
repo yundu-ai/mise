@@ -1,0 +1,33 @@
+{
+  "eyebrow": "MISE KITCHEN PLAYGROUND",
+  "title": "Recipe Catalog & Draft Review",
+  "desc": "Search dishes, filter by collection, adjust tonight's servings to see live weight scaling, and try proposing a recipe tweak for manual approval.",
+  "searchLabel": "Search recipes or source",
+  "searchPlaceholder": "Type a dish name, collection, or source…",
+  "collectionLabel": "Collection",
+  "collections": {
+    "all": "All Collections",
+    "slow": "Weekend Slow Braises",
+    "quick": "15-Min Weeknights",
+    "roast": "Autumn Roasts"
+  },
+  "servingsLabel": "Tonight's Servings",
+  "tableTitle": "Featured Home Recipes",
+  "tableDesc": "Sort by cook time, scaled amounts, or ingredient counts; adjust servings to preview live ingredient scaling.",
+  "colName": "Recipe",
+  "colCollection": "Collection",
+  "colTime": "Cook Time",
+  "colServings": "Scaled Servings",
+  "colScaledCount": "Ingredients",
+  "colOrigin": "Source",
+  "colContract": "Portability",
+  "portableLabel": "Offline Ready",
+  "ingredientPair": "{{scaled}} measured · {{fixed}} to taste",
+  "emptyTitle": "No recipes match your search",
+  "emptyDesc": "Try another keyword or switch back to all collections.",
+  "resetFilters": "Show All Recipes",
+  "draftQueueTitle": "Suggestions Waiting for Approval",
+  "draftQueueDesc": "Tweaks added on the right wait here so you decide what enters your recipe book.",
+  "composerTitle": "Suggest a Recipe Tweak",
+  "composerDesc": "Experience Mise's review flow: nothing overwrites your original recipe without your yes."
+}

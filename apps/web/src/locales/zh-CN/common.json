@@ -1,0 +1,78 @@
+{
+  "meta": {
+    "title": "Mise — 属于你自己的私房食谱与厨房手册",
+    "description": "专为热爱下厨的人打造的私房食谱应用：菜谱存在自己的设备里、按人数实时换算用量、多灶并行计时、AI 帮忙整理并由你把关。",
+    "studioTitle": "Mise 试玩工坊 — 菜谱目录与改良草稿审阅"
+  },
+  "nav": {
+    "homeAria": "Mise 首页",
+    "mainAria": "主导航",
+    "mobileAria": "移动端导航",
+    "scaling": "份量换算",
+    "shelf": "私房合集",
+    "cooking": "专注做菜",
+    "approval": "AI 帮厨",
+    "specs": "贴心设计",
+    "studio": "在线试玩",
+    "start": "开始使用",
+    "backHome": "返回 Mise 首页",
+    "openMenu": "打开导航菜单",
+    "mobileTitle": "浏览 Mise",
+    "mobileDesc": "属于你自己的私房食谱与厨房手册",
+    "mobileScaling": "按人数实时换算",
+    "mobileShelf": "私房食谱合集",
+    "mobileCooking": "深色护眼做菜",
+    "mobileApproval": "AI 帮厨与把关",
+    "mobileSpecs": "放心久用的贴心设计",
+    "mobileStudio": "在线试玩菜谱工坊",
+    "mobileStart": "在你的设备上使用",
+    "switchLang": "切换为英文",
+    "langShort": "EN"
+  },
+  "footer": {
+    "backTopAria": "返回 Mise 顶部",
+    "license": "Mise 私房食谱手册"
+  },
+  "notFound": {
+    "code": "404",
+    "desc": "这页不在 Mise 厨房手册里。",
+    "back": "返回 Mise 首页"
+  },
+  "units": {
+    "servings": "{{count}} 人份",
+    "minutes": "{{count}} 分钟"
+  },
+  "draft": {
+    "statusPending": "等你确认",
+    "statusApproved": "已同意 · 存入私房库",
+    "statusRejected": "暂不采用 · 原方不变",
+    "approve": "同意并存入私房库",
+    "reject": "暂不采用",
+    "resetDemo": "再试一次",
+    "fieldTitle": "新版本名称",
+    "fieldTitlePlaceholder": "例如：清炖狮子头（清淡少盐版）",
+    "fieldSource": "基于哪道菜",
+    "fieldServings": "几人份（1–12）",
+    "fieldDiff": "想怎么调整",
+    "fieldDiffPlaceholder": "写下具体的食材用量、火候或咸淡调整…",
+    "fieldOrigin": "保存方式",
+    "fieldOriginPlaceholder": "另存为新版本，原版菜谱保持不变",
+    "cancel": "取消",
+    "submit": "放入待确认清单",
+    "toastApprovedTitle": "已存入你的私房库",
+    "toastApprovedDesc": "新版本已收好，原来的老方子完整保留。",
+    "toastRejectedTitle": "已暂不采用",
+    "toastRejectedDesc": "你的私房菜谱库没有任何改动。",
+    "toastCreatedTitle": "已放入待确认清单",
+    "toastCreatedDesc": "「{{title}}」正在等你点头确认。"
+  },
+  "validation": {
+    "titleMin": "请给新版本起个名字（至少 2 个字）",
+    "titleMax": "名称请控制在 80 个字以内",
+    "servingsRange": "人数请选择 1–12 人份",
+    "diffMin": "请具体写下食材用量或火候调整（至少 8 个字）",
+    "diffMax": "调整说明请控制在 280 字以内",
+    "originMin": "请写明希望如何保存",
+    "originMax": "保存方式说明请控制在 160 字以内"
+  }
+}

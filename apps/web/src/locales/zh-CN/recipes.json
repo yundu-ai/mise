@@ -1,0 +1,106 @@
+{
+  "recipes": {
+    "lionhead": {
+      "name": "清炖狮子头",
+      "origin": "母亲手写本",
+      "scaled": {
+        "lionhead-pork": { "name": "三肥七瘦五花肉", "unit": "g" },
+        "lionhead-chestnut": { "name": "马蹄（荸荠）", "unit": "g" },
+        "lionhead-stock": { "name": "高汤或清水", "unit": "ml" },
+        "lionhead-cabbage": { "name": "娃娃菜心", "unit": "g" },
+        "lionhead-eggwhite": { "name": "鸡蛋清", "unit": "个" }
+      },
+      "fixed": {
+        "lionhead-scallion-water": { "name": "葱姜水", "note": "分次打入适量" },
+        "lionhead-salt": { "name": "海盐", "note": "少许（临出锅微调）" },
+        "lionhead-pepper": { "name": "白胡椒粉", "note": "一撮" },
+        "lionhead-ginger": { "name": "嫩姜片", "note": "2–3 片垫底" }
+      },
+      "steps": {
+        "step-dice": {
+          "title": "细切粗斩，保留肥瘦颗粒感",
+          "text": "五花肉去皮切石榴粒大小，再用刀背轻剁十余下。不要用绞肉机打成泥，颗粒之间的空隙才是清炖松软的关键。"
+        },
+        "step-fold": {
+          "title": "分次打入葱姜水与蛋清",
+          "text": "顺同一方向轻拌上劲，加入切好的马蹄碎与一撮白胡椒粉，让肉馅微微黏手即可，切忌过度摔打变紧实。"
+        },
+        "step-poach": {
+          "title": "菜叶垫底，微沸入锅不散形",
+          "text": "陶锅铺两片娃娃菜叶与嫩姜片，高汤保持 85°C 微沸状态。手掌沾冷水团成肉丸，轻滑入锅定型。"
+        },
+        "step-simmer": {
+          "title": "加盖小火慢炖，临出锅再调盐",
+          "text": "盖上陶锅盖小火焖炖，顶部可并行开启副灶烤箱计时。出锅前尝一口清汤再补少许海盐，撇去浮油即成。"
+        }
+      }
+    },
+    "pumpkin": {
+      "name": "味噌黄油烤南瓜",
+      "origin": "朋友分享的食谱",
+      "scaled": {
+        "pumpkin-squash": { "name": "贝贝南瓜（带皮切块）", "unit": "g" },
+        "pumpkin-miso": { "name": "白味噌", "unit": "g" },
+        "pumpkin-butter": { "name": "无盐黄油", "unit": "g" },
+        "pumpkin-mirin": { "name": "味淋", "unit": "ml" }
+      },
+      "fixed": {
+        "pumpkin-sesame": { "name": "烘焙白芝麻", "note": "出炉撒少许" },
+        "pumpkin-pepper": { "name": "现磨黑胡椒", "note": "适量" },
+        "pumpkin-thyme": { "name": "百里香嫩枝", "note": "几枝提香" }
+      },
+      "steps": {}
+    },
+    "vongole": {
+      "name": "蒜香白酒蛤蜊面",
+      "origin": "自创原创",
+      "scaled": {
+        "vongole-clams": { "name": "新鲜花蛤", "unit": "g" },
+        "vongole-pasta": { "name": "细扁面（Linguine）", "unit": "g" },
+        "vongole-wine": { "name": "干白葡萄酒", "unit": "ml" },
+        "vongole-oil": { "name": "特级初榨橄榄油", "unit": "ml" }
+      },
+      "fixed": {
+        "vongole-garlic": { "name": "大蒜瓣", "note": "拍碎适量" },
+        "vongole-parsley": { "name": "欧芹碎", "note": "一把" },
+        "vongole-chili": { "name": "干辣椒碎", "note": "按口味少许" },
+        "vongole-water": { "name": "煮面盐水", "note": "半勺乳化" }
+      },
+      "steps": {}
+    },
+    "dongpo": {
+      "name": "东坡红烧肉",
+      "origin": "Mise 精选示例",
+      "scaled": {
+        "dongpo-pork": { "name": "带皮精品五花肉", "unit": "g" },
+        "dongpo-wine": { "name": "绍兴花雕酒", "unit": "ml" },
+        "dongpo-sugar": { "name": "黄冰糖", "unit": "g" },
+        "dongpo-soy": { "name": "生抽与老抽", "unit": "ml" }
+      },
+      "fixed": {
+        "dongpo-scallion": { "name": "小葱整把", "note": "垫砂锅底防粘" },
+        "dongpo-ginger": { "name": "老姜厚片", "note": "适量铺底" }
+      },
+      "steps": {}
+    },
+    "xiaolongbao": {
+      "name": "蟹粉小笼包",
+      "origin": "Mise 精选示例",
+      "scaled": {
+        "xlb-pork": { "name": "猪前腿肉馅", "unit": "g" },
+        "xlb-crab": { "name": "现拆蟹粉", "unit": "g" },
+        "xlb-aspic": { "name": "清猪皮冻", "unit": "g" },
+        "xlb-flour": { "name": "中筋面粉", "unit": "g" }
+      },
+      "fixed": {
+        "xlb-vinegar": { "name": "镇江香醋与姜丝", "note": "蘸食适量" }
+      },
+      "steps": {}
+    }
+  },
+  "defaultDraft": {
+    "title": "味噌黄油烤南瓜（减糖版）",
+    "proposedDiff": "味淋从 30 ml 减半到 15 ml，白味噌 40 g 与无盐黄油 25 g 保持不变，烤出来甜度更克制。",
+    "originPolicy": "另存为新版本，原版《味噌黄油烤南瓜》原封不动留着。"
+  }
+}

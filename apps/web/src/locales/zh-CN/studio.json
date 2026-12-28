@@ -1,0 +1,33 @@
+{
+  "eyebrow": "MISE 在线试玩工坊",
+  "title": "私房菜谱目录 & 改良草稿审阅",
+  "desc": "在这里可以直接搜索菜名、按合集筛选、调整今晚用餐人数实时换算食材克数，也能亲手试着提一条菜谱改良建议。",
+  "searchLabel": "搜索菜名或来源",
+  "searchPlaceholder": "输入菜名、合集或来源…",
+  "collectionLabel": "按合集查看",
+  "collections": {
+    "all": "全部合集",
+    "slow": "周末慢炖",
+    "quick": "十五分钟快手",
+    "roast": "秋冬季烤物"
+  },
+  "servingsLabel": "今晚用餐人数",
+  "tableTitle": "精选私房示例菜谱",
+  "tableDesc": "点击表头可按耗时、份量或配料数量排序；拨动人数，每道菜的主料克数都会实时跟着换算。",
+  "colName": "菜谱名称",
+  "colCollection": "所属合集",
+  "colTime": "预计耗时",
+  "colServings": "按人数换算",
+  "colScaledCount": "主料与调味",
+  "colOrigin": "菜谱来源",
+  "colContract": "便携格式",
+  "portableLabel": "离线可带走",
+  "ingredientPair": "{{scaled}} 项主料 · {{fixed}} 项调味",
+  "emptyTitle": "没有找到匹配的菜谱",
+  "emptyDesc": "试试换个关键词，或者切换回全部合集。",
+  "resetFilters": "显示全部菜谱",
+  "draftQueueTitle": "待确认的菜谱改动",
+  "draftQueueDesc": "从右侧提交的改良建议会先停在这里，由你决定存入私房库还是暂不采用。",
+  "composerTitle": "提一条菜谱改良建议",
+  "composerDesc": "体验 AI 帮厨与你的配合方式：任何改动都不会静默覆盖原方，必须经你点头确认。"
+}

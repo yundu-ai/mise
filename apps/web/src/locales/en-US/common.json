@@ -1,0 +1,78 @@
+{
+  "meta": {
+    "title": "Mise — Your Personal Recipe Book & Kitchen Companion",
+    "description": "A calm recipe app made for everyday home cooks: keep recipes on your own devices, scale servings in a tap, time multiple burners, and let AI help only when you approve.",
+    "studioTitle": "Mise Kitchen Playground — Recipe Catalog & Draft Review"
+  },
+  "nav": {
+    "homeAria": "Mise Home",
+    "mainAria": "Main navigation",
+    "mobileAria": "Mobile navigation",
+    "scaling": "Scaling",
+    "shelf": "Collections",
+    "cooking": "Cook Mode",
+    "approval": "AI Helper",
+    "specs": "Built to Last",
+    "studio": "Playground",
+    "start": "Get Mise",
+    "backHome": "Back to Mise Home",
+    "openMenu": "Open navigation menu",
+    "mobileTitle": "Explore Mise",
+    "mobileDesc": "Your personal recipe book and kitchen companion",
+    "mobileScaling": "Live Serving Scaling",
+    "mobileShelf": "Private Collections",
+    "mobileCooking": "Calm Dark Cook Mode",
+    "mobileApproval": "AI Helper with Your Approval",
+    "mobileSpecs": "Thoughtful Details Built to Last",
+    "mobileStudio": "Interactive Kitchen Playground",
+    "mobileStart": "Use on Your Devices",
+    "switchLang": "Switch to Simplified Chinese",
+    "langShort": "中文"
+  },
+  "footer": {
+    "backTopAria": "Back to top",
+    "license": "Mise Kitchen Handbook"
+  },
+  "notFound": {
+    "code": "404",
+    "desc": "This page is not in the Mise kitchen handbook.",
+    "back": "Back to Mise Home"
+  },
+  "units": {
+    "servings": "{{count}} servings",
+    "minutes": "{{count}} min"
+  },
+  "draft": {
+    "statusPending": "Waiting for You",
+    "statusApproved": "Saved to Your Recipes",
+    "statusRejected": "Skipped · Original Kept",
+    "approve": "Save to My Recipes",
+    "reject": "Skip for Now",
+    "resetDemo": "Try Again",
+    "fieldTitle": "New Version Title",
+    "fieldTitlePlaceholder": "e.g. Lion's Head Soup (Lighter Salt)",
+    "fieldSource": "Based on Recipe",
+    "fieldServings": "Servings (1–12)",
+    "fieldDiff": "What You'd Like to Change",
+    "fieldDiffPlaceholder": "Note ingredient weights, simmer time, or seasoning tweaks…",
+    "fieldOrigin": "How to Save",
+    "fieldOriginPlaceholder": "Save as a new version; keep the original untouched",
+    "cancel": "Cancel",
+    "submit": "Add to Review List",
+    "toastApprovedTitle": "Saved to your recipe book",
+    "toastApprovedDesc": "Added as a new version while your original recipe stays untouched.",
+    "toastRejectedTitle": "Suggestion skipped",
+    "toastRejectedDesc": "Your recipe book remains completely unchanged.",
+    "toastCreatedTitle": "Added to review list",
+    "toastCreatedDesc": "\"{{title}}\" is waiting for your confirmation."
+  },
+  "validation": {
+    "titleMin": "Give this version a name (at least 2 characters)",
+    "titleMax": "Keep the name under 80 characters",
+    "servingsRange": "Choose between 1 and 12 servings",
+    "diffMin": "Describe the ingredient or timing tweak (at least 8 characters)",
+    "diffMax": "Keep the adjustment note under 280 characters",
+    "originMin": "Describe how you would like to save this version",
+    "originMax": "Keep the save note under 160 characters"
+  }
+}

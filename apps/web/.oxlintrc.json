@@ -1,0 +1,68 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "react"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "perf": "warn",
+    "restriction": "off",
+    "pedantic": "off",
+    "style": "off",
+    "nursery": "off"
+  },
+  "env": {
+    "browser": true,
+    "node": true,
+    "es2024": true
+  },
+  "options": {
+    "reportUnusedDisableDirectives": "warn"
+  },
+  "ignorePatterns": [
+    "node_modules",
+    "dist",
+    "build",
+    "out",
+    "coverage",
+    "*.d.ts",
+    "**/routeTree.gen.ts",
+    "src/components/ui/**",
+    ".wrangler",
+    ".cloudflare"
+  ],
+  "rules": {
+    "no-console": "off",
+    "no-debugger": "error",
+    "sort-imports": [
+      "error",
+      {
+        "ignoreDeclarationSort": true,
+        "ignoreMemberSort": false,
+        "ignoreCase": true
+      }
+    ],
+    "arrow-body-style": ["warn", "as-needed"],
+    "object-shorthand": "warn",
+    "prefer-template": "warn",
+    "prefer-object-spread": "warn",
+    "prefer-const": "warn",
+    "no-var": "error",
+    "unicorn/prefer-node-protocol": "warn",
+    "import/no-duplicates": "warn",
+    "import/newline-after-import": "error",
+    "import/no-unassigned-import": [
+      "warn",
+      {
+        "allow": ["**/*.css", "**/*.scss", "**/*.sass", "**/*.less"]
+      }
+    ],
+    "typescript/consistent-type-imports": [
+      "warn",
+      {
+        "prefer": "type-imports",
+        "fixStyle": "separate-type-imports"
+      }
+    ],
+    "react/react-in-jsx-scope": "off"
+  }
+}

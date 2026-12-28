@@ -1,0 +1,198 @@
+{
+  "intro": {
+    "word": "Mise en Fresh",
+    "sub1": "Private recipes,",
+    "sub2": "rooted right inside your kitchen."
+  },
+  "hero": {
+    "orbitTitle": "Drag to orbit the 3D dish 360°",
+    "line1": "Private recipes,",
+    "line2": "truly yours.",
+    "lead": "Mise is a personal recipe book and AI kitchen helper. Every recipe stays safely on your own phone and computer, ready even offline.",
+    "cta": "Try Serving Scaling",
+    "moodGroupAria": "Switch kitchen dish mood",
+    "moodPrevAria": "Previous mood",
+    "moodNextAria": "Next mood",
+    "moods": {
+      "terracotta": "Crab Xiaolongbao · Bamboo Steamer",
+      "sage": "Dongpo Braised Pork · Celadon Bowl",
+      "charcoal": "Lion's Head Soup · Late-Night Broth"
+    },
+    "camGroupAria": "3D camera view controls",
+    "camIso": "45°",
+    "camTop": "Top",
+    "camFront": "Front",
+    "zoomInAria": "Zoom in camera",
+    "zoomOutAria": "Zoom out camera"
+  },
+  "orbit": {
+    "aria": "What is Mise",
+    "qTitle": "So what kind of recipe book is Mise?",
+    "qSub": "(Plain answers, zero fluff.)",
+    "cards": {
+      "scaleTitle": "Scale for Any Table",
+      "scaleDesc": "Pick tonight's headcount and weights recalculate instantly while \"a pinch\" and \"to taste\" stay intact.",
+      "timerTitle": "Time Multiple Burners",
+      "timerDesc": "Concentric dials and a pinned bottom bar keep simmering soups and roasting trays calm in parallel.",
+      "aiTitle": "AI Suggests, You Decide",
+      "aiDesc": "Every AI cleanup or recipe tweak lands in a draft list and enters your book only when you say yes.",
+      "syncTitle": "Write Offline, Sync Gently",
+      "syncDesc": "Edit freely with no signal in the kitchen; your phone and computer catch up automatically later."
+    },
+    "endTitle": "Fresh by Craft.",
+    "endSub": "Fast, calm, and built for real home cooking."
+  },
+  "duo": {
+    "aria": "Core Kitchen Experience",
+    "leftTitle": "Instant and steady—made for steam, flour, and wet hands.",
+    "leftBody": "From browsing dinner ideas to stepping through recipes beside the stove, Mise is crafted specifically for iPhone, iPad, and Mac. No pop-up ads, no spinners, and generous buttons that never miss a tap.",
+    "leftFact1Val": "Easy to tap",
+    "leftFact1Label": "Large type and controls for busy hands",
+    "leftFact2Val": "Opens fast",
+    "leftFact2Label": "Smooth, quiet, and completely ad-free",
+    "rightTitle": "Your recipes belong to you, never locked in a platform.",
+    "rightBody": "Every family dish, tasting note, and photo lives first on your own devices. Browse and edit with zero signal, sync gently across devices, and export a full backup anytime.",
+    "rightFact1Val": "Works offline",
+    "rightFact1Label": "Read and edit anywhere without signal",
+    "rightFact2Val": "Easy to export",
+    "rightFact2Label": "Share recipes with family or back up anytime"
+  },
+  "workbench": {
+    "title": "Real-time scaling that respects \"a pinch\" and \"to taste\".",
+    "desc": "Cooking shouldn't turn \"a pinch of salt\" into awkward math. Step tonight's servings below to recalculate exact weights while seasoning notes stay natural and your original recipe stays untouched.",
+    "selectRecipeAria": "Select sample recipe",
+    "targetServings": "Servings Tonight",
+    "decAria": "Decrease servings",
+    "incAria": "Increase servings",
+    "scaledCaption": "{{name}} · Scaled Ingredients",
+    "ratioNote": "Base {{base}} servings · {{ratio}}×",
+    "fixedCaption": "Seasoning to Taste (Unchanged)",
+    "fixedSub": "Never multiplied",
+    "openStudio": "Open Kitchen Playground"
+  },
+  "shelf": {
+    "title": "Curate a personal monograph, never a rigid spreadsheet.",
+    "desc": "Jot down a quick cooking note after every meal to remember heat and seasoning tweaks. Recipes saved from friends or family always keep their source so you can adapt them freely without losing the original.",
+    "viewLog": "Read Latest Note",
+    "hideLog": "Hide Cooking Note",
+    "cards": {
+      "slow": {
+        "title": "Weekend Slow Braises",
+        "desc": "Long clay-pot and Dutch-oven simmers. Capture reduction timing and seasoning tweaks until every batch tastes like home.",
+        "meta": "14 recipes · Cooked 3 days ago · From: Family Notebook",
+        "logHead": "2026-12-23 · Trial #4",
+        "logBody": "4 mm diced water chestnuts keep the crunchiest bite; 75 minutes at a bare simmer yields crystal-clear broth — try 2 g less salt next round."
+      },
+      "quick": {
+        "title": "15-Minute Weeknights",
+        "desc": "High-rotation dinners after work. Open a card, set tonight's headcount, and get an instant prep list.",
+        "meta": "22 recipes · Cooked yesterday · From: Home Original",
+        "logHead": "2026-12-25 · Trial #7",
+        "logBody": "Purge clams in light salted water for 40 minutes, then kill the flame before whisking in extra-virgin olive oil for a glossy emulsion."
+      },
+      "roast": {
+        "title": "Autumn Roasts & Sides",
+        "desc": "Sweet root vegetables paired with fermented glazes. Save lighter-sugar or weeknight variations side by side without overwriting the classic.",
+        "meta": "9 recipes · Cooked last week · From: Shared by a Friend",
+        "logHead": "2026-12-19 · Trial #2",
+        "logBody": "Brush white miso whisked with 15 g melted butter during the final 8 minutes for even caramelization without bitterness."
+      }
+    }
+  },
+  "bigword": {
+    "aria": "Mise en Place Philosophy",
+    "word": "All In Place",
+    "caption1": "mise en place — French for \"everything in its place.\"",
+    "caption2": "Prep calmly before lighting the stove."
+  },
+  "manifesto": {
+    "aria": "Safekeeping Promise",
+    "p1": "Your recipes stay first on",
+    "chip1": "your device",
+    "p2": ", sync quietly",
+    "chip2": "across devices",
+    "p3": "without losing edits, keep photos",
+    "chip3": "crisp & light",
+    "p4": ", and export whenever you like.",
+    "sub": "From heirloom family dishes to quick weeknight favorites, Mise keeps your kitchen archive tidy—effortless at the stove today, and still yours ten years from now."
+  },
+  "cooking": {
+    "title": "Warm dark cook mode for calm multi-burner focus.",
+    "desc": "Tap into cook mode and the screen shifts to a gentle warm charcoal palette that stays easy on the eyes under stove lights. Watch multiple timers at once and flip through large, clear steps.",
+    "dialAria": "Multi-burner concentric timer dial",
+    "burnerGroupAria": "Select cooking burner",
+    "potChip": "Clay Pot (Primary)",
+    "ovenChip": "Oven Glaze (Secondary)",
+    "potShort": "Pot",
+    "ovenShort": "Oven",
+    "potLabel": "Clay Pot Simmer",
+    "ovenLabel": "Oven Glaze",
+    "running": "Counting down",
+    "ready": "Ready",
+    "start": "Start Timer",
+    "pause": "Pause Timer",
+    "reset": "Reset",
+    "trayLabel": "Active Timer Bar",
+    "stepCounter": "Step {{current}} of {{total}}",
+    "stepSubtitle": "Lion's Head Soup · Large Step View",
+    "prevStep": "Previous",
+    "nextStep": "Next Step"
+  },
+  "approval": {
+    "title": "AI can be your sous-chef, never overwrite your recipes.",
+    "desc": "Ask AI to tidy messy recipe notes, translate a dish, or suggest a lighter-sugar version—every suggestion waits in your review list until you personally approve it.",
+    "draftHeading": "Suggested Version: {{title}}",
+    "sourceMeta": "AI Suggestion · Needs your approval · {{servings}} servings",
+    "diffLabel": "Suggested Change: ",
+    "originLabel": "Save Mode: ",
+    "proposeNew": "Suggest a Tweak Yourself",
+    "dialogTitle": "Suggest a Recipe Tweak",
+    "dialogDesc": "New ideas go to your review list first and enter your recipe book only after you approve."
+  },
+  "specs": {
+    "title": "Thoughtful details built for decades of daily cooking.",
+    "desc": "No clutter or gimmicks—just quiet craftsmanship that makes cooking nicer every single day.",
+    "items": [
+      {
+        "id": "kitchen-craft",
+        "title": "Crafted for Real Kitchen Counters",
+        "desc": "Made for iPhone, iPad, and Mac. Clear type, generous buttons, and keep-awake cook mode so you never unlock with wet hands.",
+        "accent": false
+      },
+      {
+        "id": "offline-first",
+        "title": "Works Without an Internet Connection",
+        "desc": "All your recipes, collections, and notes stay right on your device—reliable in basement grocery aisles or cabin kitchens.",
+        "accent": true
+      },
+      {
+        "id": "portable-share",
+        "title": "Share Freely, Never Locked In",
+        "desc": "Want to send a favorite dish to family? Export a tidy recipe bundle or readable document in one tap and move it anywhere.",
+        "accent": true
+      },
+      {
+        "id": "clean-photos",
+        "title": "Crisp Dish Photos Without the Bloat",
+        "desc": "Photos you snap are gently optimized and deduplicated automatically—appetizing to browse without filling up your storage.",
+        "accent": false
+      }
+    ]
+  },
+  "closing": {
+    "logoAlt": "Mise Fresh M Symbol",
+    "titleBefore": "Open your personal kitchen handbook on phone and ",
+    "titleNoWrap": "Mac.",
+    "desc": "Designed for iPhone, iPad, and Mac. Try live serving scaling and recipe draft review right here in your browser first.",
+    "platforms": ["iPhone & iPad", "macOS", "Works Offline · Ad-Free"],
+    "tryStudio": "Try the Kitchen Playground",
+    "backTop": "Back to 3D Dishes",
+    "retryScale": "Try Scaling Again",
+    "floatCards": [
+      { "id": "fc-lionhead", "title": "Lion's Head Soup", "meta": "75 min · 2 servings" },
+      { "id": "fc-vongole", "title": "Garlic White-Wine Clams", "meta": "20 min · 2 servings" },
+      { "id": "fc-pumpkin", "title": "Miso Butter Squash", "meta": "35 min · 4 servings" },
+      { "id": "fc-slow", "title": "Weekend Slow Braises", "meta": "14 recipes · Private" }
+    ]
+  }
+}

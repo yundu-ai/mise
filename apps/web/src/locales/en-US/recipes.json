@@ -1,0 +1,106 @@
+{
+  "recipes": {
+    "lionhead": {
+      "name": "Yangzhou Lion's Head Soup",
+      "origin": "Family Notebook",
+      "scaled": {
+        "lionhead-pork": { "name": "Pork belly (30% fat / 70% lean)", "unit": "g" },
+        "lionhead-chestnut": { "name": "Water chestnuts", "unit": "g" },
+        "lionhead-stock": { "name": "Light chicken stock or water", "unit": "ml" },
+        "lionhead-cabbage": { "name": "Baby napa cabbage hearts", "unit": "g" },
+        "lionhead-eggwhite": { "name": "Egg white", "unit": "pc" }
+      },
+      "fixed": {
+        "lionhead-scallion-water": { "name": "Scallion-ginger infusion", "note": "Beat in gradually to taste" },
+        "lionhead-salt": { "name": "Sea salt", "note": "A pinch (adjust before serving)" },
+        "lionhead-pepper": { "name": "Ground white pepper", "note": "One pinch" },
+        "lionhead-ginger": { "name": "Young ginger slices", "note": "2–3 slices lining pot" }
+      },
+      "steps": {
+        "step-dice": {
+          "title": "Hand-dice finely, then gently mince for airy texture",
+          "text": "Trim skin and hand-dice pork belly to pomegranate-seed size, then tap lightly with the knife spine. Skip the grinder—tiny pockets between dice keep the meatballs tender."
+        },
+        "step-fold": {
+          "title": "Fold in scallion-ginger water and egg white in batches",
+          "text": "Stir in one direction until lightly tacky, then fold in diced water chestnuts and a pinch of white pepper. Avoid over-slapping so the meatball stays pillowy."
+        },
+        "step-poach": {
+          "title": "Line the clay pot and poach at a gentle 85°C simmer",
+          "text": "Line the clay pot with napa leaves and ginger, keeping stock at a bare 85°C simmer. Wet your palms with cold water, shape gently, and slide each meatball in."
+        },
+        "step-simmer": {
+          "title": "Simmer covered on low, then season right before serving",
+          "text": "Cover and simmer slowly while running the secondary oven timer in parallel. Taste the clear broth before ladling, finish with a pinch of sea salt, and skim."
+        }
+      }
+    },
+    "pumpkin": {
+      "name": "Miso Butter Roasted Squash",
+      "origin": "Shared by a Friend",
+      "scaled": {
+        "pumpkin-squash": { "name": "Kabocha squash (skin-on wedges)", "unit": "g" },
+        "pumpkin-miso": { "name": "White miso paste", "unit": "g" },
+        "pumpkin-butter": { "name": "Unsalted butter", "unit": "g" },
+        "pumpkin-mirin": { "name": "Mirin", "unit": "ml" }
+      },
+      "fixed": {
+        "pumpkin-sesame": { "name": "Toasted white sesame", "note": "Sprinkle after roasting" },
+        "pumpkin-pepper": { "name": "Cracked black pepper", "note": "To taste" },
+        "pumpkin-thyme": { "name": "Fresh thyme sprigs", "note": "A few sprigs" }
+      },
+      "steps": {}
+    },
+    "vongole": {
+      "name": "Garlic White-Wine Linguine alle Vongole",
+      "origin": "Home Original",
+      "scaled": {
+        "vongole-clams": { "name": "Fresh Manila clams", "unit": "g" },
+        "vongole-pasta": { "name": "Linguine pasta", "unit": "g" },
+        "vongole-wine": { "name": "Dry white wine", "unit": "ml" },
+        "vongole-oil": { "name": "Extra-virgin olive oil", "unit": "ml" }
+      },
+      "fixed": {
+        "vongole-garlic": { "name": "Garlic cloves", "note": "Smashed to taste" },
+        "vongole-parsley": { "name": "Chopped flat-leaf parsley", "note": "One handful" },
+        "vongole-chili": { "name": "Crushed red chili flakes", "note": "A pinch as desired" },
+        "vongole-water": { "name": "Salted pasta water", "note": "Half ladle to emulsify" }
+      },
+      "steps": {}
+    },
+    "dongpo": {
+      "name": "Hangzhou Dongpo Braised Pork",
+      "origin": "Mise Featured Dish",
+      "scaled": {
+        "dongpo-pork": { "name": "Skin-on pork belly square", "unit": "g" },
+        "dongpo-wine": { "name": "Shaoxing Huadiao wine", "unit": "ml" },
+        "dongpo-sugar": { "name": "Yellow rock sugar", "unit": "g" },
+        "dongpo-soy": { "name": "Light & dark soy sauce", "unit": "ml" }
+      },
+      "fixed": {
+        "dongpo-scallion": { "name": "Whole scallions", "note": "Line pot base" },
+        "dongpo-ginger": { "name": "Thick ginger slices", "note": "Layer beneath pork" }
+      },
+      "steps": {}
+    },
+    "xiaolongbao": {
+      "name": "Crab Roe Soup Dumplings",
+      "origin": "Mise Featured Dish",
+      "scaled": {
+        "xlb-pork": { "name": "Ground pork shoulder", "unit": "g" },
+        "xlb-crab": { "name": "Fresh crab roe & meat", "unit": "g" },
+        "xlb-aspic": { "name": "Clear pork skin aspic", "unit": "g" },
+        "xlb-flour": { "name": "All-purpose flour", "unit": "g" }
+      },
+      "fixed": {
+        "xlb-vinegar": { "name": "Chinkiang vinegar & ginger threads", "note": "For dipping" }
+      },
+      "steps": {}
+    }
+  },
+  "defaultDraft": {
+    "title": "Miso Butter Roasted Squash (Lighter Sugar)",
+    "proposedDiff": "Cut mirin in half from 30 ml to 15 ml while keeping 40 g white miso and 25 g unsalted butter for a gentler roast.",
+    "originPolicy": "Save as a new version; keep the original Miso Butter Roasted Squash untouched."
+  }
+}

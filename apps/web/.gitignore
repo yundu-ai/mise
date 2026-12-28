@@ -1,0 +1,6 @@
+.assetsignore
+.cloudflare
+.DS_Store
+node_modules
+dist
+.tanstack
