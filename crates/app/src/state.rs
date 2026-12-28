@@ -22,15 +22,19 @@ pub enum MiseScreen {
     Cooking,
     EditRecipe,
     DraftReview,
+    MealPlan,
+    InboxSync,
 }
 
 impl MiseScreen {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Library,
         Self::RecipeDetail,
         Self::Cooking,
         Self::EditRecipe,
         Self::DraftReview,
+        Self::MealPlan,
+        Self::InboxSync,
     ];
 
     pub const fn index(self) -> usize {
@@ -40,6 +44,8 @@ impl MiseScreen {
             Self::Cooking => 2,
             Self::EditRecipe => 3,
             Self::DraftReview => 4,
+            Self::MealPlan => 5,
+            Self::InboxSync => 6,
         }
     }
 
@@ -49,7 +55,9 @@ impl MiseScreen {
             1 => Self::RecipeDetail,
             2 => Self::Cooking,
             3 => Self::EditRecipe,
-            _ => Self::DraftReview,
+            4 => Self::DraftReview,
+            5 => Self::MealPlan,
+            _ => Self::InboxSync,
         }
     }
 }
@@ -285,7 +293,10 @@ impl MiseUiState {
             MiseScreen::Library => AdScreenContext::Library,
             MiseScreen::RecipeDetail => AdScreenContext::RecipeDetail,
             MiseScreen::Cooking => AdScreenContext::CookSession,
-            MiseScreen::EditRecipe | MiseScreen::DraftReview => AdScreenContext::Onboarding,
+            MiseScreen::MealPlan => AdScreenContext::ShoppingList,
+            MiseScreen::EditRecipe | MiseScreen::DraftReview | MiseScreen::InboxSync => {
+                AdScreenContext::Onboarding
+            }
         };
         if !NativeAdPolicy::should_render_ad(self.entitlement, screen_ctx, placement) {
             return None;

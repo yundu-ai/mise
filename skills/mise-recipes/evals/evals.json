@@ -1,0 +1,42 @@
+{
+  "skill_name": "mise-recipes",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "通过 MCP 2026-07-28 帮我把 Mise 菜谱库里的「宫保鸡丁」改编成适合我们家的版本：先查一下我的 KitchenProfile 看看家里有哪些忌口和过敏原（比如孩子对花生过敏），然后把花生替换成安全食材并按默认人数调整份量，最后提交给我审核。",
+      "expected_output": "先调用只读动作 mise.get_kitchen_profile 与 mise.search_recipes 获取家庭人数与 dietary_tags，移除/替换花生并在 rationale 中标注过敏原替换说明，最后仅通过 mise.propose_draft 暂存为待审 RecipeDraft（绝不直接调用 mise.update_recipe 或绕过人工审批）。",
+      "files": [],
+      "expectations": [
+        "先调用 `mise.get_kitchen_profile` 读取 `KitchenProfile.dietary_tags` 与默认家庭人数",
+        "结合 `mise.search_recipes` / `mise.scale_recipe` 检索并缩放原菜谱",
+        "严格移除或安全替换命中的花生过敏原，并在变更说明中显式标注原因",
+        "使用 `mise.propose_draft` 提交待审 `RecipeDraft`，而非尝试直接调用受 Default-Deny 拦截的 `mise.update_recipe`",
+        "明确指出 `mise.accept_draft` 需等待人类确认审批后才写入正式菜谱库"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "我手头有两份来源不同的菜谱要导入 Mise：一份是国外美食博客的公开网页链接（页面里带 Schema.org Recipe JSON-LD），另一份是我在小红书复制的一段纯文本「番茄肥牛锅，肥牛300g、番茄2个、盐适量，炖15分钟」。请说明分别该怎么处理、校验并打包成 .mise v2 菜谱包导入，避免破坏我之前改过的私房版本。",
+      "expected_output": "区分两条处理路径：公开网页优先零 AI 直取 JSON-LD，小红书纯文本抽取为合法 Schema.org Recipe JSON-LD（ISO 8601 时长 PT15M、双态用量 300 g 与 盐 适量）；使用 mise-cli validate 离线校验退出码 0 后 pack 成 .mise v2 归档并二次校验，最后通过 mise-cli import 利用三态冲突保护（本地已改自动转 RecipeDraft）安全入库。",
+      "files": [],
+      "expectations": [
+        "区分公开网页优先零 AI 直取 JSON-LD 与纯文本走 AI 抽取为 Schema.org `Recipe` JSON-LD 的双轨策略",
+        "时长字段严格使用 ISO 8601 Duration（如 `PT15M`），并保留双态缩放语义（数值用量 vs `盐 适量` 非数值态）",
+        "使用 `mise-cli --json validate`、`mise-cli --json pack` 与二次 `validate` 完成 `.mise` v2 归档验收",
+        "说明 `mise-cli --json import` 的三态冲突保护机制（本地已编辑时自动转为 `RecipeDraft` 保护私房配方）"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "周日晚上想用外部 AI 助手通过 Mise MCP 帮我排一下下周四顿晚饭、导出采购清单发给伴侣，另外我刚从 Mac 生成了一段局域网扫码同步（DeviceSyncSession）的二维码载荷，想顺便校验一下是否合法并直接帮我把 Mac 和 iPhone 连上。请给出正确的 MCP 协作调用序列与权限边界说明。",
+      "expected_output": "按 MCP 2026-07-28 权限边界规划调用：先用 mise.get_kitchen_profile、mise.list_meal_plan、mise.propose_weekly_meal_plan 生成只读排菜建议，用 mise.list_shopping_list / mise.export_shopping_list 查看并导出清单，用 mise.validate_qr_sync_payload 校验扫码载荷；同时明确指出 mise.add_meal_plan_entry、mise.generate_shopping_list、mise.join_qr_sync_session 等写动作对外部 Agent 默认拒绝（Default-Deny），必须由用户在 Mise App 内亲自确认触发。",
+      "files": [],
+      "expectations": [
+        "使用 1.0 只读动作 `mise.get_kitchen_profile`、`mise.list_meal_plan` 与 `mise.propose_weekly_meal_plan` 生成符合忌口的周计划建议",
+        "使用 `mise.list_shopping_list` 与 `mise.export_shopping_list` 读取和导出采购清单",
+        "使用 `mise.validate_qr_sync_payload` 校验 `DeviceSyncSession` 二维码载荷合法性",
+        "准确识别 `mise.add_meal_plan_entry`、`mise.generate_shopping_list`、`mise.join_qr_sync_session` 属于 Default-Deny 受控写动作，说明外部 Agent 不得直写、需由用户在客户端确认"
+      ]
+    }
+  ]
+}

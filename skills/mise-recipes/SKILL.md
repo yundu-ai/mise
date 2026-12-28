@@ -1,11 +1,11 @@
 ---
 name: mise-recipes
-description: Mise 权威菜谱包制作与 AI 协作套件。按 Schema.org Recipe (JSON-LD) 与 .mise RecipeBundle v2 (JSON Schema Draft 2020-12) 标准生成、校验、打包和导入菜谱包，或通过标准 MCP 2026-07-28（stdio / Streamable HTTP /mcp）在 RecipeDraft 审批守卫下安全操作 Mise 菜谱库。
+description: Mise 权威菜谱包制作与 AI 协作套件。凡涉及按 Schema.org Recipe (JSON-LD) 与 .mise RecipeBundle v2 (JSON Schema Draft 2020-12) 标准生成、校验、打包、导入导出菜谱包，或通过标准 MCP 2026-07-28（stdio / Streamable HTTP /mcp）与 Mise 1.0 家庭厨房闭环协作时都必须使用本 Skill——包括读取 KitchenProfile（家庭人数与忌口/过敏原）、规划 MealPlan 周计划、查看/导出 ShoppingList 采购清单、处理 RecipeInbox（公开网页 JSON-LD 零 AI 直取 + 文本/截图 OCR AI 抽取）、校验 DeviceSyncSession 扫码同步载荷，以及在 RecipeDraft 审批守卫下安全改编或提议新菜谱，即使用户未显式提及 MCP 或 JSON-LD。
 license: MITNC-1.1
 compatibility: Offline local CLI (`mise-cli`) with zero remote credentials required. Supports stdio and loopback Streamable HTTP `/mcp` for MCP 2026-07-28 clients.
 metadata:
   author: mise
-  version: "2.0.0"
+  version: "2.1.0"
   mcp_protocol: "2026-07-28"
   spec: agentskills.io/specification
 ---
@@ -17,7 +17,7 @@ metadata:
 > - Schema.org `Recipe` 契约：[docs/schemas/recipe.schema.json](../../docs/schemas/recipe.schema.json)
 > - `.mise` v2 清单契约：[docs/schemas/bundle-manifest.v2.schema.json](../../docs/schemas/bundle-manifest.v2.schema.json)
 
-本 Skill 覆盖普通用户与 AI Agent 使用 Mise 的两条核心工作流：**工作流 A（制作并验收 `.mise` 菜谱包）** 与 **工作流 B（通过 MCP `2026-07-28` 安全协作操作 Mise）**。
+本 Skill 覆盖普通用户与 AI Agent 使用 Mise 的两条核心工作流：**工作流 A（制作并验收 `.mise` 菜谱包）** 与 **工作流 B（通过 MCP `2026-07-28` 安全协作操作 Mise 1.0 菜谱库与家庭闭环）**。
 
 ---
 
@@ -38,11 +38,13 @@ mise-cli --json schema export --out ./schemas
 
 当用户提供零散菜谱文本、网页、图片或外部菜谱目录时，严格执行以下步骤：
 
-1. **按 Schema.org `Recipe`（W3C JSON-LD）生成结构化菜谱文件**（对照 `docs/schemas/recipe.schema.json` 与正例 `docs/examples/contracts/valid-recipe.json`）：
-   - 必填：`@context: "https://schema.org"`、`@type: "Recipe"`、`name`。
-   - 时长字段（`prepTime` / `cookTime` / `totalTime` / `HowToStep.performTime`）必须严格使用 **ISO 8601 Duration**（例如 `PT15M`、`PT1H30M`），禁止使用自然语言或 `PT0S`（参考反例 `docs/examples/contracts/invalid-bad-duration.json`）。
-   - 用料保留双态缩放语义：精确数值（如 `500 g 五花肉`）参与份量缩放，无数值调味（如 `盐 适量`、`葱花 (少许)`）保持非数值态。
-   - 分类写入 `recipeCategory`（导入时自动映射为 Mise **Collection**），营养表写入 `nutrition`（对齐 `NutritionInformation`，所有数值 `>= 0`）。
+1. **优先零 AI 直取，再走结构化抽取**：
+   - 若来源是包含 Schema.org `Recipe` JSON-LD 的公开网页，优先直接提取标准 JSON-LD（零 AI 推理成本、确定性可复现），再进入离线校验；
+   - 若来源是小红书/微信纯文本或菜谱书拍照/截图 OCR，抽取为符合 Schema.org `Recipe`（W3C JSON-LD）的结构化菜谱文件（对照 `docs/schemas/recipe.schema.json` 与正例 `docs/examples/contracts/valid-recipe.json`）：
+     - 必填：`@context: "https://schema.org"`、`@type: "Recipe"`、`name`。
+     - 时长字段（`prepTime` / `cookTime` / `totalTime` / `HowToStep.performTime`）必须严格使用 **ISO 8601 Duration**（例如 `PT15M`、`PT1H30M`），禁止使用自然语言或 `PT0S`（参考反例 `docs/examples/contracts/invalid-bad-duration.json`）。
+     - 用料保留双态缩放语义：精确数值（如 `500 g 五花肉`）参与份量缩放，无数值调味（如 `盐 适量`、`葱花 (少许)`）保持非数值态。
+     - 分类写入 `recipeCategory`（导入时自动映射为 Mise **Collection**），营养表写入 `nutrition`（对齐 `NutritionInformation`，所有数值 `>= 0`）。
 2. **离线校验每一份菜谱与清单（必须退出码 0）**：
    ```bash
    mise-cli --json validate docs/examples/contracts/valid-recipe.json
@@ -86,15 +88,35 @@ mise-cli mcp --transport stdio --actor-id claude-chef --seed-starter
 mise-cli mcp --transport http --bind 127.0.0.1:8787 --actor-id http-chef --seed-starter
 ```
 
-### AI Agent 安全协作边界（ADR-0003 / ADR-0007）
+### AI Agent 安全协作边界与 1.0 动作清单（ADR-0003 / ADR-0007）
 
-- **允许直接执行**：
-  - 语义树观测资源读取：`resources/read`（`ironside://semantic/summary`、`ironside://semantic/tree`）；
-  - 只读查询与校验动作：`mise.search_recipes`、`mise.scale_recipe`、`mise.validate_recipe_contract`、`mise.export_schema_org`、`mise.export_recipe_bundle`、`mise.list_drafts`、`mise.list_plugins`、`mise.list_cook_logs`；
-  - 暂存修改或新建提议：`mise.propose_draft`（写入待审 **`RecipeDraft`** 队列，绝不直接覆写正式菜谱）。
-- **需要人类审批或默认拒绝**：
-  - `mise.accept_draft` 对外部 Agent 触发人工审批（`PendingApproval`）；
-  - 直接修改或删除正式库的写操作（如 `mise.create_recipe`、`mise.update_recipe`、`mise.delete_recipe`、`mise.import_recipe_bundle`）受 Default-Deny 策略拒绝，确保私房菜谱库绝对安全。
+- **允许外部 Agent 直接执行（只读观测 + 1.0 查询与建议）**：
+  - 语义树观测资源：`resources/read`（`ironside://semantic/summary`、`ironside://semantic/tree`）；
+  - 菜谱与契约只读动作：`mise.search_recipes`、`mise.scale_recipe`、`mise.validate_recipe_contract`、`mise.export_schema_org`、`mise.export_recipe_bundle`、`mise.list_drafts`、`mise.list_plugins`、`mise.list_cook_logs`；
+  - 1.0 家庭闭环与协同只读动作：
+    - **家庭画像**：`mise.get_kitchen_profile`（读取默认人数、`dietary_tags` 忌口/过敏原与厨具偏好）；
+    - **周计划**：`mise.list_meal_plan`、`mise.propose_weekly_meal_plan`（基于画像与库内菜谱生成只读排菜建议，不直接写入）；
+    - **采购清单**：`mise.list_shopping_list`、`mise.export_shopping_list`；
+    - **收件箱**：`mise.list_inbox_items`；
+    - **局域网扫码同步**：`mise.validate_qr_sync_payload`（校验 `DeviceSyncSession` 二维码载荷合法性）。
+- **允许外部 Agent 执行的唯一安全暂存写动作**：
+  - `mise.propose_draft`：将新建菜谱、网页/OCR 抽取结果或 AI 改编方案写入待审 **`RecipeDraft`** 队列，绝不直接覆写正式菜谱库。
+- **需要人工审批或 Default-Deny 的受控写动作**：
+  - **人工审批（`PendingApproval`）**：`mise.accept_draft` 对外部 Agent 触发人工确认守卫；
+  - **Default-Deny（仅人类/宿主应用可执行，外部 Agent 禁止直写）**：
+    - 菜谱库直写：`mise.create_recipe`、`mise.update_recipe`、`mise.delete_recipe`、`mise.import_recipe_bundle`；
+    - 家庭画像与模式直写：`mise.save_kitchen_profile`、`mise.skip_onboarding`、`mise.toggle_developer_mode`；
+    - 周计划与采购清单直写：`mise.add_meal_plan_entry`、`mise.move_meal_plan_entry`、`mise.update_meal_plan_servings`、`mise.remove_meal_plan_entry`、`mise.start_cook_session_from_meal_plan`、`mise.generate_shopping_list`、`mise.toggle_shopping_item`、`mise.add_manual_shopping_item`、`mise.mark_pantry_staple`；
+    - 收件箱与内置 AI 微工具直写：`mise.submit_inbox_item`（网页 JSON-LD 零 AI 直取 / 文本与 OCR 走 AI 抽取生成 `RecipeDraft`）、`mise.adapt_recipe_with_ai`、`mise.estimate_nutrition_with_ai`；
+    - 跨设备同步直写：`mise.join_qr_sync_session`。
+
+### 忌口/过敏原安全与审批铁律
+
+在改编菜谱、规划本周晚饭或向用户提议新菜谱前，AI Agent 必须遵循以下安全顺序（保障家庭成员饮食安全并防止未经确认污染私房库）：
+
+1. **先读画像**：调用 `mise.get_kitchen_profile` 获取 `KitchenProfile.dietary_tags`（如花生过敏、不吃香菜、少辣、儿童友好等）与默认家庭人数。
+2. **严格规避或安全替换**：改编与排菜必须尊重 `dietary_tags`；若原菜谱包含命中忌口/过敏原的食材，必须移除或给出安全替代品，并在 `rationale` 中清晰说明替换原因与风险提示。
+3. **强制经 `RecipeDraft` 审批**：任何新建或改编后的菜谱都必须通过 `mise.propose_draft` 暂存为 `RecipeDraft`，由用户在审阅页核对过敏原提示后亲自确认入库，严禁尝试绕过审批直接修改正式菜谱。
 
 ---
 
@@ -102,3 +124,4 @@ mise-cli mcp --transport http --bind 127.0.0.1:8787 --actor-id http-chef --seed-
 
 - 完整 MCP JSON-RPC `2026-07-28` 请求样例与打包脚本参考：[references/workflow-examples.md](references/workflow-examples.md)
 - 公开规范文档与给小白的 AI 提示词：[docs/specs/recipe-bundle-public-spec.md](../../docs/specs/recipe-bundle-public-spec.md)
+- 场景评估样例集：[evals/evals.json](evals/evals.json)

@@ -8,6 +8,7 @@ use ironside_core::geometry::Insets;
 use ironside_core::semantic::SemanticKey;
 use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, FlexWrap, LayoutMode, Style};
 use ironside_reactivity::Signal;
+use mise_core::{AdScreenContext, NativeAdCard, NativeAdPlacement, NativeAdPolicy};
 use mise_plugins::UiSlotId;
 use mise_ui::charts::{BubbleItem, BubblePack, DotMeter, DotState, MiniBarChart};
 use mise_ui::inputs::{MonthCalendar, Weekday};
@@ -70,6 +71,14 @@ pub(crate) fn library_view(
         sections.push(plugin_tab);
     }
     sections.push(plates_section);
+    if NativeAdPolicy::should_render_ad(
+        snap.entitlement,
+        AdScreenContext::Library,
+        NativeAdPlacement::RecipeFeed,
+    ) {
+        let card = NativeAdCard::sponsored_sample(NativeAdPlacement::RecipeFeed);
+        sections.push(crate::views::native_ad_card(&card, sig, palette));
+    }
     sections.push(overview_tiles);
     sections.push(insights_row);
 

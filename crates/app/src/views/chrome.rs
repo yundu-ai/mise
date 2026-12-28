@@ -27,6 +27,8 @@ pub(crate) fn header_bar(
         MiseScreen::Cooking => "IMMERSIVE COOK SESSION",
         MiseScreen::EditRecipe => "RECIPE STUDIO",
         MiseScreen::DraftReview => "AI DRAFT APPROVAL",
+        MiseScreen::MealPlan => "WEEKLY MEAL PLAN & GROCERY",
+        MiseScreen::InboxSync => "INBOX & CROSS-DEVICE SYNC",
     };
     let mode_label = format!("Theme: {}", snap.appearance.label());
     let sig_theme = sig.clone();
@@ -129,13 +131,28 @@ pub(crate) fn nav_bar(
     snap: &MiseUiState,
     palette: EditorialPalette,
 ) -> WidgetNode {
-    let labels = vec![
-        "Library".into(),
-        "Recipe".into(),
-        "Cook".into(),
-        "Edit".into(),
-        "Drafts".into(),
-    ];
+    let is_compact = snap.layout_metrics().size_class == crate::theme::WindowSizeClass::Compact;
+    let labels = if is_compact {
+        vec![
+            "Lib".into(),
+            "Dish".into(),
+            "Cook".into(),
+            "Edit".into(),
+            "AI".into(),
+            "Plan".into(),
+            "Sync".into(),
+        ]
+    } else {
+        vec![
+            "Library".into(),
+            "Recipe".into(),
+            "Cook".into(),
+            "Edit".into(),
+            "Drafts".into(),
+            "Meal Plan".into(),
+            "Inbox & Sync".into(),
+        ]
+    };
     let selected = Signal::new(snap.screen.index());
     let pills = SegmentedPills::new(labels, selected)
         .style(SegmentStyle::Track)
@@ -174,6 +191,7 @@ pub(crate) fn floating_dock_bar(
         MiseScreen::EditRecipe => Some(2),
         MiseScreen::Cooking => Some(3),
         MiseScreen::DraftReview => Some(4),
+        MiseScreen::MealPlan | MiseScreen::InboxSync => None,
     };
     let s_lib = sig.clone();
     let s_det = sig.clone();

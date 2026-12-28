@@ -128,24 +128,21 @@ impl Component for MiseApp {
         ];
 
         let main_view = match snap.screen {
-            MiseScreen::Library => views::library_view(self.state.clone(), &snap, palette, layout),
-            MiseScreen::RecipeDetail => {
-                views::detail_view(self.state.clone(), &snap, palette, layout)
+            MiseScreen::Library => views::library_view(self.state, &snap, palette, layout),
+            MiseScreen::RecipeDetail => views::detail_view(self.state, &snap, palette, layout),
+            MiseScreen::Cooking => views::cook_session_view(self.state, &snap, palette, layout),
+            MiseScreen::EditRecipe => editor::recipe_editor_view(self.state, palette, layout),
+            MiseScreen::DraftReview => {
+                views::draft_review_view(self.state, self.anim, &snap, palette, layout)
             }
-            MiseScreen::Cooking => {
-                views::cook_session_view(self.state.clone(), &snap, palette, layout)
+            MiseScreen::MealPlan => {
+                views::meal_plan_and_shopping_view(self.state, &snap, palette, layout)
             }
-            MiseScreen::EditRecipe => {
-                editor::recipe_editor_view(self.state.clone(), palette, layout)
-            }
-            MiseScreen::DraftReview => views::draft_review_view(
-                self.state.clone(),
-                self.anim.clone(),
-                &snap,
-                palette,
-                layout,
-            ),
+            MiseScreen::InboxSync => views::inbox_and_sync_view(self.state, &snap, palette, layout),
         };
+        if snap.needs_onboarding() && snap.screen != MiseScreen::Cooking {
+            children.push(views::onboarding_card(self.state, &snap, palette));
+        }
         children.push(main_view);
 
         // Persistent global timer tray visible across all screens whenever any timer is active/paused.

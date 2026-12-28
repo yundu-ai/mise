@@ -1,0 +1,44 @@
+{
+  "skill_name": "mise-design",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "我们要给 Mise 1.0 的 RecipeDraft 审阅页和 RecipeInbox 加上过敏原/忌口安全警示：当菜谱食材命中 KitchenProfile.dietary_tags（比如花生、香菜）时要在入库前醒目提醒用户，同时保持面向 C1 家庭主厨的默认界面不出现 MCP、JSON-LD、WASM 这些极客词。请先查一下现有 screens 和 Design Tokens，再给出符合 Mise 设计规范的视图改动方案并用 mdsg 跑静态审计与截图检查。",
+      "expected_output": "先执行 mdsg doctor、screens list、tokens list 发现真源，使用 theme Token（无硬编码颜色/字号/间距）实现 RecipeDraft 过敏原高亮警示与渐进式披露文案，并通过 mdsg audit run 与 screenshots render/check 完成 Light/Dark 视觉回归验收。",
+      "files": [],
+      "expectations": [
+        "在编辑或设计方案前调用了 `mdsg --json doctor` 与 `mdsg --json tokens list` / `screens list` 查询设计真源",
+        "方案严格禁止硬编码 `Color::rgb`、`font_size`、`corner_radius`、`gap`、`Insets`、`line_height` 字面量",
+        "明确在 `RecipeDraft` 审阅页高亮命中 `KitchenProfile.dietary_tags` 的食材并保证 Light/Dark 高对比度",
+        "面向 C1/A 用户的界面文案零 `MCP`、`WASM`、`JSON-LD`、`CLI`、`.native` 等技术术语泄露",
+        "包含 `mdsg --json audit run` 与 `mdsg --json check`（对照 `visual-checklist.md`）的视觉验收闭环"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "产品要在 Mise 免费版里加广告变现，有人提议在启动开屏加 3 秒广告、在 CookSession 切步骤时弹一个全屏插屏，再把推广商品混进 ShoppingList 的食材列表里。请按 Mise 1.0 设计规范评估这个提议，并给出合规的原生信息流广告位 UI 设计与检查项。",
+      "expected_output": "依据免费版广告三条铁律明确否决开屏广告、CookSession 广告、全屏插屏与伪装成食材的方案，改为在菜谱库卡片流与 CookLog 时间线末尾稀疏穿插类 X/Twitter 纯原生广告卡片（零 WebView、清晰「推广 / Sponsored」角标、不伪装成用户食材），并列出 visual-checklist 核验点。",
+      "files": [],
+      "expectations": [
+        "明确拒绝冷启动开屏广告与 `CookSession`（沉浸做菜态）内的任何广告",
+        "明确拒绝弹窗与全屏插屏广告，以及在 `ShoppingList` 中伪装成用户食材的做法",
+        "给出类 X/Twitter 纯原生（零 WebView）稀疏穿插方案，限定于菜谱库卡片流与 `CookLog` 时间线末尾",
+        "要求清晰展示「推广 / Sponsored」角标并使用 Design Tokens 保持温暖杂志风和谐度",
+        "交互热区满足 `>= 44pt` 且引用 `mdsg` 静态审计与 `visual-checklist.md` 广告铁律验收项"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "帮我检查并重构 Mise 1.0 的 MealPlan 周计划、ShoppingList 采购清单和扫码同步（DeviceSyncSession）页面的响应式布局：用户反馈在 iPad Split View 和折叠屏 iPhone Duo 横屏时卡片溢出、二维码在深色模式下不好扫，而且代码里写死了手机宽度 390pt。请按 mise-design 规范给出整改方案并跑一遍 mdsg 验证流程。",
+      "expected_output": "移除固定宽度与设备型号/方向硬编码，改由 WindowSizeClass 与实时容器尺寸驱动布局，补齐上下/左右非对称 Safe Area 处理与深色模式二维码浅色静区，并通过 mdsg audit run 与 screenshots render 验证桌面/移动端 Light/Dark 截图。",
+      "files": [],
+      "expectations": [
+        "移除写死的设备型号、固定宽度（如 `390pt`）或横竖屏方向判断，改为由 `WindowSizeClass` 与容器可用尺寸驱动",
+        "明确适配 macOS 多窗口、iPad Split View / Stage Manager 与折叠屏 iPhone Duo，并处理非对称 Safe Area Insets",
+        "保留 `MealPlan` 默认聚焦晚餐、`ShoppingList` 超市动线分组与来源标注、`DeviceSyncSession` 二维码高对比度浅色静区",
+        "按钮触控高度 `>= 44pt` 且带 `Motion::PRESS_SCALE (0.97)` 按压反馈",
+        "执行或给出 `mdsg --json audit run` 与 `mdsg --json screenshots render` / `check` 验收步骤"
+      ]
+    }
+  ]
+}

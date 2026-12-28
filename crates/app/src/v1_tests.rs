@@ -55,3 +55,58 @@ fn free_tier_shows_native_in_feed_ad_only_on_allowed_screens_and_never_in_cook_s
             .is_none()
     );
 }
+
+#[test]
+fn meal_plan_and_inbox_sync_screens_build_across_compact_and_expanded_viewports() {
+    use crate::{MiseApp, ThemeAppearance};
+    use ironside_core::widget::{WidgetKind, WidgetTree};
+    use ironside_engine::runtime::Runtime;
+
+    fn has_text(tree: &WidgetTree, needle: &str) -> bool {
+        fn walk(tree: &WidgetTree, id: ironside_core::types::WidgetId, needle: &str) -> bool {
+            let Some(w) = tree.get(id) else {
+                return false;
+            };
+            if let WidgetKind::Text(ref t) = *w.kind() {
+                if t.contains(needle) {
+                    return true;
+                }
+            }
+            w.children().iter().any(|&c| walk(tree, c, needle))
+        }
+        walk(tree, tree.root_id(), needle)
+    }
+
+    for width in [390.0_f32, 768.0, 1280.0] {
+        let mut rt_plan = Runtime::new();
+        rt_plan.mount(MiseApp::with_demo_viewport(
+            width,
+            MiseScreen::MealPlan,
+            ThemeAppearance::Light,
+        ));
+        let plan_tree = rt_plan.widget_tree().expect("meal plan tree");
+        assert!(has_text(plan_tree, "本周晚餐计划"));
+        assert!(has_text(plan_tree, "超市采购清单"));
+
+        let mut rt_inbox = Runtime::new();
+        rt_inbox.mount(MiseApp::with_demo_viewport(
+            width,
+            MiseScreen::InboxSync,
+            ThemeAppearance::WarmCharcoalDark,
+        ));
+        let inbox_tree = rt_inbox.widget_tree().expect("inbox tree");
+        assert!(has_text(inbox_tree, "极速菜谱收件箱"));
+        assert!(has_text(inbox_tree, "跨设备扫码同步"));
+
+        // CookSession must NEVER render ads or onboarding card.
+        let mut rt_cook = Runtime::new();
+        rt_cook.mount(MiseApp::with_demo_viewport(
+            width,
+            MiseScreen::Cooking,
+            ThemeAppearance::Light,
+        ));
+        let cook_tree = rt_cook.widget_tree().expect("cook tree");
+        assert!(!has_text(cook_tree, "推广"));
+        assert!(!has_text(cook_tree, "选择你的厨房节奏"));
+    }
+}
