@@ -68,6 +68,16 @@
 	</dict>
 	<key>UILaunchScreen</key>
 	<dict/>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan recipes and ingredient labels into Recipe Inbox drafts.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Import dish photos and recipe screenshots into Mise.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Export your Mise shopping list directly to Apple Reminders.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Export your Mise shopping list directly to Apple Reminders.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Sync recipes and photos directly between your devices over local Wi-Fi.</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

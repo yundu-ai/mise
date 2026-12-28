@@ -19,8 +19,13 @@
 		A10000100000000000000010 /* IronsidePlatformViewDtos.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000140000000000000014 /* IronsidePlatformViewDtos.swift */; };
 		A10000110000000000000011 /* IronsidePlatformViewHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000150000000000000015 /* IronsidePlatformViewHost.swift */; };
 		A10000120000000000000012 /* IronsideGlassTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000160000000000000016 /* IronsideGlassTabBar.swift */; };
-		A10000130000000000000013 /* App/CloudKitSyncTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000170000000000000017 /* App/CloudKitSyncTransport.swift */; };
-		A10000140000000000000014 /* App/MiseAppleCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000180000000000000018 /* App/MiseAppleCapabilities.swift */; };
+		A10000130000000000000013 /* CloudKitSyncTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000170000000000000017 /* CloudKitSyncTransport.swift */; };
+		A10000140000000000000014 /* MiseAppleCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000180000000000000018 /* MiseAppleCapabilities.swift */; };
+		A10000150000000000000015 /* MiseRustBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000190000000000000019 /* MiseRustBridge.swift */; };
+		A10000160000000000000016 /* MiseAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000200000000000000020 /* MiseAppIntents.swift */; };
+		A10000170000000000000017 /* MiseAppShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000210000000000000021 /* MiseAppShortcuts.swift */; };
+		A10000180000000000000018 /* MiseEntities.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000220000000000000022 /* MiseEntities.swift */; };
+		A10000190000000000000019 /* MiseIntentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000230000000000000023 /* MiseIntentStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -39,8 +44,13 @@
 		B10000140000000000000014 /* IronsidePlatformViewDtos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsidePlatformViewDtos.swift; sourceTree = "<group>"; };
 		B10000150000000000000015 /* IronsidePlatformViewHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsidePlatformViewHost.swift; sourceTree = "<group>"; };
 		B10000160000000000000016 /* IronsideGlassTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsideGlassTabBar.swift; sourceTree = "<group>"; };
-		B10000170000000000000017 /* App/CloudKitSyncTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/CloudKitSyncTransport.swift; sourceTree = "<group>"; };
-		B10000180000000000000018 /* App/MiseAppleCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/MiseAppleCapabilities.swift; sourceTree = "<group>"; };
+		B10000170000000000000017 /* CloudKitSyncTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Sync/CloudKitSyncTransport.swift; sourceTree = "<group>"; };
+		B10000180000000000000018 /* MiseAppleCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Capabilities/MiseAppleCapabilities.swift; sourceTree = "<group>"; };
+		B10000190000000000000019 /* MiseRustBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Bridge/MiseRustBridge.swift; sourceTree = "<group>"; };
+		B10000200000000000000020 /* MiseAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Intents/MiseAppIntents.swift; sourceTree = "<group>"; };
+		B10000210000000000000021 /* MiseAppShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Intents/MiseAppShortcuts.swift; sourceTree = "<group>"; };
+		B10000220000000000000022 /* MiseEntities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Intents/MiseEntities.swift; sourceTree = "<group>"; };
+		B10000230000000000000023 /* MiseIntentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Intents/MiseIntentStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -59,8 +69,13 @@
 			isa = PBXGroup;
 			children = (
 				B10000010000000000000001 /* App/MiseAppDelegate.swift */,
-				B10000170000000000000017 /* App/CloudKitSyncTransport.swift */,
-				B10000180000000000000018 /* App/MiseAppleCapabilities.swift */,
+				B10000170000000000000017 /* CloudKitSyncTransport.swift */,
+				B10000180000000000000018 /* MiseAppleCapabilities.swift */,
+				B10000190000000000000019 /* MiseRustBridge.swift */,
+				B10000200000000000000020 /* MiseAppIntents.swift */,
+				B10000210000000000000021 /* MiseAppShortcuts.swift */,
+				B10000220000000000000022 /* MiseEntities.swift */,
+				B10000230000000000000023 /* MiseIntentStore.swift */,
 				B10000020000000000000002 /* IronsideViewController.swift */,
 				B10000030000000000000003 /* IronsideAccessibility.swift */,
 				B10000090000000000000009 /* Generated/IronsideControlPlane.swift */,
@@ -129,6 +144,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				"zh-Hans",
 				Base,
 			);
 			mainGroup = D10000010000000000000001;
@@ -147,8 +163,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000010000000000000001 /* App/MiseAppDelegate.swift in Sources */,
-				A10000130000000000000013 /* App/CloudKitSyncTransport.swift in Sources */,
-				A10000140000000000000014 /* App/MiseAppleCapabilities.swift in Sources */,
+				A10000130000000000000013 /* CloudKitSyncTransport.swift in Sources */,
+				A10000140000000000000014 /* MiseAppleCapabilities.swift in Sources */,
+				A10000150000000000000015 /* MiseRustBridge.swift in Sources */,
+				A10000160000000000000016 /* MiseAppIntents.swift in Sources */,
+				A10000170000000000000017 /* MiseAppShortcuts.swift in Sources */,
+				A10000180000000000000018 /* MiseEntities.swift in Sources */,
+				A10000190000000000000019 /* MiseIntentStore.swift in Sources */,
 				A10000020000000000000002 /* IronsideViewController.swift in Sources */,
 				A10000030000000000000003 /* IronsideAccessibility.swift in Sources */,
 				A10000050000000000000005 /* Generated/IronsideControlPlane.swift in Sources */,
@@ -216,6 +237,12 @@
 					"-framework",
 					CloudKit,
 					"-framework",
+					EventKit,
+					"-framework",
+					StoreKit,
+					"-framework",
+					AppIntents,
+					"-framework",
 					UserNotifications,
 					"-framework",
 					Foundation,
@@ -254,6 +281,12 @@
 					CoreText,
 					"-framework",
 					CloudKit,
+					"-framework",
+					EventKit,
+					"-framework",
+					StoreKit,
+					"-framework",
+					AppIntents,
 					"-framework",
 					UserNotifications,
 					"-framework",

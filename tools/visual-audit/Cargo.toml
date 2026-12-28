@@ -1,0 +1,25 @@
+[package]
+name = "mise-visual-audit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Headless 2x Retina multi-viewport screenshot renderer auditing DesktopShell (macOS) and MobileShell (iPhone + iPad landscape)."
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "mise-visual-audit"
+path = "src/main.rs"
+
+[dependencies]
+image.workspace = true
+ironside-core.workspace = true
+ironside-render-gpu.workspace = true
+ironside-render-software.workspace = true
+ironside-ui = { workspace = true, features = ["desktop-winit", "bitmap"] }
+mise-desktop.workspace = true
+mise-features.workspace = true
+mise-i18n.workspace = true
+mise-mobile-shell.workspace = true

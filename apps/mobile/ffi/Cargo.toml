@@ -1,0 +1,26 @@
+[package]
+name = "mise-mobile-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Mobile staticlib C-ABI bridge connecting MiseRuntime & MobileApp to iOS / Android / HarmonyOS shells (zero winit, zero Web DOM)."
+
+[lints]
+workspace = true
+
+[lib]
+name = "mise_mobile_ffi"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+ironside-reactivity.workspace = true
+ironside-ui = { workspace = true, features = ["bitmap", "mobile-bridge"] }
+mise-core.workspace = true
+mise-features.workspace = true
+mise-mobile-shell.workspace = true
+mise-runtime.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

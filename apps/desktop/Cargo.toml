@@ -4,20 +4,26 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+description = "Mise desktop native application shell (macOS / Windows / Linux) with persistent sidebar, multi-column grid, and Master-Detail workspace."
 
 [lints]
 workspace = true
+
+[lib]
+name = "mise_desktop"
+path = "src/lib.rs"
 
 [[bin]]
 name = "mise"
 path = "src/main.rs"
 
 [dependencies]
-ironside-ui = { workspace = true, features = ["desktop-winit", "bitmap"] }
-mise-app.workspace = true
-
-[dev-dependencies]
-image.workspace = true
 ironside-core.workspace = true
-ironside-render-gpu.workspace = true
-ironside-render-software.workspace = true
+ironside-engine.workspace = true
+ironside-reactivity.workspace = true
+ironside-ui = { workspace = true, features = ["desktop-winit", "bitmap"] }
+mise-core.workspace = true
+mise-features.workspace = true
+mise-i18n.workspace = true
+mise-runtime.workspace = true
+sys-locale.workspace = true

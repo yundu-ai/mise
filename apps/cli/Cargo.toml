@@ -22,6 +22,7 @@ ironside-protocol = { workspace = true, features = ["schema", "mcp", "http"] }
 mise-core.workspace = true
 mise-kernel.workspace = true
 mise-plugins = { workspace = true, features = ["wasm-sandbox"] }
+mise-runtime.workspace = true
 mise-store.workspace = true
 serde.workspace = true
 serde_json.workspace = true

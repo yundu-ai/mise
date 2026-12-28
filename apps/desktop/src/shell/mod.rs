@@ -1,0 +1,243 @@
+//! Desktop workspace shell: persistent left editorial sidebar + top workspace toolbar
+//! + multi-column grid / two-pane Master-Detail content area + floating timer tray.
+
+mod sidebar;
+#[cfg(test)]
+mod tests;
+mod toolbar;
+
+use std::path::Path;
+
+use ironside_core::component::{BuildContext, Component, WidgetNode};
+use ironside_core::style::{
+    FlexAlign, FlexDirection, FlexLayout, LayoutDirection, LayoutMode, Overflow, Style,
+};
+use ironside_reactivity::Signal;
+use mise_core::MiseError;
+use mise_features::{
+    AnimClockState, ControlSize, EditorialPalette, MiseScreen, MiseUiState, ThemeAppearance, demo,
+    sync_mise_theme, views,
+};
+use mise_i18n::{AppLocale, LayoutDir};
+
+fn map_layout_dir(dir: LayoutDir) -> LayoutDirection {
+    match dir {
+        LayoutDir::Ltr => LayoutDirection::Ltr,
+        LayoutDir::Rtl => LayoutDirection::Rtl,
+    }
+}
+
+/// Root desktop Ironside `Component` mounting Mise's multi-pane desktop workspace.
+pub struct DesktopApp {
+    state: Signal<MiseUiState>,
+    fan_open: Signal<bool>,
+    anim: Signal<AnimClockState>,
+}
+
+impl DesktopApp {
+    pub fn new(state: Signal<MiseUiState>) -> Self {
+        let initial_open = state.get_untracked().action_fan_open;
+        Self {
+            state,
+            fan_open: Signal::new(initial_open),
+            anim: Signal::new(AnimClockState::default()),
+        }
+    }
+
+    pub fn state_signal(&self) -> Signal<MiseUiState> {
+        self.state
+    }
+
+    pub fn fan_open_signal(&self) -> Signal<bool> {
+        self.fan_open
+    }
+
+    pub fn anim_signal(&self) -> Signal<AnimClockState> {
+        self.anim
+    }
+
+    pub fn open_persistent(
+        data_dir: impl AsRef<Path>,
+        viewport_width: f32,
+        appearance: ThemeAppearance,
+    ) -> Result<Self, MiseError> {
+        let state = MiseUiState::open_persistent_with_capabilities(
+            data_dir,
+            viewport_width,
+            appearance,
+            crate::platform::create_platform_capabilities(),
+        )?;
+        Ok(Self::new(Signal::new(state)))
+    }
+
+    pub fn open_default_persistent(
+        viewport_width: f32,
+        appearance: ThemeAppearance,
+    ) -> Result<Self, MiseError> {
+        Self::open_persistent(mise_runtime::default_data_dir(), viewport_width, appearance)
+    }
+
+    pub fn with_demo_library() -> Self {
+        Self::new(Signal::new(demo::build_demo_state()))
+    }
+
+    pub fn with_demo_viewport(
+        viewport_width: f32,
+        screen: MiseScreen,
+        appearance: ThemeAppearance,
+    ) -> Self {
+        let state = demo::build_demo_viewport(viewport_width, screen, appearance);
+        Self::new(Signal::new(state))
+    }
+
+    pub fn with_demo_viewport_locale(
+        viewport_width: f32,
+        screen: MiseScreen,
+        appearance: ThemeAppearance,
+        locale: AppLocale,
+    ) -> Self {
+        let state = demo::build_demo_viewport_locale(viewport_width, screen, appearance, locale);
+        Self::new(Signal::new(state))
+    }
+}
+
+impl Component for DesktopApp {
+    fn build(&self, _ctx: &mut BuildContext) -> WidgetNode {
+        let snap = self.state.get();
+        sync_mise_theme(snap.appearance);
+        let palette = EditorialPalette::from_current_theme();
+        let layout = snap.layout_metrics();
+
+        let show_fullscreen_onboarding = snap.needs_onboarding()
+            && matches!(snap.screen, MiseScreen::Library | MiseScreen::MealPlan);
+        let root_dir = map_layout_dir(snap.i18n.layout_dir());
+
+        if show_fullscreen_onboarding {
+            let onboarding = views::onboarding_screen(self.state, &snap, palette);
+            return WidgetNode::container(vec![onboarding]).with_style(Style {
+                direction: Some(root_dir),
+                layout: Some(LayoutMode::Flex(FlexLayout {
+                    direction: FlexDirection::Column,
+                    cross_align: FlexAlign::Center,
+                    gap: 0.0,
+                    ..FlexLayout::default()
+                })),
+                background_color: Some(palette.canvas),
+                padding: Some(layout.page_insets()),
+                overflow_y: Some(Overflow::Auto),
+                width_percent: Some(100.0),
+                height_percent: Some(100.0),
+                ..Style::empty()
+            });
+        }
+
+        // Distraction-free immersive CookSession hides sidebar & chrome entirely (100% ad-free).
+        if snap.screen == MiseScreen::Cooking {
+            let cooking = views::cook_session_view(self.state, &snap, palette, layout);
+            return WidgetNode::container(vec![cooking]).with_style(Style {
+                direction: Some(root_dir),
+                layout: Some(LayoutMode::Flex(FlexLayout {
+                    direction: FlexDirection::Column,
+                    cross_align: FlexAlign::Center,
+                    gap: 0.0,
+                    ..FlexLayout::default()
+                })),
+                background_color: Some(palette.canvas),
+                padding: Some(layout.page_insets()),
+                overflow_y: Some(Overflow::Auto),
+                width_percent: Some(100.0),
+                height_percent: Some(100.0),
+                ..Style::empty()
+            });
+        }
+
+        // Available content width inside the right workspace pane after subtracting sidebar width.
+        let content_width = if layout.is_compact() {
+            snap.viewport_width
+        } else {
+            (snap.viewport_width - ControlSize::SIDEBAR_WIDTH).max(480.0)
+        };
+        let workspace_layout = mise_features::LayoutMetrics::for_viewport_width(content_width);
+        let allow_split = !layout.is_compact();
+
+        let main_view = views::render_screen_content(
+            self.state,
+            self.anim,
+            &snap,
+            palette,
+            workspace_layout,
+            allow_split,
+        );
+
+        let content_column = WidgetNode::container(vec![main_view]).with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Column,
+                cross_align: FlexAlign::Stretch,
+                gap: workspace_layout.section_gap,
+                ..FlexLayout::default()
+            })),
+            max_width: Some(ControlSize::CONTENT_MAX_WIDTH),
+            width_percent: Some(100.0),
+            ..Style::empty()
+        });
+
+        let scroll_viewport = WidgetNode::container(vec![content_column]).with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Column,
+                cross_align: FlexAlign::Center,
+                gap: 0.0,
+                ..FlexLayout::default()
+            })),
+            overflow_y: Some(Overflow::Auto),
+            padding: Some(workspace_layout.page_insets()),
+            width_percent: Some(100.0),
+            flex_grow: Some(1.0),
+            flex_shrink: Some(1.0),
+            ..Style::empty()
+        });
+
+        let mut workspace_layers = vec![
+            toolbar::workspace_toolbar(self.state, &snap, palette, workspace_layout),
+            scroll_viewport,
+        ];
+        if !snap.tray_timers.is_empty() {
+            workspace_layers.push(views::global_timer_tray(&snap, palette));
+        }
+
+        let main_workspace = WidgetNode::container(workspace_layers).with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Column,
+                cross_align: FlexAlign::Stretch,
+                gap: 0.0,
+                ..FlexLayout::default()
+            })),
+            overflow: Some(Overflow::Clip),
+            flex_grow: Some(1.0),
+            flex_shrink: Some(1.0),
+            flex_basis: Some(0.0),
+            height_percent: Some(100.0),
+            ..Style::empty()
+        });
+
+        let mut root_columns = Vec::new();
+        if !layout.is_compact() {
+            root_columns.push(sidebar::desktop_sidebar(self.state, &snap, palette));
+        }
+        root_columns.push(main_workspace);
+
+        WidgetNode::container(root_columns).with_style(Style {
+            direction: Some(root_dir),
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Row,
+                cross_align: FlexAlign::Stretch,
+                gap: 0.0,
+                ..FlexLayout::default()
+            })),
+            overflow: Some(Overflow::Clip),
+            background_color: Some(palette.canvas),
+            width_percent: Some(100.0),
+            height_percent: Some(100.0),
+            ..Style::empty()
+        })
+    }
+}

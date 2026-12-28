@@ -1,0 +1,84 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Mise Timer Complete" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Mise Timer Complete" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Mise 烹饪计时完成" } }
+      }
+    },
+    "Tonight in Mise" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Tonight in Mise" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "今晚吃什么 · Mise" } }
+      }
+    },
+    "No Meal Planned" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No Meal Planned" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "今晚尚未排菜" } }
+      }
+    },
+    "Start Cooking" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start Cooking" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "开始做菜" } }
+      }
+    },
+    "Toggle Shopping Item" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Toggle Shopping Item" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "勾选采购项" } }
+      }
+    },
+    "Capture Recipe to Inbox" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Capture Recipe to Inbox" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "收录菜谱到收件箱" } }
+      }
+    },
+    "Control Cooking Timer" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Control Cooking Timer" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "控制烹饪计时器" } }
+      }
+    },
+    "Produce" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Produce" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "蔬菜水果" } }
+      }
+    },
+    "Dairy & Eggs" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Dairy & Eggs" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "蛋奶冷藏" } }
+      }
+    },
+    "Meat & Seafood" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Meat & Seafood" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "肉蛋水产" } }
+      }
+    },
+    "Pantry & Dry Goods" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Pantry & Dry Goods" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "干货调料" } }
+      }
+    },
+    "Spices & Sauces" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Spices & Sauces" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "调味酱料" } }
+      }
+    },
+    "Other" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Other" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "其他" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

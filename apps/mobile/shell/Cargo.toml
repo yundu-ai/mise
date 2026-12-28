@@ -1,0 +1,23 @@
+[package]
+name = "mise-mobile-shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Mise mobile touch-first UI shell (iPhone 4-Tab bottom bar + iPad landscape two-pane Master-Detail, zero winit, zero OS SDK)."
+
+[lints]
+workspace = true
+
+[dependencies]
+ironside-core.workspace = true
+ironside-reactivity.workspace = true
+ironside-widget.workspace = true
+mise-core.workspace = true
+mise-features.workspace = true
+mise-i18n.workspace = true
+mise-runtime.workspace = true
+mise-ui.workspace = true
+
+[dev-dependencies]
+ironside-engine.workspace = true

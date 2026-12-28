@@ -47,7 +47,7 @@ public final class MiseAppleCapabilities {
 
     public func scheduleTimerNotification(timerId: String, title: String, fireAfterSecs: TimeInterval) {
         let content = UNMutableNotificationContent()
-        content.title = "Mise Timer Complete"
+        content.title = NSLocalizedString("Mise Timer Complete", bundle: .module, comment: "Timer alert title")
         content.body = title
         content.sound = .default
 

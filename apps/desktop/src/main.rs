@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use ironside_ui::{DesktopEventProxy, HostExtensionHooks, WindowConfig, WinitHost};
-use mise_app::{MiseApp, MiseScreen, ThemeAppearance};
+use mise_desktop::DesktopApp;
+use mise_features::{MiseScreen, ThemeAppearance, build_builtin_bitmap_registry};
 
 enum HostTick {
     Frame(u64),
@@ -13,9 +14,9 @@ enum HostTick {
 
 fn main() -> Result<(), ironside_ui::Error> {
     let app =
-        MiseApp::open_default_persistent(1040.0, ThemeAppearance::Light).unwrap_or_else(|err| {
+        DesktopApp::open_default_persistent(1200.0, ThemeAppearance::Light).unwrap_or_else(|err| {
             eprintln!("mise-desktop: failed to open persistent SQLite store ({err}); falling back");
-            MiseApp::with_demo_library()
+            DesktopApp::with_demo_library()
         });
     let state_tick = app.state_signal();
     let fan_open_tick = app.fan_open_signal();
@@ -27,6 +28,7 @@ fn main() -> Result<(), ironside_ui::Error> {
     let mut timer_accum_ms: u64 = 0;
 
     let hooks = HostExtensionHooks {
+        bitmap_registry: Some(build_builtin_bitmap_registry()),
         on_window_ready: Some(Box::new(
             move |_controller, proxy: DesktopEventProxy<HostTick>| {
                 let in_flight = Arc::clone(&in_flight_bg);
@@ -34,8 +36,6 @@ fn main() -> Result<(), ironside_ui::Error> {
                     let mut last = Instant::now();
                     loop {
                         std::thread::sleep(Duration::from_millis(16));
-                        // Strict back-pressure: never queue a new frame while the previous one
-                        // is still being processed, keeping clicks and tab switches instantaneous.
                         if in_flight
                             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
                             .is_err()
@@ -58,19 +58,15 @@ fn main() -> Result<(), ironside_ui::Error> {
                 let snap = state_tick.get_untracked();
                 let is_fan_open = fan_open_tick.get_untracked();
 
-                // 1. High-frequency DraftReview animations: only touch the isolated `anim` Signal
-                //    so the parent shell and VerificationSheet never rebuild.
                 if snap.screen == MiseScreen::DraftReview {
                     anim_tick.update(|clock| clock.advance(dt_ms));
                     needs_flush = true;
                 }
 
-                // 2. ActionFan staggered entrance: only update while actively opening.
                 let fan_needs_update = (is_fan_open && !snap.action_fan_open)
                     || (!is_fan_open && snap.action_fan_open)
                     || (is_fan_open && snap.action_fan_progress < 1.0);
 
-                // 3. CookingTimer countdown: only touch root state once per full second.
                 timer_accum_ms += dt_ms;
                 let timer_due =
                     timer_accum_ms >= 1_000 && snap.tray_timers.iter().any(|t| t.remaining_ms > 0);
@@ -119,5 +115,5 @@ fn main() -> Result<(), ironside_ui::Error> {
         ..HostExtensionHooks::default()
     };
 
-    WinitHost::run_with_extensions(WindowConfig::new("Mise", 1040, 760), app, None, hooks)
+    WinitHost::run_with_extensions(WindowConfig::new("Mise", 1200, 780), app, None, hooks)
 }
