@@ -31,18 +31,23 @@
 
 ## 仓库架构
 
-Mise 采用「共享核心库（`crates/`）+ 业务无关公共控件库（`packages/ui`）+ 平台薄壳（`apps/`）」的单向分层 Workspace 结构：
+Mise 采用「共享核心与 UI 库（`crates/`）+ 独立端壳（`apps/`）+ 跨端原生生态适配包（`platforms/`）+ 工程工具（`tools/`）」的五层单向 Workspace 结构：
 
 | 路径 | Crate | 核心职责 |
 | :--- | :--- | :--- |
-| `crates/core` | `mise-core` | 纯领域模型（`Recipe`、`IngredientLine`、`CookStep`、`CookLog`、`CookSession`、`CookingTimer`、`RecipeDraft`、HLC、`SyncTransport` trait），零 SQLite / UI / 网络依赖 |
+| `crates/core` | `mise-core` | 纯领域模型（`Recipe`、`IngredientLine`、`CookStep`、`CookLog`、`CookSession`、`CookingTimer`、`RecipeDraft`、HLC 与三大端口 `SyncTransport`/`AiProvider`/`PlatformCapabilities`），零 SQLite / UI / 网络依赖 |
 | `crates/store` | `mise-store` | 本地 SQLite 持久化（`MiseStore`）、字段级 HLC-LWW 同步引擎（`sync/`）、SHA-256 外部媒体库（`MediaStore`）、`.mise` ZIP 与 Markdown 编解码（`bundle/`） |
 | `crates/kernel` | `mise-kernel` | 无 UI 语义内核（`MiseKernelApp`），提供 JSON Schema Draft 2020-12 类型化 `Action`、8 大语义族 `SemanticTree` 与 AI `Approval` 守卫 |
-| `crates/app` | `mise-app` | 跨端共享 UI 表现层（Light / Dark 主题系统、M3 五档响应式布局、5 大页面视图、6 类 `.native()` 表单与 `PlatformCapabilities` 桥接 trait） |
-| `packages/ui` | `mise-ui` | 与业务无关的 GPU 自绘通用控件库（`charts` / `inputs` / `surfaces` / `overlays` 等，详见 [packages/ui/README.md](packages/ui/README.md)） |
-| `apps/desktop` | `mise-desktop` | macOS / 桌面原生启动入口（`WinitHost` + Metal/wgpu + AppKit `.native()` + 60fps 动画时钟与背压节流） |
-| `apps/mobile/bridge` | `mise-mobile-bridge` | 移动 `staticlib` C-ABI 桥接（严格零 `winit`、零 WebView/DOM 依赖） |
-| `apps/mobile/ios` | Xcode 工程 | iOS 应用壳（`MiseApp.xcodeproj`、`build-ios.sh`、`run-sim.sh`、`CloudKitSyncTransport` 与 OS 能力适配器） |
+| `crates/plugins` | `mise-plugins` | 沙箱插件宿主（`MisePluginHost`）、4 类扩展点与官方 `CookLikeHOC` 参考导入插件 |
+| `crates/runtime` | `mise-runtime` | 无头跨端运行时总控（`MiseRuntime`）：统一持久化启动、组装 Kernel + Plugins + Capabilities、类型化人类写入、1s 计时器时钟与原生 `AppIntents`/CloudKit JSON 桥 |
+| `crates/ui` | `mise-ui` | 与业务无关的 GPU 自绘通用控件库（`charts` / `inputs` / `surfaces` / `overlays` 等，详见 [crates/ui/README.md](crates/ui/README.md)） |
+| `crates/features` | `mise-features` | 共享跨端业务 UI 积木（Light/Dark Design Tokens、内置菜谱纹理注册表、共享多列网格与双栏 Master-Detail 自适应积木、全套业务视图） |
+| `apps/desktop` | `mise-desktop` | macOS / 桌面工作台壳（左侧常驻 Sidebar、2–3 列菜谱摄影网格、Master-Detail 双栏切换、`WinitHost` + Metal GPU + AppKit `.native()` + 编译期 OS Platform Slice） |
+| `apps/mobile/shell` | `mise-mobile-shell` | 移动端触控优先纯 Rust UI 壳（iPhone 底部 4-Tab + Large Title；iPad 横屏双栏 Master-Detail；零 `winit`、零 C-ABI 符号） |
+| `apps/mobile/ffi` | `mise-mobile-ffi` | 移动 `staticlib` C-ABI 桥接（严格零 `winit`、零 WebView/DOM 依赖） |
+| `apps/mobile/ios` & `platforms/apple/MiseAppleKit` | Xcode 工程 + SwiftPM | 极薄 iOS 启动壳 + 跨 iOS 16+ / macOS 13+ 本地 Swift Package `MiseAppleKit`（`MiseAppleCapabilities`、`CloudKitSyncTransport`、`AppIntents` 与直连 SQLite 的真实 `MiseRustBridge`） |
+| `apps/cli` | `mise-cli` | 复用 `mise-runtime` 的独立 CLI 与标准 MCP `2026-07-28` 服务端 |
+| `tools/visual-audit` | `mise-visual-audit` | 无头 2x Retina 视觉审计截图渲染器（覆盖桌面、iPhone、iPad 横屏） |
 
 ---
 
@@ -84,7 +89,7 @@ bash apps/mobile/ios/run-sim.sh
 # 静态 Design Token 审计（检查硬编码颜色/字号/间距/圆角）
 skills/mise-design/scripts/mdsg --json audit run
 
-# 完整闭环：静态审计 + mise-app 单测 + 无头 GPU 渲染桌面/移动端 2x Retina 截图
+# 完整闭环：静态审计 + UI/端壳单测 + 无头 GPU 渲染桌面/iPhone/iPad 2x Retina 截图
 skills/mise-design/scripts/mdsg --json check --out .scratch/visual-audit
 ```
 
@@ -92,14 +97,14 @@ skills/mise-design/scripts/mdsg --json check --out .scratch/visual-audit
 
 ```bash
 # 1. 代码格式化检查
-cargo fmt -p mise-core -p mise-store -p mise-kernel -p mise-app -p mise-ui -p mise-desktop -p mise-mobile-bridge -- --check
+cargo fmt -p mise-core -p mise-store -p mise-kernel -p mise-plugins -p mise-runtime -p mise-ui -p mise-features -p mise-cli -p mise-desktop -p mise-mobile-shell -p mise-mobile-ffi -p mise-visual-audit -- --check
 
 # 2. 全工作区 Clippy 零警告与单元测试
 cargo clippy --workspace --all-targets --offline -- -D warnings
 cargo test --workspace --offline
 
 # 3. 移动桥接依赖审计（严禁引入 winit / WebView / Web DOM）
-! cargo tree -p mise-mobile-bridge --edges normal --offline | grep -Eq "\b(winit|web-sys|wasm-bindgen|js-sys|wry)\b"
+! cargo tree -p mise-mobile-ffi --edges normal --offline | grep -Eq "\b(winit|web-sys|wasm-bindgen|js-sys|wry)\b"
 ```
 
 ---
@@ -111,7 +116,7 @@ cargo test --workspace --offline
 - **V1 基础规格书**：[docs/specs/v1-mise-foundation.md](docs/specs/v1-mise-foundation.md)
 - **架构决策记录（ADR）**：[docs/adr/](docs/adr/)
 - **跨端 UI 设计规范**：[docs/designs/DESIGN.md](docs/designs/DESIGN.md)
-- **通用控件库文档**：[packages/ui/README.md](packages/ui/README.md)
+- **通用控件库文档**：[crates/ui/README.md](crates/ui/README.md)
 - **品牌标志「鲜 m」使用规范**：[assets/logo/README.md](assets/logo/README.md)
 
 ---

@@ -10,7 +10,7 @@
 
 ## 🔴 文件组织、命名与模块化硬规范（最高优先级红线）
 
-**所有 `crates/*/src/**/*.rs` 与 `apps/**/src/**/*.rs` 的新建、拆分与重构必须严格遵守以下硬性红线（完整细则见 `.agents/rules/mise-architecture.md` 第 2 节）：**
+**所有 `crates/*/src/**/*.rs`、`apps/**/src/**/*.rs` 与 `tools/**/src/**/*.rs` 的新建、拆分与重构必须严格遵守以下硬性红线（完整细则见 `.agents/rules/mise-architecture.md` 第 2 节）：**
 
 1. **严格 ≤ 500 行**：任何手写生产源文件严禁超过 500 行；逼近或超过时必须按「高内聚、低耦合」拆为同功能子目录模块。
 2. **零 `A/A.rs` 模块套娃**：严禁子文件与父目录同名或使用 `#[allow(clippy::module_inception)]`（同时避免 crate 根目录下再套同名子目录）。
@@ -26,9 +26,9 @@
 无论使用哪款 Coding Agent（Antigravity、Claude Code、Codex、Cursor 等），开启新会话后按以下顺序建立上下文：
 
 1. **`AGENTS.md`**（本文件）：先遵守语言红线与通用编码行为准则。
-2. **`CONTEXT.md`**：必读，快速获取 Mise 四包共享库 + 双端应用壳架构、当前进度与质量门禁。
-3. **`.agents/rules/`**：改任何 `crates/` 或 `apps/` 代码前必读 `.agents/rules/mise-architecture.md`。
-4. **`docs/`（按需下钻，禁止全量盲读）**：核对术语看 `GLOSSARY.md`，涉及架构设计查 `docs/adr/`（`0001`–`0005`），核对 V1 需求看 `docs/specs/v1-mise-foundation.md`。
+2. **`CONTEXT.md`**：必读，快速获取 Mise 五层单向跨端架构（`crates/` + `apps/` + `platforms/` + `tools/`）、当前进度与质量门禁。
+3. **`.agents/rules/`**：改任何 `crates/`、`apps/`、`platforms/` 或 `tools/` 代码前必读 `.agents/rules/mise-architecture.md`。
+4. **`docs/`（按需下钻，禁止全量盲读）**：核对术语看 `GLOSSARY.md`，涉及架构设计查 `docs/adr/`（`0001`–`0010`），核对 V1 需求看 `docs/specs/v1-mise-foundation.md`。
 5. **会话收尾沉淀**：凡产出重要架构决策（新 ADR）、核心功能落地、平台能力状态升级、红线或门禁变化等关键里程碑时，务必在收尾前评估并同步更新 `CONTEXT.md`，确保跨 Session / 跨 Agent 不丢上下文。
 
 # AGENTS.md

@@ -10,7 +10,8 @@ node_modules/
 
 logo-design/
 design/
-visual-audit/
+/visual-audit/
+.scratch/visual-audit/
 
 device-audit/
 !device-audit/NOTES.md
@@ -52,6 +53,7 @@ platform-shells/ios/*.xcodeproj/project.xcworkspace/
 
 # Generated iOS XCFramework and Xcode build artifacts
 apps/mobile/ios/build/
+platforms/apple/**/.build/
 
 # Generated third-party .mise bundles & unlicensed external recipe datasets
 *.mise

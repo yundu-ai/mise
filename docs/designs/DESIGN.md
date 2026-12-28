@@ -1,6 +1,6 @@
 # Mise 设计规范（DESIGN.md）
 
-> 本文档是 **Mise** 跨端原生 UI（`crates/app` 及未来所有前端/界面层）的**唯一视觉与布局真源**。
+> 本文档是 **Mise** 跨端原生 UI（`crates/features`、`apps/desktop`、`apps/mobile/shell` 及未来所有前端/界面层）的**唯一视觉与布局真源**。
 > 每次新建或修改任何界面、组件、布局或样式前，必须先阅读本规范；严禁在代码中随意填写未注册的间距、圆角、字号或组件尺寸魔术数字。
 
 ---
@@ -21,9 +21,9 @@
 
 ---
 
-## 2. Design Tokens 单一真源（对应 `crates/app/src/theme/`）
+## 2. Design Tokens 单一真源（对应 `crates/features/src/theme/`）
 
-所有 UI 代码必须直接引用 `mise_app::theme` 中的常量与结构体，禁止手写字面量。
+所有 UI 代码必须直接引用 `mise_features::theme` 中的常量与结构体，禁止手写字面量。
 
 ### 2.1 色彩 Tokens（`EditorialPalette`）
 
@@ -158,7 +158,7 @@
 
 每次新建或修改前端/UI 页面时，必须按以下闭环执行（封装于可复用 Skill [skills/mise-design/SKILL.md](../../skills/mise-design/SKILL.md)）：
 
-1. **改前必读与静态审计**：先阅读本文件 `docs/designs/DESIGN.md` 与 `crates/app/src/theme/` 中的 Design Tokens，运行 `skills/mise-design/scripts/mdsg --json audit run` 确保零未注册魔术数字。
+1. **改前必读与静态审计**：先阅读本文件 `docs/designs/DESIGN.md` 与 `crates/features/src/theme/` 中的 Design Tokens，运行 `skills/mise-design/scripts/mdsg --json audit run` 确保零未注册魔术数字。
 2. **多端实际渲染截图**：运行 `mdsg` CLI 输出桌面（`1040×760` Expanded）与手机（`390×844` Compact）在 Light / Warm Charcoal Dark 下的真实渲染 PNG：
    ```bash
    skills/mise-design/scripts/mdsg --json check

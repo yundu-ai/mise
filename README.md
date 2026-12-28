@@ -31,18 +31,23 @@
 
 ## Workspace Architecture
 
-Mise follows a strictly unidirectional layered Cargo workspace: shared core libraries (`crates/`), a domain-agnostic UI control library (`packages/ui`), and thin platform shells (`apps/`):
+Mise follows a strictly unidirectional five-layer Cargo workspace: shared Rust core & UI libraries (`crates/`), split platform shells (`apps/`), OS ecosystem adapters (`platforms/`), and internal tooling (`tools/`):
 
 | Path | Crate | Responsibility |
 | :--- | :--- | :--- |
-| `crates/core` | `mise-core` | Pure domain models (`Recipe`, `IngredientLine`, `CookStep`, `CookLog`, `CookSession`, `CookingTimer`, `RecipeDraft`, HLC, `SyncTransport` trait); zero SQLite, UI, or network dependencies |
+| `crates/core` | `mise-core` | Pure domain models (`Recipe`, `IngredientLine`, `CookStep`, `CookLog`, `CookSession`, `CookingTimer`, `RecipeDraft`, HLC, and hexagonal ports `SyncTransport` / `AiProvider` / `PlatformCapabilities`); zero SQLite, UI, or network dependencies |
 | `crates/store` | `mise-store` | Local SQLite persistence (`MiseStore`), field-level HLC-LWW sync engine (`sync/`), SHA-256 external media store (`MediaStore`), and `.mise` ZIP / Markdown codecs (`bundle/`) |
 | `crates/kernel` | `mise-kernel` | Headless semantic kernel (`MiseKernelApp`) with JSON Schema Draft 2020-12 typed `Action`s, 8-family `SemanticTree`, and AI `Approval` guard |
-| `crates/app` | `mise-app` | Shared cross-platform UI layer (Light/Dark editorial palette, M3 5-tier responsive layouts, 5 primary views, 6 `.native()` form controls, and `PlatformCapabilities` bridge trait) |
-| `packages/ui` | `mise-ui` | Domain-agnostic GPU-rendered UI controls (`charts`, `inputs`, `surfaces`, `overlays`, and more; see [packages/ui/README.md](packages/ui/README.md)) |
-| `apps/desktop` | `mise-desktop` | macOS / desktop native launcher (`WinitHost` + Metal/wgpu + AppKit `.native()` + 60fps animation clock with back-pressure) |
-| `apps/mobile/bridge` | `mise-mobile-bridge` | Mobile `staticlib` C-ABI bridge (strictly zero `winit`, zero WebView/DOM dependencies) |
-| `apps/mobile/ios` | Xcode Project | iOS app shell (`MiseApp.xcodeproj`, `build-ios.sh`, `run-sim.sh`, `CloudKitSyncTransport`, and OS capability adapters) |
+| `crates/plugins` | `mise-plugins` | Sandboxed plugin host (`MisePluginHost`), extension points, and official `CookLikeHOC` importer |
+| `crates/runtime` | `mise-runtime` | Headless cross-platform application runtime (`MiseRuntime`) assembling `AgentKernel` + `MisePluginHost` + `PlatformCapabilities`, unified human action dispatch, 1s timer ticks, and JSON native intent/sync bridge |
+| `crates/ui` | `mise-ui` | Domain-agnostic GPU-rendered UI controls (`charts`, `inputs`, `surfaces`, `overlays`, and more; see [crates/ui/README.md](crates/ui/README.md)) |
+| `crates/features` | `mise-features` | Shared cross-platform business UI features, editorial Light/Dark Design Tokens, built-in dish texture registry, and shared multi-column grid + two-pane Master-Detail adaptive primitives |
+| `apps/desktop` | `mise-desktop` | macOS / desktop native workspace shell (persistent sidebar, 2–3 column photo grid, Master-Detail split toggle, `WinitHost` + Metal GPU + AppKit `.native()` + compile-time OS slice) |
+| `apps/mobile/shell` | `mise-mobile-shell` | Touch-first mobile UI shell (iPhone 4-Tab bottom bar + Large Title; iPad landscape two-pane Master-Detail; zero `winit`, zero C-ABI symbols) |
+| `apps/mobile/ffi` | `mise-mobile-ffi` | Mobile `staticlib` C-ABI bridge (strictly zero `winit`, zero WebView/DOM dependencies) |
+| `apps/mobile/ios` & `platforms/apple/MiseAppleKit` | Xcode Project + SwiftPM | Thin iOS launcher + dual-platform (iOS 16+ / macOS 13+) `MiseAppleKit` Swift Package (`MiseAppleCapabilities`, `CloudKitSyncTransport`, `AppIntents`, and live SQLite `MiseRustBridge`) |
+| `apps/cli` | `mise-cli` | Standalone CLI & MCP `2026-07-28` server powered by `mise-runtime` |
+| `tools/visual-audit` | `mise-visual-audit` | Headless 2x Retina visual audit screenshot renderer covering Desktop, iPhone, and iPad landscape |
 
 ---
 
@@ -84,7 +89,7 @@ bash apps/mobile/ios/run-sim.sh
 # Deterministic design-token static audit (flags hardcoded colors/sizes/spacing/radii)
 skills/mise-design/scripts/mdsg --json audit run
 
-# Full loop: static audit + mise-app unit tests + headless GPU 2x Retina desktop/mobile screenshots
+# Full loop: static audit + UI/shell unit tests + headless GPU 2x Retina desktop/iPhone/iPad screenshots
 skills/mise-design/scripts/mdsg --json check --out .scratch/visual-audit
 ```
 
@@ -92,14 +97,14 @@ skills/mise-design/scripts/mdsg --json check --out .scratch/visual-audit
 
 ```bash
 # 1. Format check
-cargo fmt -p mise-core -p mise-store -p mise-kernel -p mise-app -p mise-ui -p mise-desktop -p mise-mobile-bridge -- --check
+cargo fmt -p mise-core -p mise-store -p mise-kernel -p mise-plugins -p mise-runtime -p mise-ui -p mise-features -p mise-cli -p mise-desktop -p mise-mobile-shell -p mise-mobile-ffi -p mise-visual-audit -- --check
 
 # 2. Zero-warning Clippy & full workspace tests
 cargo clippy --workspace --all-targets --offline -- -D warnings
 cargo test --workspace --offline
 
-# 3. Mobile bridge dependency audit (no winit / WebView / Web DOM)
-! cargo tree -p mise-mobile-bridge --edges normal --offline | grep -Eq "\b(winit|web-sys|wasm-bindgen|js-sys|wry)\b"
+# 3. Mobile FFI dependency audit (no winit / WebView / Web DOM)
+! cargo tree -p mise-mobile-ffi --edges normal --offline | grep -Eq "\b(winit|web-sys|wasm-bindgen|js-sys|wry)\b"
 ```
 
 ---
@@ -111,7 +116,7 @@ cargo test --workspace --offline
 - **V1 Foundation Spec**: [docs/specs/v1-mise-foundation.md](docs/specs/v1-mise-foundation.md)
 - **Architecture Decision Records (ADRs)**: [docs/adr/](docs/adr/)
 - **Cross-Platform Design System**: [docs/designs/DESIGN.md](docs/designs/DESIGN.md)
-- **Reusable UI Controls (`mise-ui`)**: [packages/ui/README.md](packages/ui/README.md)
+- **Reusable UI Controls (`mise-ui`)**: [crates/ui/README.md](crates/ui/README.md)
 - **Brand Mark Guidelines**: [assets/logo/README.md](assets/logo/README.md)
 
 ---

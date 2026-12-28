@@ -12,7 +12,7 @@ metadata:
 
 # Mise Design (`mise-design`)
 
-> **唯一设计真源**：[docs/designs/DESIGN.md](../../docs/designs/DESIGN.md) 与 [crates/app/src/theme/](../../crates/app/src/theme/mod.rs)。
+> **唯一设计真源**：[docs/designs/DESIGN.md](../../docs/designs/DESIGN.md) 与 [crates/features/src/theme/](../../crates/features/src/theme/mod.rs)。
 > 本 Skill 按 Agent 实际执行顺序组织；CLI 遵循 `clig.dev`（默认人类可读、TTY/`NO_COLOR` 感知、诊断走 `stderr`、`--json` 纯数据走 `stdout`、语义化退出码）与 `cli-creator`（`noun + verb` 可组合原语）。
 
 ---
@@ -42,7 +42,7 @@ skills/mise-design/scripts/mdsg --json tokens get Typography::DISPLAY
 
 以下红线守护 Mise 温暖编辑杂志风、厨房实操安全与跨端原生手感，修改任何视图代码时必须遵守：
 
-1. **零硬编码 Design Tokens**：禁止在 `crates/app/src/` 视图代码中硬编码 `Color::rgb`、`font_size`、`corner_radius`、`gap`、`Insets`、`line_height` 数值字面量；所有视觉度量必须来自 `theme` Token，以确保 Light/Dark 双主题与光学比例一致。
+1. **零硬编码 Design Tokens**：禁止在 `crates/features/src/`、`apps/desktop/src/shell/` 与 `apps/mobile/shell/src/` 视图代码中硬编码 `Color::rgb`、`font_size`、`corner_radius`、`gap`、`Insets`、`line_height` 数值字面量；所有视觉度量必须来自 `theme` Token，以确保 Light/Dark 双主题与光学比例一致。
 2. **流体触控与即时反馈**：所有交互控件高度 `>= 44pt`（厨房 `CookSession` 主按钮 `>= 48pt`），并在 `pressed`（pointer-down）瞬间触发 `Motion::PRESS_SCALE (0.97)` 反馈，防止湿手/油手误触或点击迟钝。
 3. **免费版类 X/Twitter 原生信息流广告三条铁律**（产品与代码不可突破的红线）：
    - **`CookSession`（沉浸做菜态）与冷启动开屏永远零广告**，守住厨房安全与启动速度底线。
@@ -75,7 +75,7 @@ skills/mise-design/scripts/mdsg --json check --out .scratch/visual-audit
 
 - **只读逃生舱**：仅当高层命令未覆盖时，用 `raw run` 执行白名单只读 cargo 诊断（`test` / `check` / `clippy` / `metadata` / `tree`）：
   ```bash
-  skills/mise-design/scripts/mdsg --json raw run test -p mise-app --offline
+  skills/mise-design/scripts/mdsg --json raw run test -p mise-features --offline
   ```
 - **禁止事项**：未经用户明确批准，不得修改品牌主色（陶土橙 / 米纸 / 炭底）、不得移除 `.native()` 原生表单控件绑定，也不得通过 `raw run` 执行发布或破坏性写入命令（CLI 已在代码层拒绝非只读 cargo 命令）。
 
@@ -88,7 +88,7 @@ skills/mise-design/scripts/mdsg --json doctor
 # 2. 确定性静态审计（0 违规退出 0，有违规退出 5）
 skills/mise-design/scripts/mdsg --json audit run
 
-# 3. 完整闭环：静态审计 + mise-app 单测 + 渲染 2x Retina 截图
+# 3. 完整闭环：静态审计 + mise-features/desktop/mobile-shell 单测 + 渲染 2x Retina 截图
 skills/mise-design/scripts/mdsg --json check
 ```
 

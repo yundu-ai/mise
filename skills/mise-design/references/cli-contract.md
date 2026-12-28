@@ -38,7 +38,7 @@
       "category": "space",
       "type": "f32",
       "value": "16.0",
-      "source": "crates/app/src/theme/tokens.rs"
+      "source": "crates/features/src/theme/tokens.rs"
     }
   }
 }
@@ -68,5 +68,5 @@
 | `mdsg screens list` | Discover Mise screens & Canonical Layouts | Read-only |
 | `mdsg audit run [--path ...] [--limit N]` | Deterministic static scan for hardcoded UI literals | Read-only |
 | `mdsg screenshots render [--viewport all\|desktop\|mobile] [--out DIR] [-n/--dry-run]` | Render 2x Retina PNG screenshots (returns paths & byte sizes) | Writes PNGs only to `--out` (no-op with `--dry-run`) |
-| `mdsg check [--out DIR]` | Product workflow: `audit run` + `mise-app` tests + `screenshots render` | Writes PNGs only to `--out` |
+| `mdsg check [--out DIR]` | Product workflow: `audit run` + UI/shell tests (`mise-features`, `mise-desktop`, `mise-mobile-shell`) + `screenshots render` | Writes PNGs only to `--out` |
 | `mdsg raw run <cargo-subcmd...>` | Read-only escape hatch (`check`, `clippy`, `metadata`, `test`, `tree`) | Read-only allowlist |

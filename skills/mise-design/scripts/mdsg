@@ -190,15 +190,15 @@ class CliContext:
 def find_repo_root(explicit: str | None) -> pathlib.Path | None:
     if explicit:
         p = pathlib.Path(explicit).expanduser().resolve()
-        return p if (p / "crates" / "app" / "src" / "theme" / "tokens.rs").is_file() else None
+        return p if (p / "crates" / "features" / "src" / "theme" / "tokens.rs").is_file() else None
     env_root = os.environ.get("MISE_REPO_ROOT")
     if env_root:
         p = pathlib.Path(env_root).expanduser().resolve()
-        if (p / "crates" / "app" / "src" / "theme" / "tokens.rs").is_file():
+        if (p / "crates" / "features" / "src" / "theme" / "tokens.rs").is_file():
             return p
     for start in (pathlib.Path.cwd().resolve(), pathlib.Path(__file__).resolve().parent):
         for cur in (start, *start.parents):
-            if (cur / "crates" / "app" / "src" / "theme" / "tokens.rs").is_file():
+            if (cur / "crates" / "features" / "src" / "theme" / "tokens.rs").is_file():
                 return cur
     return None
 
@@ -212,8 +212,8 @@ def locate_design_doc(repo: pathlib.Path) -> pathlib.Path | None:
 
 
 def parse_tokens(repo: pathlib.Path) -> list[dict[str, str]]:
-    tokens_rs = repo / "crates" / "app" / "src" / "theme" / "tokens.rs"
-    layout_rs = repo / "crates" / "app" / "src" / "theme" / "layout.rs"
+    tokens_rs = repo / "crates" / "features" / "src" / "theme" / "tokens.rs"
+    layout_rs = repo / "crates" / "features" / "src" / "theme" / "layout.rs"
     sources = [
         (tokens_rs, "space", "Space"),
         (tokens_rs, "radius", "Radius"),
@@ -255,15 +255,15 @@ def cmd_doctor(ctx: CliContext) -> int:
             suggestion="Pass --repo /path/to/mise or export MISE_REPO_ROOT=/path/to/mise.",
         )
     design_doc = locate_design_doc(repo)
-    theme_dir = repo / "crates" / "app" / "src" / "theme"
-    render_example = repo / "apps" / "desktop" / "examples" / "render_audit.rs"
+    theme_dir = repo / "crates" / "features" / "src" / "theme"
+    render_example = repo / "tools" / "visual-audit" / "src" / "main.rs"
     cargo_bin = shutil.which("cargo")
     missing = [
         name
         for name, ok in (
             ("docs/designs/DESIGN.md", design_doc is not None),
-            ("crates/app/src/theme", theme_dir.is_dir()),
-            ("apps/desktop/examples/render_audit.rs", render_example.is_file()),
+            ("crates/features/src/theme", theme_dir.is_dir()),
+            ("tools/visual-audit/src/main.rs", render_example.is_file()),
             ("cargo", cargo_bin is not None),
         )
         if not ok
@@ -368,20 +368,34 @@ def cmd_screens_list(ctx: CliContext) -> int:
     return ctx.emit_ok("screens list", data, lines)
 
 
+def default_ui_audit_roots(repo: pathlib.Path) -> list[pathlib.Path]:
+    return [
+        repo / "crates" / "features" / "src",
+        repo / "apps" / "desktop" / "src" / "shell",
+        repo / "apps" / "mobile" / "shell" / "src",
+    ]
+
+
 def cmd_audit_run(ctx: CliContext, path_filter: str | None, limit: int | None) -> int:
     repo = require_repo(ctx, "audit run")
     if repo is None:
         return EXIT_ENV
-    target = (repo / path_filter).resolve() if path_filter else (repo / "crates" / "app" / "src")
-    if not target.exists():
-        return ctx.emit_err(
-            "audit run",
-            "path_not_found",
-            f"Audit target path does not exist: {target}",
-            EXIT_NOT_FOUND,
-            suggestion="Pass a path relative to the Mise repo, e.g. --path crates/app/src/views.",
-        )
-    files = [target] if target.is_file() else sorted(target.rglob("*.rs"))
+    if path_filter:
+        target = (repo / path_filter).resolve()
+        if not target.exists():
+            return ctx.emit_err(
+                "audit run",
+                "path_not_found",
+                f"Audit target path does not exist: {target}",
+                EXIT_NOT_FOUND,
+                suggestion="Pass a path relative to the Mise repo, e.g. --path crates/features/src/views.",
+            )
+        files = [target] if target.is_file() else sorted(target.rglob("*.rs"))
+    else:
+        files = []
+        for root in default_ui_audit_roots(repo):
+            if root.exists():
+                files.extend(sorted(root.rglob("*.rs")))
     violations: list[dict[str, Any]] = []
     scanned = 0
     for path in files:
@@ -437,9 +451,7 @@ def cmd_screenshots_render(
         "cargo",
         "run",
         "-p",
-        "mise-desktop",
-        "--example",
-        "render_audit",
+        "mise-visual-audit",
         "--offline",
         "--",
         str(out_dir),
@@ -556,10 +568,13 @@ def cmd_check(ctx: CliContext, out: str | None) -> int:
     if repo is None:
         return EXIT_ENV
 
-    target = repo / "crates" / "app" / "src"
     violations: list[dict[str, Any]] = []
     scanned = 0
-    for path in sorted(target.rglob("*.rs")):
+    all_files: list[pathlib.Path] = []
+    for root in default_ui_audit_roots(repo):
+        if root.exists():
+            all_files.extend(sorted(root.rglob("*.rs")))
+    for path in all_files:
         rel = path.relative_to(repo).as_posix()
         if "/theme/" in rel or rel.endswith("/tests.rs") or rel.endswith("_tests.rs"):
             continue
@@ -585,11 +600,21 @@ def cmd_check(ctx: CliContext, out: str | None) -> int:
             "design_token_violations",
             f"Audit failed with {len(violations)} hardcoded UI literal(s).",
             EXIT_CHECK_FAILED,
-            suggestion="Replace literals with mise_app::theme tokens and re-run `mdsg --json check`.",
+            suggestion="Replace literals with mise_features::theme tokens and re-run `mdsg --json check`.",
             details={"scanned_files": scanned, "violations": violations},
         )
 
-    test_cmd = ["cargo", "test", "-p", "mise-app", "--offline"]
+    test_cmd = [
+        "cargo",
+        "test",
+        "-p",
+        "mise-features",
+        "-p",
+        "mise-desktop",
+        "-p",
+        "mise-mobile-shell",
+        "--offline",
+    ]
     ctx.info(f"running {' '.join(test_cmd)}")
     test_proc = subprocess.run(test_cmd, cwd=repo, capture_output=True, text=True)
     if test_proc.returncode != 0:
@@ -598,7 +623,7 @@ def cmd_check(ctx: CliContext, out: str | None) -> int:
             "unit_tests_failed",
             (test_proc.stderr or test_proc.stdout).strip(),
             EXIT_CHECK_FAILED,
-            suggestion="Fix failing `mise-app` tests and re-run `mdsg --json check`.",
+            suggestion="Fix failing UI/shell tests and re-run `mdsg --json check`.",
         )
 
     out_dir = (
@@ -611,9 +636,7 @@ def cmd_check(ctx: CliContext, out: str | None) -> int:
         "cargo",
         "run",
         "-p",
-        "mise-desktop",
-        "--example",
-        "render_audit",
+        "mise-visual-audit",
         "--offline",
         "--",
         str(out_dir),
@@ -652,7 +675,7 @@ def cmd_check(ctx: CliContext, out: str | None) -> int:
                 )
     data = {
         "audit": {"scanned_files": scanned, "violation_count": 0},
-        "tests": {"crate": "mise-app", "passed": True},
+        "tests": {"crates": ["mise-features", "mise-desktop", "mise-mobile-shell"], "passed": True},
         "screenshots": {
             "backend": backend,
             "output_dir": str(out_dir),
@@ -663,7 +686,7 @@ def cmd_check(ctx: CliContext, out: str | None) -> int:
     }
     c = ctx.out_color
     lines = [
-        f"{c.green('PASS')} mdsg check ({scanned} files audited, mise-app tests ok, {len(screenshots)} PNGs via {backend})"
+        f"{c.green('PASS')} mdsg check ({scanned} files audited, UI/shell tests ok, {len(screenshots)} PNGs via {backend})"
     ]
     for s in screenshots:
         lines.append(f"  {s['path']} ({s['width']}x{s['height']} @{s['scale']}x)")

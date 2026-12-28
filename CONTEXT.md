@@ -14,19 +14,24 @@
 
 ---
 
-## 2. 共享核心库 + 平台与应用壳（`crates/` + `packages/` + `apps/`）
+## 2. 共享核心库 + 共享 UI + 独立端壳与生态适配（`crates/` + `apps/` + `platforms/` + `tools/`）
 
 | 路径 / Crate | 核心职责 |
 | :--- | :--- |
-| `crates/core` (`mise-core`) | 纯领域模型（`Recipe`, `NutritionProfile`, `RecipeOrigin`, `IngredientLine`, `CookStep`, `Collection`, `CookLog`, `MediaAsset`, `CookSession`, `CookingTimer`, `RecipeDraft`, `Visibility`, `RecipeBundleManifest` v1/v2）、ISO 8601 时长、双态份量缩放、分数索引、HLC 与 `SyncTransport` trait、以及 Schema.org `Recipe` JSON-LD 双向映射与离线 JSON Schema Draft 2020-12 校验（单一真源嵌入 `docs/schemas/`） |
-| `crates/store` (`mise-store`) | 本地 SQLite 单一真源（`MiseStore` + v1→v2 无损增量迁移）、字段级 HLC-LWW 增量同步引擎（`sync/`）、内容寻址外部媒体存储与可达性 GC（`MediaStore`）、安全 `.mise` v1/v2 `RecipeBundle`（UTI `com.mise.recipe-bundle`，含路径/CRC-32/SHA-256 落库前校验与同源三态幂等/冲突转 `RecipeDraft`）、版权原创内置 `StarterPack`（一次装载、尊重用户删空与按需重载）与 Markdown 双向导入导出 |
-| `crates/kernel` (`mise-kernel`) | 无 UI `MiseKernelApp`（实现 `ironside_kernel::KernelApp`），承载全部状态机、JSON Schema Draft 2020-12 类型化 `Action`（含 `mise.validate_recipe_contract`、`mise.import_schema_org`、`mise.export_schema_org`、`mise.import_recipe_bundle`、`mise.export_recipe_bundle`、`mise.reload_starter_pack`、`mise.list_plugins`、`mise.invoke_plugin_tool`）、8 大语义族 `SemanticTree`、多 `CookSession` + 全局 `CookingTimer` 托盘，以及 `RecipeDraft` / `Approval` AI 写入守卫 |
-| `crates/plugins` (`mise-plugins`) | 复用 `ironside-plugins`（静态 Rust + 可选 `wasm-sandbox` Wasmtime Component Model / WIT 沙箱、默认拒绝 `CapabilityPolicy`、运行期撤权与异常/卸载自动幂等回收）与 `KernelPluginBridge`；注册 4 类契约化扩展点（`mise.importer`、`mise.transformer` 强制走 `RecipeDraft`、`mise.tool`、`mise.ui_slot` 3 个原生槽位），并交付官方 `CookLikeHOC` 参考导入插件（14 品类/`配料/`/品牌括号备注/时长正则/营养表/≤2048px 图片）与 3 个内置示例槽位插件 |
-| `crates/app` (`mise-app`) | 温暖编辑杂志风 UI 壳（Light / Warm Charcoal Dark 自适应）、真实本地 SQLite + `AgentKernel<MiseKernelApp>` + `MisePluginHost` 持久化启动引导、GPU 自绘浏览/详情/做菜/草稿审阅视图、手动导入 `.mise` 与重载 `StarterPack` 入口、3 个零 WebView 声明式插件槽位（`recipe_detail_footer` / `library_sidebar_tab` / `cook_session_overlay` + 可选 `island.declare` 原生岛）、统一 6 类 `.native()` 编辑表单与全局常驻计时托盘 |
-| `packages/ui` (`mise-ui`) | 与业务无关的公共通用 GPU 自绘控件库（20 个控件、65 项单测） |
-| `apps/cli` (`mise-cli`) | 独立命令行工具（避开 `jdx/mise` 冲突）：`doctor`、`schema export`、`validate`、`pack`、`import`、`export`、`plugins list|run` 与标准 **MCP `2026-07-28`** 服务端（`mise-cli mcp` 支持 stdio 与 Streamable HTTP `/mcp`，直连 `MiseKernelApp` 并在 `RecipeDraft` 审批守卫下协作） |
-| `apps/desktop` (`mise-desktop`) | macOS / 桌面原生启动入口（`WinitHost` + Metal GPU + AppKit `.native()`，默认打开真实本地 SQLite 持久化与首次 `StarterPack` 装载）：`cargo run -p mise-desktop` |
-| `apps/mobile/bridge` & `apps/mobile/ios` | 移动 `staticlib` C-ABI 桥接（零 `winit`/零 Web DOM，接入真实本地 SQLite 与 `MISE_DATA_DIR` 沙盒路径）+ iOS Xcode 工程（`MiseApp.xcodeproj` + `build-ios.sh` + `run-sim.sh` + CloudKit/OS Swift 适配器） |
+| `crates/core` (`mise-core`) | 纯领域模型（`Recipe`, `NutritionProfile`, `RecipeOrigin`, `IngredientLine`, `CookStep`, `Collection`, `CookLog`, `MediaAsset`, `CookSession`, `CookingTimer`, `RecipeDraft`, `Visibility`, `RecipeBundleManifest` v1/v2）、ISO 8601 时长、双态份量缩放、分数索引、HLC 与六边形端口 trait（`SyncTransport` / `AiProvider` / `PlatformCapabilities`），以及 Schema.org `Recipe` JSON-LD 双向映射与离线 JSON Schema Draft 2020-12 校验（单一真源嵌入 `docs/schemas/`）；保持零翻译/零 Fluent 依赖 |
+| `crates/i18n` (`mise-i18n`) | 业务层独立国际化基础设施（ADR-0011，零依赖 `mise-core`/`ironside-*`/UI）：基于 Project Fluent 管理编译期嵌入的 `zh-CN`/`en-US` `.ftl` 目录、BCP-47 语言协商与回退（兜底 `en-US`）、显式 `I18nContext`（含派生 `LayoutDir`）、轻量数字/日期/星期/烹饪时长格式化及全语言键/占位符契约测试 |
+| `crates/store` (`mise-store`) | 本地 SQLite 单一真源（`MiseStore` + v1→v3 无损增量迁移）、字段级 HLC-LWW 增量同步引擎与异步 outbox 桥（`sync/`）、内容寻址外部媒体存储与可达性 GC（`MediaStore`）、安全 `.mise` v1/v2 `RecipeBundle`（UTI `com.mise.recipe-bundle`）、版权原创内置 `StarterPack` 与 Markdown 双向导入导出 |
+| `crates/kernel` (`mise-kernel`) | 无 UI `MiseKernelApp`（实现 `ironside_kernel::KernelApp`），承载全部状态机、JSON Schema Draft 2020-12 类型化 `Action`、8 大语义族 `SemanticTree`、多 `CookSession` + 全局 `CookingTimer` 托盘，以及 `RecipeDraft` / `Approval` AI 写入守卫 |
+| `crates/plugins` (`mise-plugins`) | 复用 `ironside-plugins`（静态 Rust + 可选 `wasm-sandbox` Wasmtime Component Model / WIT 沙箱、默认拒绝 `CapabilityPolicy`、运行期撤权与异常/卸载自动幂等回收）与 `KernelPluginBridge`；注册 4 类契约化扩展点（`mise.importer`、`mise.transformer` 强制走 `RecipeDraft`、`mise.tool`、`mise.ui_slot` 3 个原生槽位），并交付官方 `CookLikeHOC` 参考导入插件与 3 个内置示例槽位插件 |
+| `crates/runtime` (`mise-runtime`) | 无头跨端应用运行时总控（ADR-0010）：统一解析数据目录、打开本地 SQLite 与 `StarterPack` 一次播种、组装 `AgentKernel<MiseKernelApp>` + `MisePluginHost` + `PlatformCapabilities`、统一人类 `Action` 写入命令、1s 计时器时钟步进以及面向原生生态（`AppIntents` / `CloudKitSyncTransport`）的窄 JSON 桥接（`dispatch_bridge_json`），由 Desktop / Mobile / CLI 共同复用 |
+| `crates/ui` (`mise-ui`) | 与业务无关的公共通用 GPU 自绘控件库（20 个控件、65 项单测） |
+| `crates/features` (`mise-features`) | 纯共享跨端业务 UI 积木（零端壳、零 `winit`、零 C-ABI）：温暖编辑杂志风 Design Tokens（`theme/`）、内置菜谱摄影与统一 `BitmapTextureRegistry` 构造（`media.rs`）、共享多列网格与双栏 Master-Detail 自适应积木（`adaptive.rs`）、基于 `MiseRuntime` 单一真源投影的视图状态（`state/`）以及全套业务视图（引导/周计划/采购清单/菜谱库/详情/沉浸做菜/6 类 `.native()` 表单/草稿审阅/收件箱与扫码同步/3 个声明式插件槽位） |
+| `apps/desktop` (`mise-desktop`) | macOS / 桌面原生应用与工作台壳（左侧常驻 Sidebar + 顶部工作区工具栏 + 2–3 列菜谱摄影网格 + Master-Detail 双栏切换 + `WinitHost` 自动同步内置菜谱纹理 + 编译期 `platform/{macos,other}.rs` Platform Slice）：`cargo run -p mise-desktop` |
+| `apps/mobile/shell` (`mise-mobile-shell`) | 移动端触控优先纯 Rust UI 壳（iPhone `< 600pt` Large Title + 固定底部 4-Tab 栏；iPad 横屏 `>= 600pt` 顶部胶囊导航 + 复用共享双栏 Master-Detail，零 `winit`、零 C-ABI 符号） |
+| `apps/mobile/ffi` (`mise-mobile-ffi`) | 移动 `staticlib` C-ABI 桥接（零 `winit`/零 Web DOM），导出 Ironside 渲染桥 + `mise_mobile_register` / `mise_mobile_set_viewport_width` / `mise_mobile_tick` / `mise_mobile_set_entitlement` / `mise_mobile_dispatch_bridge_json` / `mise_string_free` |
+| `apps/mobile/ios` & `platforms/apple/MiseAppleKit` | 极薄 iOS Xcode 启动壳（实时宽度回传适配 iPad 横屏/分屏、计时器步进、StoreKit 2 权益同步）+ 抽离为跨 iOS 16+ / macOS 13+ 本地 Swift Package 的 `MiseAppleKit`（`MiseAppleCapabilities`、`CloudKitSyncTransport`、`AppIntents` 与直连 SQLite 的真实 `MiseRustBridge`） |
+| `apps/cli` (`mise-cli`) | 独立命令行工具（复用 `mise-runtime`，避开 `jdx/mise` 冲突）：`doctor`、`schema export`、`validate`、`pack`、`import`、`export`、`plugins list|run` 与标准 **MCP `2026-07-28`** 服务端 |
+| `tools/visual-audit` (`mise-visual-audit`) | 独立无头 2x Retina 视觉审计截图渲染器，同时覆盖 `DesktopApp`、`MobileApp`（iPhone + iPad 横屏）Light/Dark 12 组场景 |
 
 ---
 
@@ -52,6 +57,17 @@
   - `06` 免费版类 X/Twitter 原生信息流广告位与 `Mise Pro` 权益门控（类型系统与测试双重守卫 **`CookSession` 与冷启动开屏永远零广告、零弹窗/插屏、清晰「推广」标识**）。
   - `07` 苹果双端原生能力桥接补齐（`MiseAppleCapabilities.swift` 新增 EventKit Reminders 导出与 StoreKit 2 Pro/Family Sharing 权益查询）及全工作区测试/行数/依赖树门禁通过。
 
+- **架构重构里程碑（ADR-0010，2026-12-28 完成验收）**：
+  - 将 `PlatformCapabilities` 下沉至 `crates/core`，抽出无头共享总控 `crates/runtime`（`mise-runtime`），统一 Desktop / Mobile / CLI 持久化启动、全部业务写入走 `AgentKernel` 单一真源、1s 计时器时钟与原生 `AppIntents`/CloudKit 同步桥；
+  - 将 `packages/ui` 迁入 `crates/ui`，原 `crates/app` 纯化为 `crates/features`（含共享多列网格与双栏 Master-Detail 自适应积木及统一内置菜谱纹理注册）；
+  - 物理拆分 `apps/desktop`（真实左侧常驻 Sidebar + 2–3 列菜谱摄影网格 + Master-Detail 双栏切换 + 补齐 Metal 纹理同步）与 `apps/mobile/{shell,ffi,ios}`（iPhone 底部 4-Tab + iPad 横屏双栏 Master-Detail + 实时宽度回传与计时器步进）；
+  - 抽离跨 iOS 16+ / macOS 13+ 本地 Swift Package `platforms/apple/MiseAppleKit`（`MiseAppleCapabilities`、`CloudKitSyncTransport`、`AppIntents` 与直连 SQLite 的 `MiseRustBridge`），并迁出独立 `tools/visual-audit` 同步升级 `mdsg` 覆盖全三端 UI 审计。
+
+- **业务层双语国际化（ADR-0011，`.scratch/v1-business-layer-i18n` Tickets `01`–`07`，已全量落地验收）**：
+  - 新增零依赖 `mise-core`/`ironside-*`/UI 的 `crates/i18n`（`mise-i18n`），基于 Project Fluent 管理编译期嵌入的 `zh-CN` / `en-US` `.ftl` 目录与键/占位符一致性契约测试；`mise-core` 与 `mise-kernel` 保持零翻译依赖。
+  - 通过 `PlatformCapabilities::preferred_locales()`（桌面接 `sys-locale`，Apple 经 `mise_mobile_set_preferred_locales` 注入 `Locale.preferredLanguages`）与设备级本地 `app_meta["device_locale"]` 实现「手动覆盖 → OS 协商 → 兜底 `en-US`」，不写入 `KitchenProfile`、不触发 HLC-LWW 同步。
+  - 交付双语原创 `.mise` v2 `StarterPack`（首次启动按协商语言播种，切语言零覆盖，重新导入按新语言转 `RecipeDraft`）、`ShoppingList` 动线/导出与计量单位解耦、`CookingTimer` 通知标题与原生广告标识本地化、内建 `MisePlugin` 3 槽位双语化、全量 `mise-ui`/桌面壳/移动壳/12 个业务视图 `.ftl` 迁移、`MiseAppleKit` `.xcstrings`（`en` / `zh-Hans`）以及 `tools/visual-audit` 19 组双语三端 2x Retina 审计截图。
+
 - **后续待办（详见 `docs/specs/product-strategy-and-roadmap.md` 第 9 节）**：
   - 真机联调与 TestFlight 打包：在真机 Xcode 工程完成 CloudKit Private DB 实测、StoreKit 2 沙盒购买与 `MiseAppleCapabilities.swift` 通用原生能力回馈至 `ironside`。
   - **延后路线图（V1.5 / V2.0+）**：跨 Apple ID 多人 `Household`（`CKShare`）、视频语音转写收录、其余四端（Win/Linux/Android/HarmonyOS）、去中心化 `.mise` 菜谱包索引、厨房免提交互（语音/Live Activity/Watch）。
@@ -61,7 +77,7 @@
 ## 4. 关键文档、公开入口与质量门禁
 
 - 术语表：[GLOSSARY.md](file:///Users/cyrus/codes/hubs/mise/GLOSSARY.md)
-- 架构决策：[docs/adr/](file:///Users/cyrus/codes/hubs/mise/docs/adr)（`0001`–`0009`）
+- 架构决策：[docs/adr/](file:///Users/cyrus/codes/hubs/mise/docs/adr)（`0001`–`0011`）
 - 规格与战略：[产品战略与路线图](file:///Users/cyrus/codes/hubs/mise/docs/specs/product-strategy-and-roadmap.md) · [V1](file:///Users/cyrus/codes/hubs/mise/docs/specs/v1-mise-foundation.md) · [V2](file:///Users/cyrus/codes/hubs/mise/docs/specs/v2-recipe-contracts-plugins-and-agents.md) · [公开菜谱包规范](file:///Users/cyrus/codes/hubs/mise/docs/specs/recipe-bundle-public-spec.md)
 - 权威 JSON Schema（Draft 2020-12 单一真源）：`docs/schemas/recipe.schema.json`、`docs/schemas/bundle-manifest.v2.schema.json`（配套正反例位于 `docs/examples/contracts/`）
 - 公开 Skills（均已软链至 `.agents/skills` 与 `.claude/skills`）：
@@ -71,7 +87,7 @@
 - 设计规范：[DESIGN.md](file:///Users/cyrus/codes/hubs/mise/docs/designs/DESIGN.md)
 - 质量门禁：
   ```bash
-  cargo fmt -p mise-core -p mise-store -p mise-kernel -p mise-plugins -p mise-app -p mise-cli -p mise-desktop -p mise-mobile-bridge -- --check
+  cargo fmt -p mise-core -p mise-i18n -p mise-store -p mise-kernel -p mise-plugins -p mise-runtime -p mise-ui -p mise-features -p mise-cli -p mise-desktop -p mise-mobile-shell -p mise-mobile-ffi -p mise-visual-audit -- --check
   cargo clippy --workspace --all-targets --offline -- -D warnings
   cargo test --workspace --offline
   ```
