@@ -1,0 +1,18 @@
+[package]
+name = "mise-i18n"
+description = "Business-layer internationalization infrastructure for Mise (Fluent + BCP-47 negotiation + lightweight formatters)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+fluent-bundle.workspace = true
+fluent-langneg.workspace = true
+unic-langid.workspace = true
+
+[dev-dependencies]
+fluent-syntax.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,35 @@
+# Shared UI controls and framework widget overrides
+
+widget-select-placeholder = 请选择...
+widget-search-placeholder = 搜索...
+widget-no-matches = 无匹配结果
+widget-close = 关闭
+widget-empty = (空)
+widget-pending-approval = 待人工审批
+widget-prev-month = 上个月
+widget-next-month = 下个月
+widget-color-red = 红
+widget-color-green = 绿
+widget-color-blue = 蓝
+widget-notebook-summary = 共 { $count } 条记录
+widget-notebook-empty-day = 当日暂无日程条目
+widget-notebook-month-aria = { $year }年{ $month }月活页月历
+widget-stage-open = 打开
+widget-stage-opened-collapse = 已拆封 · 收起
+widget-stage-opened = 已拆封
+widget-stage-preview = 预览态
+widget-ledger-add = 记一笔
+widget-filter-bar-aria = 筛选栏
+widget-qty-inc = 增加数量
+widget-qty-dec = 减少数量
+widget-qty-aria = 数量
+widget-scan-total = 总计
+widget-scan-hint = 正在识别单据字段…
+widget-scan-retake = 重拍/切换
+widget-scan-confirm = 确认保存
+widget-scan-switch-result = 切换至识别结果 ({ $pct })
+widget-scan-preview-hint = 点击预览查看结构化结果
+widget-strip-empty-day = { $date }暂无条目
+widget-back-chevron = ‹ 返回
+widget-back = 返回
+widget-day-suffix = { $day }日
