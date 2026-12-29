@@ -21,6 +21,8 @@ public final class MiseAppleCapabilities {
     private var sleepAssertionActive = false
     #endif
 
+    private var pendingAuthorizations: [String: UUID] = [:]
+
     public init() {}
 
     public func setScreenKeepAwake(_ enabled: Bool) {
@@ -45,25 +47,37 @@ public final class MiseAppleCapabilities {
         #endif
     }
 
-    public func scheduleTimerNotification(timerId: String, title: String, fireAfterSecs: TimeInterval) {
+    @MainActor public func scheduleTimerNotification(timerId: String, title: String, fireAfterSecs: TimeInterval, onFailure: @escaping () -> Void = {}) {
         let content = UNMutableNotificationContent()
-        content.title = NSLocalizedString("Mise Timer Complete", bundle: .module, comment: "Timer alert title")
+        #if SWIFT_PACKAGE
+        let locBundle: Bundle = .module
+        #else
+        let locBundle: Bundle = .main
+        #endif
+        content.title = NSLocalizedString("Mise Timer Complete", bundle: locBundle, comment: "Timer alert title")
         content.body = title
         content.sound = .default
 
-        let trigger = UNTimeIntervalNotificationTrigger(
-            timeInterval: max(1.0, fireAfterSecs),
-            repeats: false
-        )
-        let request = UNNotificationRequest(
-            identifier: "mise.timer.\(timerId)",
-            content: content,
-            trigger: trigger
-        )
-        UNUserNotificationCenter.current().add(request)
+        let deadline = ContinuousClock.now + .seconds(fireAfterSecs)
+        let token = UUID()
+        pendingAuthorizations[timerId] = token
+        Task { @MainActor in
+            let center = UNUserNotificationCenter.current()
+            let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) == true
+            guard self.pendingAuthorizations[timerId] == token else { return }
+            self.pendingAuthorizations.removeValue(forKey: timerId)
+            guard granted else { onFailure(); return }
+            let remaining = ContinuousClock.now.duration(to: deadline).components
+            let seconds = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
+            guard seconds > 0 else { return }
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false)
+            let request = UNNotificationRequest(identifier: "mise.timer.\(timerId)", content: content, trigger: trigger)
+            do { try await center.add(request) } catch { onFailure() }
+        }
     }
 
-    public func cancelTimerNotification(timerId: String) {
+    @MainActor public func cancelTimerNotification(timerId: String) {
+        pendingAuthorizations.removeValue(forKey: timerId)
         UNUserNotificationCenter.current().removePendingNotificationRequests(
             withIdentifiers: ["mise.timer.\(timerId)"]
         )
@@ -77,26 +91,29 @@ public final class MiseAppleCapabilities {
     ) {
         let store = EKEventStore()
         let commit: () -> Void = {
-            let calendar = store.defaultCalendarForNewReminders()
-            var saved = 0
-            for line in items {
-                let reminder = EKReminder(eventStore: store)
-                reminder.title = line
-                reminder.notes = listTitle
-                reminder.calendar = calendar
-                do {
-                    try store.save(reminder, commit: false)
-                    saved += 1
-                } catch {
-                    completion(.failure(error))
+            guard let calendar = store.defaultCalendarForNewReminders() else { completion(.failure(NSError(domain: "com.mise.reminders", code: 2))); return }
+            let filter = store.predicateForIncompleteReminders(
+                withDueDateStarting: nil, ending: nil, calendars: [calendar]
+            )
+            store.fetchReminders(matching: filter) { reminders in
+                guard let reminders else {
+                    completion(.failure(NSError(domain: "com.mise.reminders", code: 3)))
                     return
                 }
-            }
-            do {
-                try store.commit()
-                completion(.success(saved))
-            } catch {
-                completion(.failure(error))
+                var existing = Set(reminders.filter { $0.notes == listTitle }.compactMap { $0.title })
+                do {
+                    for line in items where existing.insert(line).inserted {
+                        let reminder = EKReminder(eventStore: store)
+                        reminder.title = line
+                        reminder.notes = listTitle
+                        reminder.calendar = calendar
+                        try store.save(reminder, commit: false)
+                    }
+                    try store.commit()
+                    completion(.success(items.count))
+                } catch {
+                    completion(.failure(error))
+                }
             }
         }
         if #available(iOS 17.0, macOS 14.0, *) {
@@ -125,10 +142,57 @@ public final class MiseAppleCapabilities {
     public func checkMiseProEntitlement(proProductIds: Set<String>) async -> (isPro: Bool, familyShared: Bool) {
         for await result in Transaction.currentEntitlements {
             guard case .verified(let tx) = result else { continue }
-            if proProductIds.contains(tx.productID), tx.revocationDate == nil {
+            if proProductIds.contains(tx.productID), tx.revocationDate == nil, !tx.isUpgraded, (tx.expirationDate.map { $0 > Date() } ?? true) {
                 return (true, tx.ownershipType == .familyShared)
             }
         }
         return (false, false)
+    }
+
+    /// Triggers subtle native tactile feedback for checklist toggles, step changes, and timer alerts.
+    public func triggerHaptic(style: String) {
+        #if os(iOS)
+        DispatchQueue.main.async {
+            switch style {
+            case "success":
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            case "warning":
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            case "selection":
+                UISelectionFeedbackGenerator().selectionChanged()
+            default:
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+        }
+        #endif
+    }
+
+    /// Initiates a StoreKit 2 purchase flow for an Annual or Lifetime Mise Pro product.
+    @available(iOS 15.0, macOS 12.0, *)
+    public func purchasePro(productId: String) async throws -> (purchased: Bool, familyShared: Bool) {
+        let products = try await Product.products(for: [productId])
+        guard let product = products.first else {
+            return (false, false)
+        }
+        let result = try await product.purchase()
+        switch result {
+        case .success(let verification):
+            if case .verified(let tx) = verification {
+                await tx.finish()
+                return (true, tx.ownershipType == .familyShared)
+            }
+            return (false, false)
+        case .userCancelled, .pending:
+            return (false, false)
+        @unknown default:
+            return (false, false)
+        }
+    }
+
+    /// Restores App Store purchases and re-evaluates active Mise Pro entitlements.
+    @available(iOS 15.0, macOS 12.0, *)
+    public func restorePurchases(proProductIds: Set<String>) async throws -> (isPro: Bool, familyShared: Bool) {
+        try await AppStore.sync()
+        return await checkMiseProEntitlement(proProductIds: proProductIds)
     }
 }

@@ -1,0 +1,352 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0). Leave empty to derive v<workspace-version>."
+        type: string
+        default: ""
+      ironside_repo:
+        description: "Sibling ironside repository (owner/repo)"
+        type: string
+        default: ""
+      ironside_ref:
+        description: "Sibling ironside git ref (branch, tag, or SHA)"
+        type: string
+        default: ""
+      draft:
+        description: "Create GitHub Release as a draft"
+        type: boolean
+        default: false
+      prerelease:
+        description: "Mark GitHub Release as a prerelease"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  IRONSIDE_REPO: ${{ inputs.ironside_repo || vars.IRONSIDE_REPO || 'Mt-Youya/ironside' }}
+  IRONSIDE_REF: ${{ inputs.ironside_ref || vars.IRONSIDE_REF || 'main' }}
+
+jobs:
+  verify:
+    name: Verify Release Gates & Resolve Version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    defaults:
+      run:
+        working-directory: mise
+    steps:
+      - name: Checkout mise
+        uses: actions/checkout@v4
+        with:
+          path: mise
+
+      - name: Checkout sibling ironside framework
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.IRONSIDE_REPO }}
+          ref: ${{ env.IRONSIDE_REF }}
+          path: ironside
+
+      - name: Resolve release tag & version
+        id: meta
+        run: |
+          WORKSPACE_VERSION="$(python3 -c 'import pathlib, re; m=re.search(r"^version\s*=\s*\"([^\"]+)\"", pathlib.Path("Cargo.toml").read_text(), re.M); print(m.group(1))')"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${{ inputs.tag }}" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="v${WORKSPACE_VERSION}"
+          fi
+          VERSION="${TAG#v}"
+          BASE_VERSION="${VERSION%%-*}"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${BASE_VERSION}" != "${WORKSPACE_VERSION}" ]]; then
+            echo "::error::Tag ${TAG} (base ${BASE_VERSION}) does not match Cargo.toml workspace version ${WORKSPACE_VERSION}"
+            exit 1
+          fi
+          IS_PRERELEASE="false"
+          if [[ "${{ inputs.prerelease }}" == "true" || "${TAG}" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "Release tag=${TAG}, version=${VERSION}, prerelease=${IS_PRERELEASE}"
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mise
+
+      - name: Install Linux desktop libs & software Vulkan driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev \
+            libvulkan1 \
+            libwayland-dev \
+            libx11-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            mesa-vulkan-drivers \
+            pkg-config
+
+      - name: Check formatting & architecture redlines
+        run: |
+          cargo fmt \
+            -p mise-core -p mise-i18n -p mise-store -p mise-kernel \
+            -p mise-plugins -p mise-runtime -p mise-ui -p mise-features \
+            -p mise-cli -p mise-desktop -p mise-mobile-shell \
+            -p mise-mobile-ffi -p mise-visual-audit -- --check
+          python3 -c 'import pathlib; bad=[(sum(1 for _ in p.open("rb")), str(p)) for root in ("crates","apps","tools") for p in sorted(pathlib.Path(root).glob("**/src/**/*.rs")) if sum(1 for _ in p.open("rb"))>500]; assert not bad, f"Files exceeding 500 lines: {bad}"'
+          ! grep -rn "module_inception\|#\[path" crates/ apps/ tools/
+          ! cargo tree -p mise-mobile-ffi --edges normal | grep -Eq "\b(winit|web-sys|wasm-bindgen|js-sys|wry)\b"
+
+      - name: Run Clippy & full workspace tests
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+
+  package-macos:
+    name: Package macOS Universal (.dmg + .app.zip + mise-cli)
+    needs: verify
+    runs-on: macos-14
+    defaults:
+      run:
+        working-directory: mise
+    steps:
+      - name: Checkout mise
+        uses: actions/checkout@v4
+        with:
+          path: mise
+
+      - name: Checkout sibling ironside framework
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.IRONSIDE_REPO }}
+          ref: ${{ env.IRONSIDE_REF }}
+          path: ironside
+
+      - name: Install Rust targets (Apple Silicon + Intel)
+        run: |
+          rustup show
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mise
+
+      - name: Build release binaries (aarch64 + x86_64)
+        run: |
+          cargo build --release -p mise-desktop -p mise-cli --target aarch64-apple-darwin
+          cargo build --release -p mise-desktop -p mise-cli --target x86_64-apple-darwin
+
+      - name: Import Apple Developer ID certificate (optional)
+        if: ${{ secrets.APPLE_CERT_P12_BASE64 != '' && secrets.APPLE_CERT_PASSWORD != '' }}
+        env:
+          CERT_B64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          CERT_PASS: ${{ secrets.APPLE_CERT_PASSWORD }}
+          KEYCHAIN_PASS: ${{ secrets.APPLE_KEYCHAIN_PASSWORD || 'mise-ci-temp-keychain' }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/mise-signing.keychain-db"
+          CERT_PATH="$RUNNER_TEMP/dev-id.p12"
+          echo "$CERT_B64" | base64 --decode > "$CERT_PATH"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security import "$CERT_PATH" -P "$CERT_PASS" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN"
+          rm -f "$CERT_PATH"
+
+      - name: Package macOS Universal .app, .dmg, .app.zip & mise-cli
+        env:
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY || '-' }}
+        run: |
+          bash apps/desktop/packaging/package-macos.sh \
+            --version "${{ needs.verify.outputs.version }}" \
+            --tag "${{ needs.verify.outputs.tag }}" \
+            --arch universal \
+            --skip-build \
+            --out-dir dist/macos
+
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: |
+            mise/dist/macos/*.dmg
+            mise/dist/macos/*.app.zip
+            mise/dist/macos/mise-cli-*.tar.gz
+          if-no-files-found: error
+
+  package-linux:
+    name: Package Linux x86_64 (.tar.gz)
+    needs: verify
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mise
+    steps:
+      - name: Checkout mise
+        uses: actions/checkout@v4
+        with:
+          path: mise
+
+      - name: Checkout sibling ironside framework
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.IRONSIDE_REPO }}
+          ref: ${{ env.IRONSIDE_REF }}
+          path: ironside
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mise
+
+      - name: Install Linux desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            pkg-config
+
+      - name: Build release binaries (Linux x86_64)
+        run: cargo build --release -p mise-desktop -p mise-cli
+
+      - name: Package Linux archives
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          mkdir -p dist/linux
+          APP_DIR="dist/linux/mise-${TAG}-linux-x86_64"
+          CLI_DIR="dist/linux/mise-cli-${TAG}-linux-x86_64"
+          mkdir -p "$APP_DIR" "$CLI_DIR"
+          cp target/release/mise target/release/mise-cli LICENSE README.md "$APP_DIR/"
+          cp assets/logo/symbol/mise-app-icon-color.png "$APP_DIR/mise.png"
+          cp target/release/mise-cli LICENSE README.md "$CLI_DIR/"
+          tar -C dist/linux -czf "dist/linux/mise-${TAG}-linux-x86_64.tar.gz" "mise-${TAG}-linux-x86_64"
+          tar -C dist/linux -czf "dist/linux/mise-cli-${TAG}-linux-x86_64.tar.gz" "mise-cli-${TAG}-linux-x86_64"
+
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: mise/dist/linux/*.tar.gz
+          if-no-files-found: error
+
+  package-windows:
+    name: Package Windows x86_64 (.zip)
+    needs: verify
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: mise
+        shell: pwsh
+    steps:
+      - name: Checkout mise
+        uses: actions/checkout@v4
+        with:
+          path: mise
+
+      - name: Checkout sibling ironside framework
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.IRONSIDE_REPO }}
+          ref: ${{ env.IRONSIDE_REF }}
+          path: ironside
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mise
+
+      - name: Build release binaries (Windows x86_64)
+        run: cargo build --release -p mise-desktop -p mise-cli
+
+      - name: Package Windows archives
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/windows | Out-Null
+          $appDir = "dist/windows/mise-$env:TAG-windows-x86_64"
+          $cliDir = "dist/windows/mise-cli-$env:TAG-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path $appDir, $cliDir | Out-Null
+          Copy-Item target/release/mise.exe, target/release/mise-cli.exe, LICENSE, README.md $appDir
+          Copy-Item target/release/mise-cli.exe, LICENSE, README.md $cliDir
+          Compress-Archive -Path $appDir -DestinationPath "dist/windows/mise-$env:TAG-windows-x86_64.zip" -Force
+          Compress-Archive -Path $cliDir -DestinationPath "dist/windows/mise-cli-$env:TAG-windows-x86_64.zip" -Force
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: mise/dist/windows/*.zip
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [verify, package-macos, package-linux, package-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all packaged artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-artifacts
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        working-directory: release-artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          IS_DRAFT: ${{ inputs.draft == true }}
+          IS_PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber *
+          else
+            FLAGS=(--repo "$GITHUB_REPOSITORY" --title "Mise ${TAG}" --generate-notes)
+            if [[ "$IS_DRAFT" == "true" ]]; then
+              FLAGS+=(--draft)
+            fi
+            if [[ "$IS_PRERELEASE" == "true" ]]; then
+              FLAGS+=(--prerelease)
+            fi
+            gh release create "$TAG" "${FLAGS[@]}" *
+          fi

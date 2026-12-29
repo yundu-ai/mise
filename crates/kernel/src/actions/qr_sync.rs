@@ -51,7 +51,14 @@ pub(super) fn try_dispatch(
 
 fn handle_validate(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
     let qr_uri = req_str(params, "qr_uri")?;
-    let now = app.next_timestamp_ms();
+    let now = if app._ephemeral_media_dir.is_some() {
+        app.next_timestamp_ms()
+    } else {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64
+    };
     let payload = QrSyncPayload::decode_and_verify(qr_uri, now).map_err(map_err)?;
     Ok(json!({
         "valid": true,
@@ -68,7 +75,14 @@ fn handle_join(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionE
         .get("device_name")
         .and_then(Value::as_str)
         .unwrap_or("Mise Device");
-    let now = app.next_timestamp_ms();
+    let now = if app._ephemeral_media_dir.is_some() {
+        app.next_timestamp_ms()
+    } else {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64
+    };
     let report = join_lan_qr_sync_session(
         qr_uri,
         device_name,

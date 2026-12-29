@@ -11,6 +11,7 @@ IRONSIDE_IOS_DIR="$ROOT_DIR/../ironside/platform-shells/ios"
 MODE="sim"
 PROFILE="debug"
 CARGO_PROFILE_FLAG=""
+CARGO_OFFLINE_FLAG="--offline"
 TARGET_PROFILE_DIR="debug"
 
 for arg in "$@"; do
@@ -20,7 +21,9 @@ for arg in "$@"; do
     --all) MODE="all" ;;
     --debug) PROFILE="debug"; CARGO_PROFILE_FLAG=""; TARGET_PROFILE_DIR="debug" ;;
     --release) PROFILE="release"; CARGO_PROFILE_FLAG="--release"; TARGET_PROFILE_DIR="release" ;;
-    *) echo "Usage: bash apps/mobile/ios/build-ios.sh [--sim|--device|--all] [--debug|--release]" >&2; exit 2 ;;
+    --online) CARGO_OFFLINE_FLAG="" ;;
+    --offline) CARGO_OFFLINE_FLAG="--offline" ;;
+    *) echo "Usage: bash apps/mobile/ios/build-ios.sh [--sim|--device|--all] [--debug|--release] [--offline|--online]" >&2; exit 2 ;;
   esac
 done
 
@@ -35,11 +38,14 @@ cd "$ROOT_DIR"
 
 for t in "${TARGETS[@]}"; do
   echo "==> Building mise-mobile-ffi ($PROFILE) for $t..."
+  CARGO_ARGS=(build -p mise-mobile-ffi --target "$t")
   if [[ -n "$CARGO_PROFILE_FLAG" ]]; then
-    cargo build -p mise-mobile-ffi "$CARGO_PROFILE_FLAG" --target "$t" --offline
-  else
-    cargo build -p mise-mobile-ffi --target "$t" --offline
+    CARGO_ARGS+=("$CARGO_PROFILE_FLAG")
   fi
+  if [[ -n "$CARGO_OFFLINE_FLAG" ]]; then
+    CARGO_ARGS+=("$CARGO_OFFLINE_FLAG")
+  fi
+  cargo "${CARGO_ARGS[@]}"
 done
 
 echo "==> Staging headers and creating MiseCore.xcframework..."
@@ -55,8 +61,14 @@ cat > "$HEADERS_DIR/MiseBridge.h" <<'EOF'
 extern "C" {
 #endif
 void mise_mobile_register(void);
+void mise_mobile_platform_event(const char *json);
+void mise_mobile_load_covers(IronsideAppHandle *handle);
 void mise_mobile_set_viewport_width(float logical_width);
+void mise_mobile_set_safe_area(float top, float bottom);
+void mise_mobile_set_screen(int32_t tab_index);
+int32_t mise_mobile_active_tab(void);
 bool mise_mobile_tick(uint64_t dt_ms);
+void mise_mobile_set_preferred_locales(const char *locales_csv_utf8);
 void mise_mobile_set_entitlement(bool is_pro, bool family_shared);
 char *mise_mobile_dispatch_bridge_json(const char *request_utf8);
 void mise_string_free(char *ptr);

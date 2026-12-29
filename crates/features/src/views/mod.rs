@@ -1,5 +1,45 @@
 //! Pure shared business feature views (Desktop & Mobile navigation chrome live in their own shells).
 
+// Android has no native view embedder, so use engine-drawn controls there.
+#[cfg(not(target_os = "android"))]
+pub(super) trait PlatformNative: Sized {
+    fn platform_native(self) -> Self;
+}
+
+#[cfg(not(target_os = "android"))]
+macro_rules! impl_platform_native {
+    ($($ty:ty),+ $(,)?) => {
+        $(
+            impl PlatformNative for $ty {
+                fn platform_native(self) -> Self {
+                    self.native()
+                }
+            }
+        )+
+    };
+}
+
+#[cfg(not(target_os = "android"))]
+impl_platform_native!(
+    ironside_widget::TextInput,
+    ironside_widget::NumberInput,
+    ironside_widget::DatePicker,
+    ironside_widget::Select,
+    ironside_widget::Switch,
+    ironside_widget::SearchBar,
+    ironside_widget::MediaPicker
+);
+
+#[cfg(target_os = "android")]
+pub(super) trait PlatformNative: Sized {
+    fn platform_native(self) -> Self {
+        self
+    }
+}
+
+#[cfg(target_os = "android")]
+impl<T> PlatformNative for T {}
+
 mod capture_sync;
 mod cooking;
 mod detail;
@@ -9,6 +49,7 @@ mod library;
 mod meal_plan;
 mod native_ad;
 mod onboarding;
+mod paywall;
 mod plugins;
 mod shopping;
 mod tray;
@@ -24,10 +65,14 @@ pub use cooking::cook_session_view;
 pub use detail::{detail_view, detail_view_embedded};
 pub use drafts::draft_review_view;
 pub use editor::recipe_editor_view;
-pub use library::{library_master_detail_view, library_view};
+pub use library::{
+    collection_filter_row, library_feed, library_master_detail_view, library_search_bar,
+    library_view,
+};
 pub use meal_plan::meal_plan_view;
 pub use native_ad::native_ad_card;
 pub use onboarding::onboarding_screen;
+pub use paywall::paywall_view;
 pub use plugins::render_ui_slot_panel;
 pub use shopping::shopping_list_view;
 pub use tray::global_timer_tray;
@@ -66,5 +111,6 @@ pub fn render_screen_content(
         MiseScreen::MealPlan => meal_plan_view(sig, snap, palette, layout),
         MiseScreen::Shopping => shopping_list_view(sig, snap, palette, layout),
         MiseScreen::InboxSync => inbox_and_sync_view(sig, snap, palette, layout),
+        MiseScreen::Paywall => paywall_view(sig, snap, palette, layout),
     }
 }

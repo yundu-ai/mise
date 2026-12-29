@@ -13,7 +13,6 @@ use mise_core::{
     MediaId, MiseError, QrSyncPayload, SyncEntityKind, SyncFieldOp,
 };
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use crate::{MediaStore, MiseStore, storage_err};
 use crypto::{read_sealed_frame, write_sealed_frame};
@@ -46,7 +45,9 @@ impl LanQrSyncHost {
         })?;
         let local_addr = listener.local_addr().map_err(storage_err)?.to_string();
         let session_id = uuid::Uuid::now_v7().to_string();
-        let key = derive_ephemeral_key(&session_id, &local_addr, now_ms);
+        let mut key = [0u8; 32];
+        getrandom::fill(&mut key).map_err(storage_err)?;
+        listener.set_nonblocking(true).map_err(storage_err)?;
         let payload = QrSyncPayload::new(
             session_id,
             local_addr,
@@ -80,13 +81,29 @@ impl LanQrSyncHost {
                 "QR sync host session expired".into(),
             ));
         }
-        let (mut stream, _) = self
-            .listener
-            .accept()
-            .map_err(|e| MiseError::Storage(format!("LAN sync accept failed: {e}")))?;
+        let deadline = std::time::Instant::now()
+            + Duration::from_millis(self.payload.expires_at_ms.saturating_sub(now_ms).max(0) as u64);
+        let mut stream = loop {
+            if std::time::Instant::now() >= deadline {
+                return Err(MiseError::PermissionDenied("Pairing expired".into()));
+            }
+            match self.listener.accept() {
+                Ok((socket, _)) => break socket,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(50))
+                }
+                Err(e) => return Err(storage_err(e)),
+            }
+        };
+        stream.set_nonblocking(false).map_err(storage_err)?;
         let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
         let _ = stream.set_write_timeout(Some(Duration::from_secs(15)));
 
+        if read_sealed_frame(&mut stream, &self.key, 0)? != self.payload.session_id.as_bytes()
+            || std::time::Instant::now() >= deadline
+        {
+            return Err(MiseError::PermissionDenied("Pairing failed".into()));
+        }
         let outgoing = build_envelope(&self.payload.device_name, store, media)?;
         let sent_ops = outgoing.ops.len();
         let out_bytes = serde_json::to_vec(&outgoing).map_err(storage_err)?;
@@ -98,6 +115,10 @@ impl LanQrSyncHost {
         let (applied_ops, transferred_media) =
             apply_envelope(store, media, clock, now_ms, &incoming)?;
 
+        write_sealed_frame(&mut stream, &self.key, 3, b"stored")?;
+        if read_sealed_frame(&mut stream, &self.key, 4)? != b"stored" {
+            return Err(storage_err("Missing receipt"));
+        }
         Ok(DeviceSyncReport {
             session_id: self.payload.session_id.clone(),
             peer_device_name: incoming.device_name,
@@ -122,15 +143,19 @@ pub fn join_lan_qr_sync_session(
 ) -> Result<DeviceSyncReport, MiseError> {
     let payload = QrSyncPayload::decode_and_verify(qr_uri, now_ms)?;
     let key = payload.decode_key_bytes()?;
-    let mut stream = TcpStream::connect(&payload.host_addr).map_err(|e| {
-        MiseError::Storage(format!(
-            "无法直连局域网主机 `{}`（{e}）。请确认两台设备在同一 Wi-Fi，或改用 `.mise` 菜谱包 AirDrop/文件互传。",
-            payload.host_addr
-        ))
-    })?;
+    let address = payload
+        .host_addr
+        .parse::<std::net::SocketAddrV4>()
+        .map_err(storage_err)?;
+    if !(address.ip().is_private() || address.ip().is_loopback() || address.ip().is_link_local()) {
+        return Err(MiseError::PermissionDenied("Local address required".into()));
+    }
+    let mut stream =
+        TcpStream::connect_timeout(&address.into(), Duration::from_secs(6)).map_err(storage_err)?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(15)));
 
+    write_sealed_frame(&mut stream, &key, 0, payload.session_id.as_bytes())?;
     let in_bytes = read_sealed_frame(&mut stream, &key, 1)?;
     let incoming: SyncSnapshotEnvelope = serde_json::from_slice(&in_bytes).map_err(storage_err)?;
 
@@ -141,6 +166,10 @@ pub fn join_lan_qr_sync_session(
 
     let (applied_ops, transferred_media) = apply_envelope(store, media, clock, now_ms, &incoming)?;
 
+    if read_sealed_frame(&mut stream, &key, 3)? != b"stored" {
+        return Err(storage_err("Missing receipt"));
+    }
+    write_sealed_frame(&mut stream, &key, 4, b"stored")?;
     Ok(DeviceSyncReport {
         session_id: payload.session_id,
         peer_device_name: incoming.device_name,
@@ -187,14 +216,16 @@ fn apply_envelope(
             transferred_media += 1;
         }
     }
-    let mut applied_ops = 0usize;
-    for op in &incoming.ops {
-        clock.observe(&op.hlc, now_ms);
-        if store.apply_op_lww(op)? {
-            applied_ops += 1;
+    store.atomic(|| {
+        let mut applied_ops = 0usize;
+        for op in &incoming.ops {
+            clock.observe(&op.hlc, now_ms);
+            if store.apply_op_lww(op)? {
+                applied_ops += 1;
+            }
         }
-    }
-    Ok((applied_ops, transferred_media))
+        Ok((applied_ops, transferred_media))
+    })
 }
 
 fn export_all_sync_field_ops(store: &MiseStore) -> Result<Vec<SyncFieldOp>, MiseError> {
@@ -239,19 +270,6 @@ fn export_all_sync_field_ops(store: &MiseStore) -> Result<Vec<SyncFieldOp>, Mise
         });
     }
     Ok(ops)
-}
-
-fn derive_ephemeral_key(session_id: &str, addr: &str, now_ms: i64) -> [u8; 32] {
-    let mut h = Sha256::new();
-    h.update(b"mise-qr-ephemeral-key-v1");
-    h.update(session_id.as_bytes());
-    h.update(addr.as_bytes());
-    h.update(now_ms.to_be_bytes());
-    h.update(uuid::Uuid::new_v4().as_bytes());
-    let digest = h.finalize();
-    let mut out = [0u8; 32];
-    out.copy_from_slice(&digest);
-    out
 }
 
 #[allow(dead_code)]

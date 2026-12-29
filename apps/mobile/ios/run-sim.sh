@@ -26,6 +26,13 @@ if [[ -z "$DEVICE_ID" ]]; then
   DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next((x["udid"] for r,vs in d.items() if "iOS" in r for x in vs if "iPhone" in x.get("name","")), ""))')"
   xcrun simctl boot "$DEVICE_ID"
 fi
-open -a /Applications/Xcode.app/Contents/Developer/Applications/Simulator.app
+open -a Simulator || echo "Simulator UI unavailable, continuing with simctl"
 xcrun simctl install "$DEVICE_ID" "$APP_BUNDLE"
-xcrun simctl launch "$DEVICE_ID" com.mise.app
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_BUNDLE/Info.plist")"
+ROOT="$(cd "$IOS_DIR/../../.." && pwd)"
+PACK="$ROOT/CookLikeHOC.mise"
+if [[ -f "$PACK" ]]; then
+  DATA="$(xcrun simctl get_app_container "$DEVICE_ID" "$BUNDLE_ID" data)/Library/Application Support/Mise"
+  cargo run --manifest-path "$ROOT/Cargo.toml" -p mise-cli -- import "$PACK" --data-dir "$DATA" --source-label CookLikeHOC
+fi
+xcrun simctl launch "$DEVICE_ID" "$BUNDLE_ID"

@@ -45,7 +45,7 @@ meal-meta-line =
        *[other] { $duration } · { $servings } servings
     }
 meal-start-cooking = Start Cooking
-meal-weekly-heading = This Week's Dinners
+meal-weekly-heading = Planned Meals
 meal-add-btn = + Plan
 meal-empty-title = Nothing planned yet
 meal-empty-desc = Tap "+ Plan" above or browse your library to schedule dinners.
@@ -73,6 +73,10 @@ shopping-empty-desc = Plan meals in Today and Mise will merge matching ingredien
 shopping-empty-cta = Plan this week
 
 # Library
+library-more = Show more recipes
+library-categories = More ▾
+library-collapse = Collapse ▴
+cover-generated = AI image
 library-all-chip = All { $count }
 library-empty-title = Your cookbook is empty
 library-empty-desc = Paste a link or import a .mise bundle in Inbox to add your first recipe.
@@ -93,6 +97,7 @@ library-quick-tonight = + Tonight
 # Recipe Detail
 detail-empty-selection = Select a recipe to inspect
 detail-meta-summary = { $duration } · { $ingredients } ingredients · { $steps } steps
+detail-unspecified = See steps
 detail-add-tonight = Add to Tonight
 detail-ingredients-heading = Ingredients
 detail-steps-heading = Steps
@@ -106,6 +111,7 @@ cook-exit = Exit
 cook-step-progress = Step { $current } of { $total }
 cook-step-ready = Ready to plate and serve!
 cook-timer-running = Running · { $label }
+cook-ingredients-strip = Ingredients · { $servings } servings
 cook-finish = Finish Cooking
 cook-finished-banner = Dish complete — enjoy!
 cook-prev-step = Previous Step
@@ -120,45 +126,38 @@ editor-field-servings = Base Servings
 editor-field-notes = Editorial Notes
 editor-field-notes-ph = Prep notes, flavor balance, or storage tips...
 editor-section-prefs = Schedule & Kitchen Preferences
-editor-prefs-footer = All fields bind directly to native OS controls and sync offline via SQLite.
+editor-prefs-footer = Saved recipes are available offline on this device.
 editor-field-date = Cook Date
 editor-field-visibility = Visibility
-editor-vis-private = Private (Personal Library)
+editor-vis-private = Private
 editor-vis-unlisted = Unlisted (Link Only)
 editor-vis-public = Public (Community)
 editor-field-keep-awake = Keep Screen Awake
 editor-keep-awake-switch = Keep screen awake while cooking
 
 # Draft Review (AI RecipeDraft studio)
-draft-preview-eyebrow = AI CHEF PREVIEW
-draft-preview-title = Miso Butter Salmon
-draft-preview-meta = 200°C · 14 min · 2 servings
-draft-phase-status = Balancing miso glaze...
-draft-replay-aurora = Replay Aurora
-draft-reveal-preview = Reveal Draft Preview
-draft-scan-eyebrow = HANDWRITTEN RECIPE
-draft-scan-sample = White Miso · 2 tbsp\nUnsalted Butter · 20 g\nSalmon Fillet · 320 g
-draft-scan-status = Detected
-draft-empty-list = No pending AI drafts — your cookbook is up to date.
-draft-check-ingredients = Ingredients parsed with original units intact,
-draft-check-cow = live cookbook untouched (CoW guard),
-draft-check-ready = ready for chef approval.
+draft-empty-list = No drafts to review.
 draft-sheet-title = Draft: { $title }
 draft-badge-ai = AI Proposal
 draft-allergen-warning = Allergen Check: Review peanuts, shellfish, dairy, and gluten before saving.
 draft-proposed-by = Proposed by { $by } · { $rationale }
 draft-accept = Accept to Library
 draft-discard = Discard
-draft-confirm-safety = Confirm Safety Check
 
 # Inbox, LAN QR Sync & Device Language Settings
+library-search-ph = Search recipes, ingredients, or tags...
+library-search-clear = Clear
 inbox-card-title = Recipe Inbox
-inbox-card-desc = Paste notes, public recipe URLs, or screenshots into pending drafts. Standard JSON-LD pages parse with zero AI cost.
-inbox-view-drafts = Review Pending Drafts
-sync-card-title = LAN QR Device Sync
-sync-card-desc = Scan from your Mac to transfer KitchenProfile, recipes, history, and media over encrypted local Wi-Fi alongside iCloud sync.
-sync-generate-qr = Generate Sync QR Code
-sync-qr-ready-banner = LAN encrypted sync session ready (120s TTL). Share a .mise bundle if Wi-Fi blocks direct connections.
+inbox-card-desc = Paste a recipe, then review the ingredients and steps.
+inbox-input-ph = Paste a recipe URL or recipe text here...
+inbox-submit-btn = Parse into Draft
+inbox-scan-photo = Scan Photo / Screenshot
+inbox-photo-ready-banner = System photo picker ready — selected recipe photos will extract into a pending draft.
+inbox-empty-input = Paste a recipe link or text first.
+inbox-view-drafts = Review Drafts
+sync-card-title = Local QR Sync
+sync-card-desc = On the same Wi-Fi, scan the Mac code with your phone. Only connect your own devices. Both will exchange sync history and images.
+sync-generate-qr = Show Sync QR
 sync-import-bundle = Import .mise Bundle
 sync-reload-starter = Reload StarterPack
 lang-card-title = Language (This Device Only)
@@ -175,3 +174,86 @@ plugin-native-island = NATIVE ISLAND
 # Native ad card & timer tray
 ad-pro-activated-banner = Mise Pro enabled — ads removed everywhere.
 tray-timer-running = Timer
+
+nav-paywall = Mise Pro
+onboarding-eyebrow = YOUR PRIVATE KITCHEN OS
+sidebar-pro-title = Upgrade to Pro
+sidebar-pro-desc = Purchase sharing does not enable collaborative editing.
+sidebar-pro-active = Mise Pro Active
+paywall-badge = Mise Pro
+paywall-title = Cook with calm, every single evening
+paywall-subtitle = Remove sponsored cards and focus on cooking.
+paywall-feat-noads-title = 100% Ad-Free Kitchen
+paywall-feat-noads-desc = Remove every sponsored card across your library and shopping list.
+paywall-plan-annual-title = Annual Plan
+paywall-plan-annual-badge = Annual
+paywall-plan-annual-note = Renews yearly. Cancel in system settings.
+paywall-plan-lifetime-title = Lifetime Unlock
+paywall-plan-lifetime-badge = One-time
+paywall-plan-lifetime-note = One purchase, no automatic renewal.
+paywall-cta-annual = Subscribe annually
+paywall-cta-lifetime = Unlock Lifetime Pro
+paywall-restore = Restore Purchases
+paywall-close = Not now
+paywall-legal-note = Purchases and shared recipe editing are separate.
+paywall-unlocked-banner = Welcome to Mise Pro
+
+meal-schedule = Schedule
+
+meal-save = Save meal
+
+meal-remove = Remove meal
+
+meal-swap = Select recipe
+
+editor-check-content = Add ingredients and steps. Check that quantities are positive.
+
+editor-lines = One ingredient per line, e.g. Flour | 200 g or Salt | to taste. One step per line.
+
+editor-ingredients = Ingredients
+
+editor-steps = Steps
+
+draft-edit = Review and edit
+
+draft-source = Original text
+
+share-copied = List copied. Paste it into a message.
+
+shopping-share = Share list
+
+export-pending = Saving reminders…
+
+export-failed = Could not save. Check permissions or share the list.
+
+export-done = Saved to Reminders.
+
+store-empty = No active purchases found.
+
+store-incomplete = Purchase not completed.
+
+store-error = Store unavailable. Try again later.
+
+notification-error = Notification unavailable. Keep the app open.
+
+ocr-error = No text recognized. Try a clearer image.
+
+store-unavailable = No products available. You can still restore purchases.
+
+store-busy = Waiting for the store…
+
+pair-wait = Scan within two minutes using your own device.
+
+pair-failed = Sync not confirmed. Pair again on the same network.
+
+pair-done = Both devices confirmed sync.
+
+pair-scan = Scan Mac code
+
+pair-busy = Pairing…
+
+store-read-error = Cannot open the library. Check disk space and permissions, then restart.
+
+write-failed-retry = Could not complete the action. Check local storage and try again.
+
+share-error = Could not open the share sheet. Try again.

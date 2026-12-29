@@ -9,6 +9,7 @@ mod media;
 mod profile;
 #[cfg(test)]
 mod profile_tests;
+mod projection;
 mod recipes;
 mod schema;
 mod shopping;
@@ -57,6 +58,14 @@ impl MiseStore {
         let store = Self { conn };
         store.configure_and_migrate()?;
         Ok(store)
+    }
+
+    /// Commit a domain change and its dependent projections together, including sync outbox rows.
+    pub fn atomic<T>(&self, write: impl FnOnce() -> Result<T, MiseError>) -> Result<T, MiseError> {
+        let transaction = self.conn.unchecked_transaction().map_err(storage_err)?;
+        let value = write()?;
+        transaction.commit().map_err(storage_err)?;
+        Ok(value)
     }
 
     pub(crate) fn conn(&self) -> &Connection {

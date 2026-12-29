@@ -1,4 +1,5 @@
-//! Core tactile controls and structural hairline borders shared by Desktop and Mobile shells.
+//! Core tactile controls, soft-glass chrome buttons, and subtle hairline dividers shared
+//! across Desktop and Mobile shells.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -12,15 +13,15 @@ use ironside_core::style::{
     LayoutMode, StateStyle, Style,
 };
 
-use crate::icons::{MiseIcon, icon_node};
-use crate::theme::{ControlSize, EditorialPalette, Motion, Radius, Space, Typography};
+use crate::icons::{MiseIcon, mise_icon_node};
+use crate::theme::{
+    ControlSize, EditorialPalette, Elevation, Material, Motion, Radius, Space, Typography,
+};
 
 /// Maximum logical pointer drift (in pt) allowed between pointer-down and pointer-up to still
 /// count as a deliberate tap instead of a scroll/drag gesture.
 const TAP_SLOP_PT: f32 = 10.0;
 
-/// Attaches a scroll-safe tap handler: arms on `Down`, disarms on `Cancel`/`Leave` or drift
-/// exceeding `TAP_SLOP_PT`, and fires `on_tap` ONLY on `Up` so mobile scrolling never misfires.
 fn attach_tap_handler(ctx: &mut BuildContext, on_tap: Rc<dyn Fn()>) {
     let down_pos: Rc<Cell<Option<(f32, f32)>>> = Rc::new(Cell::new(None));
     ctx.on_event(move |ev: &Event| {
@@ -106,7 +107,7 @@ impl Component for TapBox {
     }
 }
 
-/// Full-width thumb-zone primary CTA button (50pt tall, large rounded corners).
+/// Full-width thumb-zone primary CTA button (48pt tall, pill-like large rounded corners + glow).
 pub struct PrimaryCta;
 
 impl PrimaryCta {
@@ -117,6 +118,7 @@ impl PrimaryCta {
         on_tap: impl Fn() + 'static,
     ) -> WidgetNode {
         let label = label.into();
+        let palette = EditorialPalette::from_current_theme();
         TapBox::node(
             move || WidgetNode::text(label.clone()).with_style(Typography::TITLE_SM.with_color(fg)),
             Style {
@@ -127,11 +129,16 @@ impl PrimaryCta {
                     gap: Space::XS,
                 })),
                 background_color: Some(bg),
+                box_shadow: Some(Elevation::accent_cta(palette)),
                 corner_radius: Some(Radius::LG),
                 padding: Some(Insets::new(Space::SM, Space::LG, Space::SM, Space::LG)),
                 min_height: Some(ControlSize::PRIMARY_CTA_HEIGHT),
                 width_percent: Some(100.0),
                 states: Some(Box::new(StateStyle {
+                    hovered: Style {
+                        opacity: Some(0.95),
+                        ..Style::empty()
+                    },
                     pressed: Style {
                         transform: Some(Transform::scale(Motion::PRESS_SCALE, Motion::PRESS_SCALE)),
                         opacity: Some(Motion::PRESS_OPACITY),
@@ -146,14 +153,15 @@ impl PrimaryCta {
     }
 }
 
-/// Tactile pill button meeting Apple HIG 44pt minimum hit target (48pt in kitchen focus mode).
+/// Tactile button or filter chip meeting Apple HIG 44pt minimum hit target (48pt in kitchen mode).
 pub struct TapPill {
     label: String,
-    icon: Option<MiseIcon>,
     bg: Color,
     fg: Color,
     border: Option<Color>,
+    corner_radius: f32,
     min_height: f32,
+    glass: bool,
     on_tap: Rc<dyn Fn()>,
 }
 
@@ -166,11 +174,12 @@ impl TapPill {
     ) -> WidgetNode {
         WidgetNode::component(Self {
             label: label.into(),
-            icon: None,
             bg,
             fg,
             border: None,
+            corner_radius: Radius::MD,
             min_height: ControlSize::TOUCH_MIN_HEIGHT,
+            glass: false,
             on_tap: Rc::new(on_tap),
         })
     }
@@ -184,11 +193,69 @@ impl TapPill {
     ) -> WidgetNode {
         WidgetNode::component(Self {
             label: label.into(),
-            icon: None,
             bg,
             fg,
             border: Some(border),
+            corner_radius: Radius::MD,
             min_height: ControlSize::TOUCH_MIN_HEIGHT,
+            glass: false,
+            on_tap: Rc::new(on_tap),
+        })
+    }
+
+    /// Pill-shaped filter chip reserved for selection toggles.
+    pub fn chip(
+        label: impl Into<String>,
+        bg: Color,
+        fg: Color,
+        on_tap: impl Fn() + 'static,
+    ) -> WidgetNode {
+        WidgetNode::component(Self {
+            label: label.into(),
+            bg,
+            fg,
+            border: None,
+            corner_radius: Radius::PILL,
+            min_height: ControlSize::TOUCH_MIN_HEIGHT,
+            glass: false,
+            on_tap: Rc::new(on_tap),
+        })
+    }
+
+    /// Translucent frosted-glass pill for filter chips and floating photo overlays.
+    pub fn chip_outlined(
+        label: impl Into<String>,
+        bg: Color,
+        fg: Color,
+        border: Color,
+        on_tap: impl Fn() + 'static,
+    ) -> WidgetNode {
+        WidgetNode::component(Self {
+            label: label.into(),
+            bg,
+            fg,
+            border: Some(border),
+            corner_radius: Radius::PILL,
+            min_height: ControlSize::TOUCH_MIN_HEIGHT,
+            glass: true,
+            on_tap: Rc::new(on_tap),
+        })
+    }
+
+    /// Smoked dark glass action pill floating directly over dish photography.
+    pub fn photo_glass(
+        label: impl Into<String>,
+        palette: EditorialPalette,
+        on_tap: impl Fn() + 'static,
+    ) -> WidgetNode {
+        WidgetNode::component(Self {
+            label: label.into(),
+            bg: palette.surface_glass_dark,
+            fg: palette.photo_ink,
+            border: Some(palette.glass_border),
+            corner_radius: Radius::PILL,
+            min_height: ControlSize::TOUCH_MIN_HEIGHT,
+            glass: true,
             on_tap: Rc::new(on_tap),
         })
     }
@@ -201,50 +268,12 @@ impl TapPill {
     ) -> WidgetNode {
         WidgetNode::component(Self {
             label: label.into(),
-            icon: None,
             bg,
             fg,
             border: None,
+            corner_radius: Radius::LG,
             min_height: ControlSize::COOK_ACTION_HEIGHT,
-            on_tap: Rc::new(on_tap),
-        })
-    }
-
-    /// Outlined pill with a vector icon leading the label (font-independent on every platform).
-    pub fn outlined_with_icon(
-        icon: MiseIcon,
-        label: impl Into<String>,
-        bg: Color,
-        fg: Color,
-        border: Color,
-        on_tap: impl Fn() + 'static,
-    ) -> WidgetNode {
-        WidgetNode::component(Self {
-            label: label.into(),
-            icon: Some(icon),
-            bg,
-            fg,
-            border: Some(border),
-            min_height: ControlSize::TOUCH_MIN_HEIGHT,
-            on_tap: Rc::new(on_tap),
-        })
-    }
-
-    /// Tall kitchen-mode action pill with a vector icon leading the label.
-    pub fn cook_action_with_icon(
-        icon: MiseIcon,
-        label: impl Into<String>,
-        bg: Color,
-        fg: Color,
-        on_tap: impl Fn() + 'static,
-    ) -> WidgetNode {
-        WidgetNode::component(Self {
-            label: label.into(),
-            icon: Some(icon),
-            bg,
-            fg,
-            border: None,
-            min_height: ControlSize::COOK_ACTION_HEIGHT,
+            glass: false,
             on_tap: Rc::new(on_tap),
         })
     }
@@ -258,24 +287,21 @@ impl Component for TapPill {
             color,
             style: BorderStyle::Solid,
         });
-        let mut children = Vec::with_capacity(2);
-        if let Some(icon) = self.icon {
-            children.push(icon_node(icon, self.fg, 18.0));
-        }
-        children.push(
+        WidgetNode::container(vec![
             WidgetNode::text(self.label.clone())
                 .with_style(Typography::CALLOUT_STRONG.with_color(self.fg)),
-        );
-        WidgetNode::container(children).with_style(Style {
+        ])
+        .with_style(Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
                 direction: FlexDirection::Row,
                 main_align: FlexAlign::Center,
                 cross_align: FlexAlign::Center,
-                gap: if self.icon.is_some() { Space::XS } else { 0.0 },
+                gap: 0.0,
             })),
             background_color: Some(self.bg),
             border,
-            corner_radius: Some(Radius::PILL),
+            backdrop_blur: self.glass.then_some(Material::BLUR_GLASS),
+            corner_radius: Some(self.corner_radius),
             padding: Some(ControlSize::PILL_PADDING),
             min_height: Some(self.min_height),
             flex_shrink: Some(0.0),
@@ -283,7 +309,7 @@ impl Component for TapPill {
             transition: Some(Motion::PRESS_FEEDBACK),
             states: Some(Box::new(StateStyle {
                 hovered: Style {
-                    opacity: Some(0.94),
+                    opacity: Some(0.92),
                     ..Style::empty()
                 },
                 pressed: Style {
@@ -298,14 +324,14 @@ impl Component for TapPill {
     }
 }
 
-/// Circular 44pt icon button shared by Desktop toolbar and Mobile Large Title header.
+/// Circular 44pt frosted-glass icon button shared by Desktop toolbar and Mobile header.
 pub fn icon_circle_button(
     icon: MiseIcon,
     palette: EditorialPalette,
     on_tap: impl Fn() + 'static,
 ) -> WidgetNode {
     TapBox::node(
-        move || icon_node(icon, palette.ink_primary, 20.0),
+        move || mise_icon_node(icon, 18.0, palette.ink_primary),
         Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
                 direction: FlexDirection::Row,
@@ -313,7 +339,11 @@ pub fn icon_circle_button(
                 cross_align: FlexAlign::Center,
                 gap: 0.0,
             })),
-            background_color: Some(palette.surface_muted),
+            background_color: Some(palette.surface_glass),
+            border: Some(Material::glass_border(palette)),
+            inset_shadow: Some(Material::glass_highlight(palette)),
+            box_shadow: Some(Elevation::card(palette)),
+            backdrop_blur: Some(Material::BLUR_GLASS),
             corner_radius: Some(Radius::PILL),
             width: Some(ControlSize::TOUCH_MIN_HEIGHT),
             height: Some(ControlSize::TOUCH_MIN_HEIGHT),
@@ -322,6 +352,23 @@ pub fn icon_circle_button(
         },
         on_tap,
     )
+}
+
+/// Non-interactive frosted dark glass metadata badge for overlaying on dish photography.
+pub fn photo_glass_badge(label: impl Into<String>, palette: EditorialPalette) -> WidgetNode {
+    WidgetNode::container(vec![
+        WidgetNode::text(label.into())
+            .with_style(Typography::CAPTION.with_color(palette.photo_ink)),
+    ])
+    .with_style(Style {
+        background_color: Some(palette.surface_glass_dark),
+        border: Some(Material::glass_border(palette)),
+        backdrop_blur: Some(Material::BLUR_GLASS),
+        corner_radius: Some(Radius::PILL),
+        padding: Some(Insets::new(Space::XXS, Space::SM, Space::XXS, Space::SM)),
+        flex_shrink: Some(0.0),
+        ..Style::empty()
+    })
 }
 
 /// Subtle 1pt card border aligned with the active light/dark palette.

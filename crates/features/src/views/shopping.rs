@@ -1,5 +1,5 @@
-//! "买菜" (ShoppingList) screen — aisle-grouped checklist with one-tap checkmarks,
-//! merged quantities, Reminders export via `MiseRuntime`, and responsive 1-2 column aisle grid.
+//! "买菜" (ShoppingList) screen — borderless warm-stone aisle-grouped checklist with vector
+//! checkmarks, merged quantities, frosted Reminders export, and responsive 1-2 column grid.
 
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
@@ -12,14 +12,15 @@ use mise_core::{
     ShoppingAmountEntry, ShoppingListItem, build_shopping_list,
 };
 use mise_i18n::{FluentArgs, I18nContext};
-use mise_runtime::{
-    aisle_label, format_amount_compact, format_shopping_list_text_l10n, localize_native_ad_card,
-};
+use mise_runtime::{aisle_label, format_amount_compact, localize_native_ad_card};
 
 use crate::adaptive::card_grid;
-use crate::controls::{TapBox, TapPill, card_border, hairline_bottom};
+use crate::controls::{TapBox, TapPill, hairline_bottom};
+use crate::icons::{MiseIcon, mise_icon_node};
 use crate::state::{MiseScreen, MiseUiState};
-use crate::theme::{ControlSize, EditorialPalette, LayoutMetrics, Radius, Space, Typography};
+use crate::theme::{
+    ControlSize, EditorialPalette, Elevation, LayoutMetrics, Radius, Space, Typography,
+};
 use crate::views::native_ad_card;
 
 pub fn shopping_list_view(
@@ -28,7 +29,7 @@ pub fn shopping_list_view(
     palette: EditorialPalette,
     layout: LayoutMetrics,
 ) -> WidgetNode {
-    let items: Vec<ShoppingListItem> = if !snap.shopping_list.is_empty() {
+    let items: Vec<ShoppingListItem> = if snap.runtime.is_some() || !snap.shopping_list.is_empty() {
         snap.shopping_list.clone()
     } else {
         let planned_pairs: Vec<(Recipe, f64)> = snap
@@ -46,26 +47,29 @@ pub fn shopping_list_view(
     let checked_count = items.iter().filter(|i| i.checked).count();
     let remaining = items.len().saturating_sub(checked_count);
 
-    let export_chars = format_shopping_list_text_l10n(&items, &snap.i18n)
-        .chars()
-        .count();
     let mut summary_args = FluentArgs::new();
     summary_args.set("remaining", remaining as i64);
     summary_args.set("checked", checked_count as i64);
-    let summary_row = WidgetNode::container(vec![
+    let mut header = vec![
         WidgetNode::text(snap.i18n.t_args("shopping-summary", &summary_args))
-            .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
-        TapPill::outlined(
-            snap.i18n.t("shopping-export-btn"),
-            palette.surface,
+            .with_style(Typography::CALLOUT_STRONG.with_color(palette.ink_secondary)),
+    ];
+    if remaining > 0 && !cfg!(target_env = "ohos") {
+        header.push(TapPill::chip_outlined(
+            snap.i18n.t(if snap.export_pending {
+                "export-pending"
+            } else {
+                "shopping-export-btn"
+            }),
+            palette.surface_glass,
             palette.accent_terracotta,
-            palette.divider,
+            palette.glass_border,
             move || {
-                sig.update(|st| st.export_reminders(export_chars));
+                sig.update(MiseUiState::export_reminders);
             },
-        ),
-    ])
-    .with_style(Style {
+        ));
+    }
+    let summary_row = WidgetNode::container(header).with_style(Style {
         layout: Some(LayoutMode::Flex(FlexLayout {
             direction: FlexDirection::Row,
             main_align: FlexAlign::SpaceBetween,
@@ -77,6 +81,25 @@ pub fn shopping_list_view(
     });
 
     let mut sections = vec![summary_row];
+    if remaining > 0 {
+        sections.push(TapPill::chip_outlined(
+            snap.i18n.t("shopping-share"),
+            palette.surface_glass,
+            palette.accent_terracotta,
+            palette.glass_border,
+            move || {
+                sig.update(|s| {
+                    if !s
+                        .runtime
+                        .as_ref()
+                        .is_some_and(|rt| rt.share_shopping_list())
+                    {
+                        s.status_banner = Some(s.i18n.t("export-failed"));
+                    }
+                })
+            },
+        ));
+    }
 
     if items.is_empty() {
         sections.push(
@@ -85,7 +108,7 @@ pub fn shopping_list_view(
                     .with_style(Typography::TITLE_SM.with_color(palette.ink_primary)),
                 WidgetNode::text(snap.i18n.t("shopping-empty-desc"))
                     .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
-                TapPill::node(
+                TapPill::chip(
                     snap.i18n.t("shopping-empty-cta"),
                     palette.accent_terracotta,
                     palette.timer_tray_fg,
@@ -100,8 +123,8 @@ pub fn shopping_list_view(
                     ..FlexLayout::default()
                 })),
                 background_color: Some(palette.surface),
-                border: Some(card_border(palette)),
-                corner_radius: Some(Radius::LG),
+                box_shadow: Some(Elevation::card(palette)),
+                corner_radius: Some(Radius::XL),
                 padding: Some(Insets::all(Space::LG)),
                 width_percent: Some(100.0),
                 ..Style::empty()
@@ -121,11 +144,13 @@ pub fn shopping_list_view(
         sections.push(card_grid(aisle_cards, cols, layout.pane_gap));
     }
 
-    if NativeAdPolicy::should_render_ad(
-        snap.entitlement,
-        AdScreenContext::ShoppingList,
-        NativeAdPlacement::ShoppingListFooter,
-    ) {
+    if snap.runtime.is_none()
+        && NativeAdPolicy::should_render_ad(
+            snap.entitlement,
+            AdScreenContext::ShoppingList,
+            NativeAdPlacement::ShoppingListFooter,
+        )
+    {
         let card = localize_native_ad_card(
             NativeAdCard::sponsored_sample(NativeAdPlacement::ShoppingListFooter),
             &snap.i18n,
@@ -153,8 +178,14 @@ fn aisle_grouped_section(
     i18n: &I18nContext,
     palette: EditorialPalette,
 ) -> WidgetNode {
-    let header = WidgetNode::text(aisle_label(aisle, i18n))
-        .with_style(Typography::CALLOUT_STRONG.with_color(palette.ink_secondary));
+    let header = WidgetNode::container(vec![
+        WidgetNode::text(aisle_label(aisle, i18n))
+            .with_style(Typography::CAPTION.with_color(palette.ink_secondary)),
+    ])
+    .with_style(Style {
+        padding: Some(Insets::new(Space::XXS, Space::XS, Space::XXS, Space::XS)),
+        ..Style::empty()
+    });
 
     let count = group.len();
     let rows: Vec<WidgetNode> = group
@@ -171,11 +202,12 @@ fn aisle_grouped_section(
 
             TapBox::node(
                 move || {
-                    let circle = WidgetNode::container(vec![
-                        WidgetNode::text(if checked { "✓" } else { "" })
-                            .with_style(Typography::CAPTION.with_color(palette.timer_tray_fg)),
-                    ])
-                    .with_style(Style {
+                    let circle_children = if checked {
+                        vec![mise_icon_node(MiseIcon::Check, 14.0, palette.timer_tray_fg)]
+                    } else {
+                        vec![]
+                    };
+                    let circle = WidgetNode::container(circle_children).with_style(Style {
                         layout: Some(LayoutMode::Flex(FlexLayout {
                             direction: FlexDirection::Row,
                             main_align: FlexAlign::Center,
@@ -188,15 +220,11 @@ fn aisle_grouped_section(
                         background_color: Some(if checked {
                             palette.accent_sage
                         } else {
-                            palette.surface
+                            palette.surface_muted
                         }),
-                        border: Some(Border {
+                        border: (!checked).then_some(Border {
                             width: 1.5,
-                            color: if checked {
-                                palette.accent_sage
-                            } else {
-                                palette.divider
-                            },
+                            color: palette.divider,
                             style: BorderStyle::Solid,
                         }),
                         flex_shrink: Some(0.0),
@@ -218,6 +246,13 @@ fn aisle_grouped_section(
                         );
                     }
 
+                    let long_note = amount_text.chars().count() > 8;
+                    if long_note {
+                        name_children.push(
+                            WidgetNode::text(amount_text.clone())
+                                .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
+                        );
+                    }
                     let name_col = WidgetNode::container(name_children).with_style(Style {
                         layout: Some(LayoutMode::Flex(FlexLayout {
                             direction: FlexDirection::Column,
@@ -237,7 +272,12 @@ fn aisle_grouped_section(
                         }),
                     );
 
-                    WidgetNode::container(vec![circle, name_col, amount]).with_style(Style {
+                    WidgetNode::container(if long_note {
+                        vec![circle, name_col]
+                    } else {
+                        vec![circle, name_col, amount]
+                    })
+                    .with_style(Style {
                         layout: Some(LayoutMode::Flex(FlexLayout {
                             direction: FlexDirection::Row,
                             cross_align: FlexAlign::Center,
@@ -275,8 +315,8 @@ fn aisle_grouped_section(
             ..FlexLayout::default()
         })),
         background_color: Some(palette.surface),
-        border: Some(card_border(palette)),
-        corner_radius: Some(Radius::LG),
+        box_shadow: Some(Elevation::card(palette)),
+        corner_radius: Some(Radius::XL),
         overflow: Some(Overflow::Clip),
         width_percent: Some(100.0),
         ..Style::empty()

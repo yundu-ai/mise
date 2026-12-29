@@ -75,7 +75,11 @@ cargo run -p mise-desktop --release --offline
 # 构建 iOS Simulator 静态库与工程
 bash apps/mobile/ios/build-ios.sh --sim --debug
 
-# 启动 iOS 模拟器运行
+# 可选，在本地生成 CookLikeHOC 菜谱包。源码目录和菜谱包均由 Git 忽略。
+git clone --depth 1 https://github.com/Gar-b-age/CookLikeHOC.git CookLikeHOC
+cargo run -p mise-cli -- plugins run cooklikehoc --source CookLikeHOC --out CookLikeHOC.mise
+
+# 启动 iOS 模拟器。根目录存在 CookLikeHOC.mise 时自动导入模拟器的本地库。
 bash apps/mobile/ios/run-sim.sh
 ```
 

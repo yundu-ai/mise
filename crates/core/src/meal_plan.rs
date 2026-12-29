@@ -40,7 +40,14 @@ impl MealSlot {
 /// Validates strict ISO calendar date format `YYYY-MM-DD`.
 pub fn validate_iso_date(date: &str) -> Result<(), MiseError> {
     let bytes = date.as_bytes();
-    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+    if bytes.len() != 10
+        || !bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| matches!(i, 4 | 7) || b.is_ascii_digit())
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+    {
         return Err(MiseError::InvalidInput(format!(
             "invalid ISO date `{date}` (expected YYYY-MM-DD)"
         )));
@@ -54,7 +61,14 @@ pub fn validate_iso_date(date: &str) -> Result<(), MiseError> {
     let day: u8 = date[8..10]
         .parse()
         .map_err(|_| MiseError::InvalidInput(format!("invalid day in `{date}`")))?;
-    if !(1970..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    let max_day = match month {
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if !(1970..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=max_day).contains(&day)
+    {
         return Err(MiseError::InvalidInput(format!(
             "out-of-range ISO date `{date}`"
         )));

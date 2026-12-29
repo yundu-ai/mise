@@ -1,9 +1,10 @@
-//! Strict 4pt/8pt spacing scale, 5-tier shape corner radius scale, 7-tier optical typography
-//! scale, Apple Fluid Interfaces motion/elevation tokens, and HIG/M3 control size tokens.
+//! Strict 4pt/8pt spacing scale, 6-tier shape corner radius scale, 7-tier optical typography
+//! scale, Apple Fluid Interfaces motion/elevation tokens, soft-glass materials, and HIG/M3 sizes.
 
 use ironside_core::geometry::Insets;
 use ironside_core::style::{
-    BoxShadow, Color, FontWeight, Style, StyleTransition, TransitionEasing,
+    Border, BorderStyle, BoxShadow, Color, FontWeight, LinearGradient, Style, StyleTransition,
+    TransitionEasing,
 };
 
 use super::palette::EditorialPalette;
@@ -21,7 +22,7 @@ impl Space {
     pub const XXL: f32 = 48.0;
 }
 
-/// Converged 5-tier corner radius tokens (eliminates ad-hoc 14/18/22 values).
+/// Converged 6-tier corner radius tokens (strict 4pt rhythm).
 pub struct Radius;
 
 impl Radius {
@@ -30,13 +31,11 @@ impl Radius {
     pub const SM: f32 = 8.0;
     pub const MD: f32 = 12.0;
     pub const LG: f32 = 16.0;
+    pub const XL: f32 = 20.0;
     pub const PILL: f32 = 999.0;
 }
 
 /// Immutable typography token with size-specific optical tracking and 4pt baseline leading.
-///
-/// `line_height` stores the target baseline-aligned line height in points; [`TypeStyle::line_height_ratio`]
-/// converts it to Ironside's unitless `Style::line_height` multiplier (`line_height / font_size`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TypeStyle {
     pub font_size: f32,
@@ -64,22 +63,21 @@ impl TypeStyle {
     }
 }
 
-/// 7-tier optical editorial typography scale (tight negative tracking on display headings,
-/// neutral body tracking, positive tracking on small uppercase captions).
+/// 7-tier optical typography scale tuned for high-contrast editorial hierarchy & CJK legibility.
 pub struct Typography;
 
 impl Typography {
     pub const DISPLAY: TypeStyle = TypeStyle {
-        font_size: 30.0,
+        font_size: 32.0,
         line_height: 36.0,
         font_weight: FontWeight::Bold,
-        letter_spacing: Some(-0.2),
+        letter_spacing: Some(-0.4),
     };
     pub const TITLE_LG: TypeStyle = TypeStyle {
         font_size: 24.0,
         line_height: 32.0,
         font_weight: FontWeight::Bold,
-        letter_spacing: None,
+        letter_spacing: Some(-0.2),
     };
     pub const TITLE_MD: TypeStyle = TypeStyle {
         font_size: 20.0,
@@ -88,7 +86,7 @@ impl Typography {
         letter_spacing: None,
     };
     pub const TITLE_SM: TypeStyle = TypeStyle {
-        font_size: 17.0,
+        font_size: 16.0,
         line_height: 24.0,
         font_weight: FontWeight::SemiBold,
         letter_spacing: None,
@@ -106,7 +104,7 @@ impl Typography {
         letter_spacing: None,
     };
     pub const CALLOUT_STRONG: TypeStyle = TypeStyle {
-        font_size: 14.0,
+        font_size: 13.0,
         line_height: 20.0,
         font_weight: FontWeight::SemiBold,
         letter_spacing: None,
@@ -115,7 +113,7 @@ impl Typography {
         font_size: 11.0,
         line_height: 16.0,
         font_weight: FontWeight::Medium,
-        letter_spacing: Some(0.1),
+        letter_spacing: None,
     };
 }
 
@@ -147,10 +145,75 @@ impl Motion {
     /// Tactile scale factor applied immediately on pointer-down.
     pub const PRESS_SCALE: f32 = 0.97;
     /// Subtle opacity attenuation on press.
-    pub const PRESS_OPACITY: f32 = 0.92;
+    pub const PRESS_OPACITY: f32 = 0.90;
 }
 
-/// Material depth & warm ambient shadow tokens differentiating cards from floating chrome.
+/// Soft-glass materials, specular inset highlights, and photographic scrim gradients.
+pub struct Material;
+
+impl Material {
+    pub const BLUR_GLASS: f32 = 18.0;
+    pub const BLUR_CHROME: f32 = 24.0;
+
+    /// Subtle specular top-edge highlight simulating light catching frosted glass.
+    pub const fn glass_highlight(palette: EditorialPalette) -> BoxShadow {
+        if palette.is_dark {
+            BoxShadow {
+                offset_x: 0.0,
+                offset_y: 1.0,
+                blur_radius: 0.0,
+                spread_radius: 0.0,
+                color: Color::rgba(0xFF, 0xFF, 0xFF, 0x16),
+            }
+        } else {
+            BoxShadow {
+                offset_x: 0.0,
+                offset_y: 1.0,
+                blur_radius: 0.0,
+                spread_radius: 0.0,
+                color: Color::rgba(0xFF, 0xFF, 0xFF, 0xB8),
+            }
+        }
+    }
+
+    /// Hairline rim for floating glass capsules and chrome bars.
+    pub const fn glass_border(palette: EditorialPalette) -> Border {
+        Border {
+            width: ControlSize::DIVIDER_THICKNESS,
+            color: palette.glass_border,
+            style: BorderStyle::Solid,
+        }
+    }
+
+    /// Bottom-weighted photographic scrim (`transparent -> warm dark charcoal`) so white
+    /// headlines and metadata sit crisply directly on dish photography.
+    pub const fn photo_bottom_scrim() -> LinearGradient {
+        LinearGradient {
+            angle_deg: 180.0,
+            start: Color::rgba(0x14, 0x12, 0x10, 0x00),
+            end: Color::rgba(0x14, 0x12, 0x10, 0xC8),
+        }
+    }
+
+    /// Soft ambient brand wash for Pro paywall & onboarding showcase headers.
+    pub const fn pro_hero_gradient(palette: EditorialPalette) -> LinearGradient {
+        if palette.is_dark {
+            LinearGradient {
+                angle_deg: 135.0,
+                start: Color::rgb(0x2E, 0x1F, 0x1A),
+                end: Color::rgb(0x1B, 0x1A, 0x18),
+            }
+        } else {
+            LinearGradient {
+                angle_deg: 135.0,
+                start: Color::rgb(0xFA, 0xE8, 0xDF),
+                end: Color::rgb(0xF6, 0xF3, 0xEC),
+            }
+        }
+    }
+}
+
+/// Material depth & refined warm-stone ambient shadow tokens differentiating cards from floating chrome.
 pub struct Elevation;
 
 impl Elevation {
@@ -158,18 +221,18 @@ impl Elevation {
         if palette.is_dark {
             BoxShadow {
                 offset_x: 0.0,
-                offset_y: 2.0,
-                blur_radius: 10.0,
+                offset_y: 4.0,
+                blur_radius: 16.0,
                 spread_radius: 0.0,
-                color: Color::rgba(0x00, 0x00, 0x00, 0x42),
+                color: Color::rgba(0x00, 0x00, 0x00, 0x4A),
             }
         } else {
             BoxShadow {
                 offset_x: 0.0,
-                offset_y: 2.0,
-                blur_radius: 8.0,
+                offset_y: 4.0,
+                blur_radius: 16.0,
                 spread_radius: 0.0,
-                color: Color::rgba(0x23, 0x1F, 0x1B, 0x0F),
+                color: Color::rgba(0x18, 0x17, 0x15, 0x0D),
             }
         }
     }
@@ -178,18 +241,38 @@ impl Elevation {
         if palette.is_dark {
             BoxShadow {
                 offset_x: 0.0,
-                offset_y: 4.0,
-                blur_radius: 16.0,
+                offset_y: 8.0,
+                blur_radius: 24.0,
                 spread_radius: 0.0,
-                color: Color::rgba(0x00, 0x00, 0x00, 0x5C),
+                color: Color::rgba(0x00, 0x00, 0x00, 0x62),
             }
         } else {
             BoxShadow {
                 offset_x: 0.0,
-                offset_y: 4.0,
-                blur_radius: 14.0,
+                offset_y: 8.0,
+                blur_radius: 24.0,
                 spread_radius: 0.0,
-                color: Color::rgba(0x23, 0x1F, 0x1B, 0x18),
+                color: Color::rgba(0x18, 0x17, 0x15, 0x16),
+            }
+        }
+    }
+
+    pub const fn accent_cta(palette: EditorialPalette) -> BoxShadow {
+        if palette.is_dark {
+            BoxShadow {
+                offset_x: 0.0,
+                offset_y: 6.0,
+                blur_radius: 18.0,
+                spread_radius: 0.0,
+                color: Color::rgba(0xEB, 0x6D, 0x48, 0x38),
+            }
+        } else {
+            BoxShadow {
+                offset_x: 0.0,
+                offset_y: 6.0,
+                blur_radius: 18.0,
+                spread_radius: 0.0,
+                color: Color::rgba(0xD4, 0x52, 0x2E, 0x33),
             }
         }
     }
@@ -198,18 +281,18 @@ impl Elevation {
         if palette.is_dark {
             BoxShadow {
                 offset_x: 0.0,
-                offset_y: 8.0,
-                blur_radius: 24.0,
+                offset_y: 10.0,
+                blur_radius: 28.0,
                 spread_radius: 0.0,
-                color: Color::rgba(0x00, 0x00, 0x00, 0x70),
+                color: Color::rgba(0x00, 0x00, 0x00, 0x7A),
             }
         } else {
             BoxShadow {
                 offset_x: 0.0,
-                offset_y: 8.0,
-                blur_radius: 24.0,
+                offset_y: 10.0,
+                blur_radius: 28.0,
                 spread_radius: 0.0,
-                color: Color::rgba(0x23, 0x1F, 0x1B, 0x26),
+                color: Color::rgba(0x18, 0x17, 0x15, 0x22),
             }
         }
     }
@@ -246,20 +329,20 @@ impl ControlSize {
     pub const READING_MAX_WIDTH: f32 = 720.0;
     /// Hairline section divider thickness.
     pub const DIVIDER_THICKNESS: f32 = 1.0;
-    /// Fixed native-style bottom tab bar height (excluding home indicator safe area).
-    pub const TAB_BAR_HEIGHT: f32 = 58.0;
+    /// Fixed floating bottom tab bar height (4pt aligned, excluding home indicator safe area).
+    pub const TAB_BAR_HEIGHT: f32 = 60.0;
     /// Featured hero dish photography height on compact phones.
-    pub const HERO_IMAGE_HEIGHT: f32 = 216.0;
+    pub const HERO_IMAGE_HEIGHT: f32 = 240.0;
     /// Editorial recipe card cover image height.
-    pub const CARD_IMAGE_HEIGHT: f32 = 188.0;
+    pub const CARD_IMAGE_HEIGHT: f32 = 200.0;
     /// Compact row dish thumbnail square dimension.
     pub const THUMB_SIZE: f32 = 56.0;
-    /// Circular checklist indicator diameter.
-    pub const CHECKBOX_SIZE: f32 = 22.0;
-    /// Full-width primary bottom CTA button height.
-    pub const PRIMARY_CTA_HEIGHT: f32 = 50.0;
+    /// Circular checklist indicator diameter (4pt aligned).
+    pub const CHECKBOX_SIZE: f32 = 24.0;
+    /// Full-width primary bottom CTA button height (4pt aligned).
+    pub const PRIMARY_CTA_HEIGHT: f32 = 48.0;
     /// Desktop persistent left sidebar width (4pt aligned).
-    pub const SIDEBAR_WIDTH: f32 = 228.0;
+    pub const SIDEBAR_WIDTH: f32 = 232.0;
     /// Interactive sidebar navigation item height (meets Apple HIG >= 44pt).
     pub const SIDEBAR_ITEM_HEIGHT: f32 = 44.0;
     /// Left master list width in Desktop & iPad landscape Master-Detail split panes.
@@ -267,5 +350,5 @@ impl ControlSize {
     /// Supporting ingredients column width on wide standalone RecipeDetail screens.
     pub const DETAIL_SUPPORT_PANE_WIDTH: f32 = 300.0;
     /// Compact editorial recipe card cover image height inside 2-3 column grids.
-    pub const GRID_CARD_IMAGE_HEIGHT: f32 = 160.0;
+    pub const GRID_CARD_IMAGE_HEIGHT: f32 = 168.0;
 }

@@ -6,8 +6,67 @@ use rusqlite::{OptionalExtension, params};
 use crate::{MiseStore, storage_err};
 
 impl MiseStore {
+    pub fn ensure_synced_recipe(
+        &self,
+        id: RecipeId,
+        clock: &mut mise_core::HlcClock,
+        now: i64,
+    ) -> Result<(), MiseError> {
+        if self
+            .get_field_hlc(SyncEntityKind::Recipe, &id.to_string(), "title")?
+            .is_none()
+        {
+            let recipe = self
+                .get_recipe(id)?
+                .ok_or_else(|| storage_err("Missing recipe"))?;
+            self.record_recipe_snapshot(&recipe, clock, now)?;
+        }
+        Ok(())
+    }
+
+    pub fn data_version(&self) -> Result<i64, MiseError> {
+        self.conn()
+            .query_row("PRAGMA data_version", [], |row| row.get(0))
+            .map_err(storage_err)
+    }
+
+    pub fn restore_clock(&self, wall_ms: i64) -> Result<mise_core::HlcClock, MiseError> {
+        let id = if let Some(id) = self.get_app_meta("device_node")? {
+            id
+        } else {
+            let id = uuid::Uuid::new_v4().to_string();
+            self.set_app_meta("device_node", &id)?;
+            id
+        };
+        let mut clock = mise_core::HlcClock::new(id);
+        let latest = self
+            .conn()
+            .query_row(
+                "SELECT hlc_physical,hlc_logical,hlc_node_id FROM sync_field_state
+             ORDER BY hlc_physical DESC,hlc_logical DESC LIMIT 1",
+                [],
+                |row| {
+                    Ok(HlcTimestamp::new(
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(storage_err)?;
+        if let Some(latest) = latest {
+            clock.observe(&latest, wall_ms);
+        }
+        Ok(clock)
+    }
+
     pub(super) fn apply_and_enqueue_local(&self, op: &SyncFieldOp) -> Result<(), MiseError> {
-        self.apply_op_lww(op)?;
+        if !self.apply_op_lww(op)? {
+            return Err(MiseError::Conflict(
+                "Concurrent update, refresh and retry".into(),
+            ));
+        }
         self.conn()
             .execute(
                 "INSERT INTO sync_outbox (

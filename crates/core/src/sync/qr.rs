@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::MiseError;
 
-pub const QR_SYNC_PROTOCOL_VERSION: u8 = 1;
-pub const QR_SYNC_URI_PREFIX: &str = "mise-sync://v1/";
+pub const QR_SYNC_PROTOCOL_VERSION: u8 = 2;
+pub const QR_SYNC_URI_PREFIX: &str = "mise-sync://v2/";
 pub const DEFAULT_QR_TTL_MS: i64 = 120_000;
 
 /// Pairing payload encoded inside the host's QR code for encrypted LAN history sync.

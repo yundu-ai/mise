@@ -75,6 +75,36 @@ impl MiseRuntime {
         self.dispatch_with_msg(action, params, &saved_msg, "Save")
     }
 
+    pub fn save_editor(
+        &self,
+        recipe: &mise_core::Recipe,
+        creating: bool,
+        draft: Option<RecipeDraftId>,
+    ) -> CommandReceipt {
+        let mut fields = json!({"title":recipe.title,"subtitle":recipe.subtitle,"visibility":recipe.visibility.as_str(),
+            "base_servings":recipe.base_servings,"ingredients":recipe.ingredients,"steps":recipe.steps});
+        if let Some(id) = draft {
+            return self.dispatch_with_msg(
+                "mise.accept_draft",
+                json!({"draft_id":id,"revision":fields}),
+                &self.i18n_context().t("status-draft-accepted"),
+                "Review",
+            );
+        }
+        let action = if creating {
+            "mise.create_recipe"
+        } else {
+            fields["recipe_id"] = json!(recipe.id);
+            "mise.update_recipe"
+        };
+        self.dispatch_with_msg(
+            action,
+            fields,
+            &self.i18n_context().t("status-recipe-saved"),
+            "Save",
+        )
+    }
+
     pub fn delete_recipe(&self, recipe_id: RecipeId) -> CommandReceipt {
         let deleted_msg = self.i18n_context().t("status-recipe-deleted");
         self.dispatch_with_msg(
@@ -92,7 +122,7 @@ impl MiseRuntime {
         recipe_id: RecipeId,
         servings: f64,
     ) -> CommandReceipt {
-        let receipt = self.dispatch_silent(
+        self.dispatch_silent(
             "mise.add_meal_plan_entry",
             json!({
                 "date": date,
@@ -101,11 +131,29 @@ impl MiseRuntime {
                 "servings": servings.max(0.5),
             }),
             "Meal plan update",
-        );
-        if receipt.applied {
-            let _ = self.dispatch_human("mise.generate_shopping_list", json!({}));
-        }
-        receipt
+        )
+    }
+
+    pub fn revise_meal(
+        &self,
+        id: mise_core::MealPlanEntryId,
+        date: &str,
+        recipe_id: RecipeId,
+        servings: f64,
+    ) -> CommandReceipt {
+        self.dispatch_silent(
+            "mise.move_meal_plan_entry",
+            json!({"entry_id":id,"date":date,"recipe_id":recipe_id,"servings":servings}),
+            "Update meal",
+        )
+    }
+
+    pub fn remove_meal(&self, id: mise_core::MealPlanEntryId) -> CommandReceipt {
+        self.dispatch_silent(
+            "mise.remove_meal_plan_entry",
+            json!({"entry_id":id}),
+            "Remove meal",
+        )
     }
 
     pub fn generate_shopping_list(&self) -> CommandReceipt {
@@ -124,6 +172,16 @@ impl MiseRuntime {
         )
     }
 
+    pub fn share_shopping_list(&self) -> bool {
+        let text =
+            format_shopping_list_text_l10n(&self.snapshot().shopping_list, &self.i18n_context());
+        !text.trim().is_empty()
+            && self
+                .capabilities
+                .lock()
+                .is_ok_and(|mut cap| cap.share_text(&text).is_ok())
+    }
+
     pub fn export_shopping_list_to_reminders(&self, list_title: &str) -> CommandReceipt {
         let i18n = self.i18n_context();
         let items = self.snapshot().shopping_list;
@@ -134,10 +192,13 @@ impl MiseRuntime {
         } else {
             list_title.to_string()
         };
-        if let Ok(mut cap) = self.capabilities.lock() {
-            if let Err(err) = cap.export_to_reminders(&effective_title, &reminders) {
-                return CommandReceipt::failed(format!("Reminders export failed: {err}"));
-            }
+        if reminders.is_empty()
+            || !self.capabilities.lock().is_ok_and(|mut cap| {
+                cap.export_to_reminders(&effective_title, &reminders)
+                    .is_ok()
+            })
+        {
+            return CommandReceipt::failed(i18n.t("export-failed"));
         }
         let mut args = FluentArgs::new();
         args.set("count", text.chars().count() as i64);
@@ -163,6 +224,31 @@ impl MiseRuntime {
             self.set_screen_keep_awake(keep_awake);
         }
         receipt
+    }
+
+    pub fn finish_cooking(&self, id: CookSessionId) -> CommandReceipt {
+        let receipt = self.dispatch_silent(
+            "mise.finish_cook_session",
+            json!({"session_id":id}),
+            "Finish cooking",
+        );
+        if receipt.applied {
+            self.set_screen_keep_awake(false);
+        }
+        receipt
+    }
+    pub fn visible_timers(&self) -> Vec<CookingTimer> {
+        self.kernel
+            .lock()
+            .map(|k| {
+                k.app()
+                    .timers()
+                    .values()
+                    .filter(|t| t.is_visible_in_tray())
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub fn start_timer(

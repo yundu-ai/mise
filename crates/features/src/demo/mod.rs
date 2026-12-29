@@ -71,7 +71,7 @@ pub fn build_demo_state_for(locale: AppLocale) -> MiseUiState {
         servings: base_servings,
         notes: edit_notes.into(),
         visibility: recipes[0].visibility,
-        keep_awake: true,
+        ..EditRecipeForm::from_recipe(&recipes[0], true)
     };
 
     let demo_runtime = MiseRuntime::open_demo();
@@ -83,11 +83,26 @@ pub fn build_demo_state_for(locale: AppLocale) -> MiseUiState {
         locale_preference: LocalePreference::Explicit(locale),
         i18n: i18n.clone(),
         viewport_width: 1040.0,
+        safe_area_top: 0.0,
+        safe_area_bottom: 0.0,
         runtime: Some(demo_runtime),
         kitchen_profile: KitchenProfile {
             onboarding_completed: true,
             ..KitchenProfile::default()
         },
+        shopping_list: mise_core::build_shopping_list(
+            &meal_entries
+                .iter()
+                .filter_map(|e| {
+                    recipes
+                        .iter()
+                        .find(|r| r.id == e.recipe_id)
+                        .map(|r| (r.clone(), e.servings))
+                })
+                .collect::<Vec<_>>(),
+            &[],
+            0,
+        ),
         recipes,
         collections,
         selected_recipe_id: Some(selected_id),

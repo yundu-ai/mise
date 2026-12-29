@@ -20,6 +20,7 @@ pub struct RuntimeSnapshot {
     pub shopping_list: Vec<ShoppingListItem>,
     pub active_sessions: Vec<CookSession>,
     pub tray_timers: Vec<CookingTimer>,
+    pub sources: std::collections::BTreeMap<mise_core::RecipeDraftId, String>,
     pub pending_drafts: Vec<RecipeDraft>,
     pub entitlement: EntitlementTier,
     pub detail_footer_slots: Vec<ActiveUiSlotContribution>,
@@ -71,6 +72,19 @@ impl RuntimeSnapshot {
                 .filter(|t| t.is_visible_in_tray())
                 .cloned()
                 .collect();
+            if !app.drafts().is_empty() {
+                for item in app.store().list_inbox_items().unwrap_or_default() {
+                    if let mise_core::InboxStatus::Parsed { draft_id } = item.status {
+                        if app
+                            .drafts()
+                            .get(&draft_id)
+                            .is_some_and(|d| d.status == DraftStatus::Pending)
+                        {
+                            snap.sources.insert(draft_id, item.raw_payload);
+                        }
+                    }
+                }
+            }
             snap.pending_drafts = app
                 .drafts()
                 .values()

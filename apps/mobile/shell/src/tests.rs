@@ -24,7 +24,9 @@ fn contains_semantic_key(tree: &WidgetTree, key: &str) -> bool {
         let Some(w) = tree.get(id) else {
             return false;
         };
-        if w.semantics().is_some_and(|s| s.key.as_str() == key) {
+        if w.semantic_key().is_some_and(|k| k.as_str() == key)
+            || w.semantics().is_some_and(|s| s.key.as_str() == key)
+        {
             return true;
         }
         w.children().iter().any(|&c| walk(tree, c, key))
@@ -116,60 +118,150 @@ fn collect_cjk_texts(tree: &WidgetTree) -> Vec<String> {
 }
 
 #[test]
-fn mobile_draft_action_rail_opens_inside_the_card_on_tap() {
-    use ironside_core::geometry::{Point, Size};
-    use ironside_core::scene::DrawCall;
-    use ironside_widget::UiTestHarness;
-
-    let app = MobileApp::with_demo_viewport(366.0, MiseScreen::DraftReview, ThemeAppearance::Light);
-    let anim = app.anim_signal();
-    anim.update(|a| {
-        a.generation_done = true;
-        a.generation_progress = 1.0;
-        a.generation_reveal = 1.0;
+fn phone_library_keeps_large_imports_browsable_before_onboarding() {
+    let phone = MobileApp::with_demo_viewport(390.0, MiseScreen::Library, ThemeAppearance::Light);
+    phone.state_signal().update(|state| {
+        state.kitchen_profile.onboarding_completed = false;
+        state.collections = (0..15)
+            .map(|i| mise_core::Collection::new(format!("Category {i}"), 0).unwrap())
+            .collect();
+        let sample = state.recipes[0].clone();
+        state.recipes = (1..=13)
+            .map(|i| {
+                let mut recipe = sample.clone();
+                recipe.id = mise_core::RecipeId::new();
+                recipe.title = format!("Dish {i}");
+                recipe.cover_media_id =
+                    Some(mise_core::MediaId::parse(format!("{i:064x}")).unwrap());
+                recipe
+            })
+            .collect();
     });
-    let mut harness = UiTestHarness::mount(app, Size::new(366.0, 813.0));
-    assert!(!harness.rendered_texts().iter().any(|t| t == "重播"));
+    phone.state_signal().with_untracked(|state| {
+        let first = state.missing_covers(state.library_limit);
+        assert_eq!(first.len(), 10);
+        assert_eq!(first.last(), state.cover_key(&state.recipes[9]).as_ref());
+        assert_eq!(state.missing_covers(20).len(), 13);
+    });
+    let mut runtime = Runtime::new();
+    runtime.mount(phone);
+    let tree = runtime.widget_tree().unwrap();
+    assert!(contains_text(tree, "更多 ▾"));
+    assert!(!contains_text(tree, "Category 14"));
+    assert!(contains_text(tree, "Dish 10"));
+    assert!(!contains_text(tree, "Dish 11"));
+    assert!(contains_semantic_key(tree, "mise/library/more/10"));
+    assert!(contains_text(tree, "查看更多菜谱"));
+}
 
-    let _ = harness
-        .click_at(Point::new(136.0, 236.0))
-        .expect("tap on the done generation card");
-    harness.update();
-    assert!(
-        harness.rendered_texts().iter().any(|t| t == "重播"),
-        "tapping the done card inside the mobile scroll viewport should reveal its action rail"
-    );
+#[test]
+fn phone_library_prioritizes_sharp_covers_before_decoding() {
+    let phone = MobileApp::with_demo_viewport(402.0, MiseScreen::Library, ThemeAppearance::Light);
+    phone.state_signal().update(|state| {
+        let sample = state.recipes[0].clone();
+        state.recipes.clear();
+        for width in [180, 1136, 228] {
+            let mut recipe = sample.clone();
+            recipe.id = mise_core::RecipeId::new();
+            let id = mise_core::MediaId::parse(format!("{width:064x}")).unwrap();
+            state.cover_widths.insert(id.clone(), width);
+            recipe.cover_media_id = Some(id);
+            state.recipes.push(recipe);
+        }
+        let ordered = state.library_recipes();
+        assert_eq!(ordered[0].id, state.recipes[1].id);
+        assert!(!state.thumbnail_only(ordered[0]));
+        assert!(state.thumbnail_only(ordered[1]));
+        assert_eq!(ordered[1].id, state.recipes[0].id);
+        assert_eq!(
+            state.missing_covers(1)[0],
+            state.cover_key(ordered[0]).unwrap()
+        );
+    });
+}
 
-    let circle = harness
-        .scene()
-        .draw_calls
-        .iter()
-        .find_map(|dc| match dc {
-            DrawCall::Rectangle { rect, .. }
-                if (rect.width - 32.0).abs() < 0.5 && (rect.height - 32.0).abs() < 0.5 =>
-            {
-                Some(*rect)
+#[test]
+fn switching_category_resets_only_the_library_scroll_position() {
+    let phone = MobileApp::with_demo_viewport(402.0, MiseScreen::Library, ThemeAppearance::Light);
+    let state = phone.state_signal();
+    let mut rt = Runtime::new();
+    rt.mount(phone);
+    fn scroll_id(
+        tree: &WidgetTree,
+        id: ironside_core::types::WidgetId,
+    ) -> Option<ironside_core::types::WidgetId> {
+        let node = tree.get(id)?;
+        if node
+            .semantic_key()
+            .is_some_and(|key| key.as_str() == "mise/tab/library/scroll")
+        {
+            return Some(id);
+        }
+        node.children().iter().find_map(|&id| scroll_id(tree, id))
+    }
+    let viewport = |rt: &Runtime| {
+        let tree = rt.widget_tree().unwrap();
+        scroll_id(tree, tree.root_id()).unwrap()
+    };
+    let first = viewport(&rt);
+    state.update(|s| s.library_limit += 10);
+    rt.update();
+    assert_eq!(first, viewport(&rt));
+    state.update(|s| s.selected_collection_id = Some(s.collections[0].id));
+    rt.update();
+    assert_ne!(first, viewport(&rt));
+}
+
+#[test]
+fn generated_cover_requires_matching_import_and_preserves_hd_source() {
+    let phone = MobileApp::with_demo_viewport(402.0, MiseScreen::Library, ThemeAppearance::Light);
+    phone.state_signal().update(|state| {
+        let mut recipe = state.recipes[0].clone();
+        recipe.title = "三色虾仁".into();
+        let id = mise_core::MediaId::parse("a".repeat(64)).unwrap();
+        recipe.cover_media_id = Some(id.clone());
+        state.cover_widths.insert(id.clone(), 180);
+        assert!(!state.illustrated(&recipe));
+        recipe.origin = mise_core::RecipeOrigin::Imported {
+            source_label: "cooklikehoc".into(),
+            source_recipe_id: Some("蒸菜/三色虾仁.md".into()),
+            source_content_hash: None,
+        };
+        assert!(state.illustrated(&recipe));
+        state.cover_widths.insert(id, 1200);
+        assert!(!state.illustrated(&recipe));
+    });
+}
+
+#[test]
+fn rapid_tab_changes_mount_only_the_current_text_control() {
+    let phone = MobileApp::with_demo_viewport(390., MiseScreen::Library, ThemeAppearance::Light);
+    let state = phone.state_signal();
+    state.update(|s| {
+        s.search_query = "鸡蛋".into();
+        s.inbox_draft_input = "葱油面\n面条200克".into();
+    });
+    let mut runtime = Runtime::new();
+    runtime.mount(phone);
+    for i in 0..32 {
+        let inbox = i % 2 == 0;
+        state.update(|s| {
+            s.screen = if inbox {
+                MiseScreen::InboxSync
+            } else {
+                MiseScreen::Library
             }
-            _ => None,
-        })
-        .expect("replay button circle is drawn");
-    // On the 366pt mobile layout the generation card occupies ~x 16..256, y 125..347.
-    assert!(
-        circle.x >= 16.0
-            && circle.y >= 125.0
-            && circle.x + circle.width <= 256.0
-            && circle.y + circle.height <= 347.0,
-        "action rail drifted outside the generation card: {circle:?}"
-    );
-
-    let center = Point::new(
-        circle.x + circle.width / 2.0,
-        circle.y + circle.height / 2.0,
-    );
-    let _ = harness.click_at(center).expect("tap on the replay button");
-    harness.update();
-    assert!(
-        !harness.rendered_texts().iter().any(|t| t == "重播"),
-        "tapping replay should restart generation and collapse the rail"
-    );
+        });
+        runtime.update();
+        let tree = runtime.widget_tree().unwrap();
+        assert_eq!(contains_semantic_key(tree, "mise/library/search"), !inbox);
+        assert_eq!(
+            contains_semantic_key(tree, "mise/inbox/capture_input"),
+            inbox
+        );
+        state.with_untracked(|s| {
+            assert_eq!(s.search_query, "鸡蛋");
+            assert_eq!(s.inbox_draft_input, "葱油面\n面条200克");
+        });
+    }
 }

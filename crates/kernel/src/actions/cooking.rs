@@ -201,6 +201,9 @@ fn finish_cook_session(app: &mut MiseKernelApp, params: &Value) -> Result<Value,
     let sid =
         CookSessionId::parse(req_str(params, "session_id")?).map_err(|e| invalid(e.to_string()))?;
     let removed = app.sessions.remove(&sid).is_some();
+    if !removed {
+        return Err(invalid("session not found"));
+    }
     if app.active_session_id == Some(sid) {
         app.active_session_id = app.sessions.keys().next().copied();
     }

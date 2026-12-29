@@ -41,7 +41,7 @@ meal-duration-approx = 约 { $mins } 分钟
 meal-duration-quick = 家常快手
 meal-meta-line = { $duration } · { $servings } 人份
 meal-start-cooking = 开始做菜
-meal-weekly-heading = 本周晚餐安排
+meal-weekly-heading = 已安排的餐次
 meal-add-btn = ＋ 排菜
 meal-empty-title = 本周还没有排菜
 meal-empty-desc = 点右上角「＋ 排菜」或去菜谱库挑几道想吃的菜。
@@ -61,6 +61,10 @@ shopping-empty-desc = 先去「今天」排好想做的菜，Mise 会自动合�
 shopping-empty-cta = 去安排本周菜单
 
 # Library
+library-more = 查看更多菜谱
+library-categories = 更多 ▾
+library-collapse = 收起分类 ▴
+cover-generated = AI 配图
 library-all-chip = 全部 { $count }
 library-empty-title = 私房菜谱库还是空的
 library-empty-desc = 去「收录」粘贴链接或导入菜谱包，3 秒把好菜收进私房库。
@@ -73,6 +77,7 @@ library-quick-tonight = ＋ 今晚
 # Recipe Detail
 detail-empty-selection = 请先选择一道菜谱
 detail-meta-summary = { $duration } · { $ingredients } 种食材 · { $steps } 步
+detail-unspecified = 见步骤
 detail-add-tonight = 加入今晚菜单
 detail-ingredients-heading = 食材清单
 detail-steps-heading = 烹饪步骤
@@ -86,6 +91,7 @@ cook-exit = 退出
 cook-step-progress = 第 { $current } / { $total } 步
 cook-step-ready = 准备完成，可以出锅装盘！
 cook-timer-running = 计时中 · { $label }
+cook-ingredients-strip = 用量速查 · { $servings } 人份
 cook-finish = 完成烹饪
 cook-finished-banner = 这道菜已完成，好好享用吧！
 cook-prev-step = 返回上一步
@@ -100,45 +106,38 @@ editor-field-servings = 基准份量
 editor-field-notes = 编辑笔记
 editor-field-notes-ph = 备料小贴士、火候要点或保存建议…
 editor-section-prefs = 日程与厨房偏好
-editor-prefs-footer = 所有字段直接绑定系统原生控件，并离线同步至本地 SQLite。
+editor-prefs-footer = 保存后可在本机离线查看。
 editor-field-date = 计划日期
 editor-field-visibility = 可见范围
-editor-vis-private = 仅自己可见（私房库）
+editor-vis-private = 仅自己可见
 editor-vis-unlisted = 仅凭链接可见
-editor-vis-public = 公开发布至社区
+editor-vis-public = 公开
 editor-field-keep-awake = 保持屏幕常亮
 editor-keep-awake-switch = 专注做菜时防止自动锁屏
 
 # Draft Review (AI RecipeDraft studio)
-draft-preview-eyebrow = AI 主厨预览
-draft-preview-title = 味噌黄油烤三文鱼
-draft-preview-meta = 200°C · 14 分钟 · 2 人份
-draft-phase-status = 正在平衡味噌釉汁…
-draft-replay-aurora = 重播光晕
-draft-reveal-preview = 揭晓草稿预览
-draft-scan-eyebrow = 手写菜谱识别
-draft-scan-sample = 白味噌 · 2 勺\n无盐黄油 · 20 g\n三文鱼排 · 320 g
-draft-scan-status = 已识别
-draft-empty-list = 暂无待审 AI 草稿，你的菜谱库已是最新状态。
-draft-check-ingredients = 食材已解析且计量单位保持原样，
-draft-check-cow = 原菜谱库未被修改（写时复制安全守卫），
-draft-check-ready = 等待主厨确认过敏原与内容后落盘。
+draft-empty-list = 待核对草稿为空。
 draft-sheet-title = 草稿：{ $title }
 draft-badge-ai = AI 提议
 draft-allergen-warning = 过敏原安全提醒：请核对花生、海鲜、乳制品与麸质等敏感配料。
 draft-proposed-by = 提议来源：{ $by } · { $rationale }
 draft-accept = 确认收入菜谱库
 draft-discard = 丢弃
-draft-confirm-safety = 确认安全检查
 
 # Inbox, LAN QR Sync & Device Language Settings
-inbox-card-title = 极速菜谱收件箱
-inbox-card-desc = 粘贴小红书/微信文本、公开网页链接或拍照截图，自动解析为待审草稿；公开标准网页零 AI 成本直取。
-inbox-view-drafts = 查看待审菜谱草稿
-sync-card-title = 跨设备扫码同步（局域网直连）
-sync-card-desc = 在 iPhone 选好厨房画像与菜谱后，在 Mac 直接扫码即可端到端加密同步全部历史与高清图片，与 iCloud 自动同步无缝共存。
-sync-generate-qr = 生成短时效同步二维码
-sync-qr-ready-banner = 局域网加密同步会话就绪（120 秒有效）；若 Wi-Fi 受限可随时改用 .mise 菜谱包互传。
+library-search-ph = 搜索菜名、食材或标签…
+library-search-clear = 清空
+inbox-card-title = 菜谱收件箱
+inbox-card-desc = 粘贴食谱原文，核对食材和步骤后保存。
+inbox-input-ph = 粘贴菜谱网页链接或完整做法文本…
+inbox-submit-btn = 立即解析为草稿
+inbox-scan-photo = 拍照 / 截图识菜
+inbox-photo-ready-banner = 已唤起系统相册与拍照识别，选图后将自动提取食材与步骤为待审草稿。
+inbox-empty-input = 请先粘贴菜谱链接或文本内容。
+inbox-view-drafts = 查看待审草稿
+sync-card-title = 局域网扫码同步
+sync-card-desc = 在同一 Wi-Fi 下用手机扫描 Mac 的配对码。双方将交换同步记录与图片，请只连接自己的设备。
+sync-generate-qr = 生成同步二维码
 sync-import-bundle = 导入菜谱包
 sync-reload-starter = 重载预置菜谱
 lang-card-title = 界面语言（仅本机生效）
@@ -155,3 +154,86 @@ plugin-native-island = 原生岛屿
 # Native ad card & timer tray
 ad-pro-activated-banner = 已启用 Mise Pro，全应用已无广告。
 tray-timer-running = 计时中
+
+nav-paywall = Mise Pro
+onboarding-eyebrow = 你的私房厨房操作系统
+sidebar-pro-title = 升级 Mise Pro
+sidebar-pro-desc = 支持分享家人的购买权益不等于共同编辑菜谱。
+sidebar-pro-active = Mise Pro 已开启
+paywall-badge = Mise Pro
+paywall-title = 把每天做饭变成一种享受
+paywall-subtitle = 移除推广，保留专注的下厨体验。
+paywall-feat-noads-title = 全端零广告纯净体验
+paywall-feat-noads-desc = 菜谱库与采购清单彻底移除推广卡片，沉浸浏览每一道好菜。
+paywall-plan-annual-title = 年度会员
+paywall-plan-annual-badge = 按年续订
+paywall-plan-annual-note = 每年自动续订，可在系统设置取消。
+paywall-plan-lifetime-title = 永久买断
+paywall-plan-lifetime-badge = 一次付费
+paywall-plan-lifetime-note = 一次购买，无自动续费。
+paywall-cta-annual = 订阅年度会员
+paywall-cta-lifetime = 立即解锁永久版
+paywall-restore = 恢复购买
+paywall-close = 稍后再说
+paywall-legal-note = 购买权益与共享菜谱是两项独立功能。
+paywall-unlocked-banner = 已切换为 Mise Pro 会员体验
+
+meal-schedule = 安排日期
+
+meal-save = 保存安排
+
+meal-remove = 移除安排
+
+meal-swap = 选择菜谱
+
+editor-check-content = 请填写食材与步骤，检查用量是否为正数。
+
+editor-lines = 每行一种食材，例如「面粉 | 200 g」或「盐 | 少许」。步骤每行一条。
+
+editor-ingredients = 食材和用量
+
+editor-steps = 烹饪步骤
+
+draft-edit = 核对并编辑
+
+draft-source = 收录原文
+
+share-copied = 清单已复制，可粘贴给家人。
+
+shopping-share = 分享清单
+
+export-pending = 正在写入提醒事项…
+
+export-failed = 未能写入，请检查权限或分享文字清单。
+
+export-done = 已写入系统提醒事项。
+
+store-empty = 未找到有效购买记录。
+
+store-incomplete = 购买尚未完成，权益未变。
+
+store-error = 暂时无法连接商店，请稍后重试。
+
+notification-error = 未能设置系统通知，请保持应用打开。
+
+ocr-error = 未识别到文字，请换一张清晰的图片。
+
+store-unavailable = 当前无可用商品，仍可恢复购买。
+
+store-busy = 正在等待商店确认…
+
+pair-wait = 请在 2 分钟内用手机扫码，仅与自己的设备配对。
+
+pair-failed = 同步未确认，请在同一局域网重新配对。
+
+pair-done = 两台设备已确认同步。
+
+pair-scan = 扫描 Mac 配对码
+
+pair-busy = 正在配对…
+
+store-read-error = 无法打开本地菜谱库。请检查可用空间和访问权限后重新启动。
+
+write-failed-retry = 操作未完成。请检查本地存储空间后重试。
+
+share-error = 无法打开系统分享，请重试。

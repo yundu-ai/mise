@@ -11,9 +11,20 @@ extern "C" {
 
 /// Registers `MobileApp` as the default and `"mise"` mobile app factory inside Ironside's mobile bridge.
 void mise_mobile_register(void);
+void mise_mobile_platform_event(const char *json);
+void mise_mobile_load_covers(IronsideAppHandle *handle);
 
 /// Updates responsive logical viewport width (iPhone rotation, iPad landscape Master-Detail, Split View).
 void mise_mobile_set_viewport_width(float logical_width);
+
+/// Pushes device-local safe-area vertical insets (logical points) for edge-to-edge scrolling.
+void mise_mobile_set_safe_area(float top, float bottom);
+
+/// Pushes the active primary tab index (`0=MealPlan`, `1=Shopping`, `2=Library`, `3=InboxSync`).
+void mise_mobile_set_screen(int32_t tab_index);
+
+/// Returns the active primary tab index (`0..=3`), or `-1` when the TabBar should stay hidden.
+int32_t mise_mobile_active_tab(void);
 
 /// Advances active cooking timers and draft preview animations by `dt_ms`; returns true if redraw needed.
 bool mise_mobile_tick(uint64_t dt_ms);
@@ -28,8 +39,16 @@ void mise_mobile_set_entitlement(bool is_pro, bool family_shared);
 /// Caller must release the returned pointer with `mise_string_free`.
 char *mise_mobile_dispatch_bridge_json(const char *request_utf8);
 
-/// Frees a C string previously returned by `mise_mobile_dispatch_bridge_json`.
+/// Frees a C string previously returned by `mise_mobile_dispatch_bridge_json` or
+/// `mise_mobile_poll_host_action`.
 void mise_string_free(char *ptr);
+
+/// Pops the next queued JSON host directive (StoreKit 2 purchase/restore, PHPicker, Haptics,
+/// keep-awake, Live Activity timer) or returns NULL when idle.
+char *mise_mobile_poll_host_action(void);
+
+/// Delivers photo path or OCR text picked by the native iOS photo/camera sheet into `RecipeInbox`.
+void mise_mobile_deliver_picked_media(const char *payload_utf8);
 
 #ifdef __cplusplus
 }

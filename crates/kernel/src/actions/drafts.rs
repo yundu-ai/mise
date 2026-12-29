@@ -42,7 +42,10 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
             "Accept Recipe Draft",
             "Commit an approved RecipeDraft into the live SQLite recipe library",
             ActionRisk::Write,
-            object_schema(json!({ "draft_id": { "type": "string" } }), &["draft_id"]),
+            object_schema(
+                json!({ "draft_id": { "type": "string" }, "revision":{"type":"object"} }),
+                &["draft_id"],
+            ),
         ),
         ActionDescriptor::new(
             "mise.discard_draft",
@@ -158,6 +161,17 @@ fn accept_draft(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Action
     }
 
     let mut recipe = draft.proposed_recipe.clone();
+    if let Some(revision) = params.get("revision") {
+        recipe.title = req_str(revision, "title")?.trim().to_owned();
+        recipe.base_servings = revision["base_servings"].as_f64().unwrap_or_default();
+        if recipe.title.is_empty() || recipe.base_servings <= 0.0 {
+            return Err(invalid("invalid draft"));
+        }
+        recipe.subtitle = revision["subtitle"].as_str().map(str::to_owned);
+        recipe.visibility =
+            mise_core::Visibility::parse(req_str(revision, "visibility")?).map_err(map_err)?;
+        super::recipes::apply_content(&mut recipe, revision)?;
+    }
     recipe.updated_at_ms = now;
     if let Some(target_id) = draft.target_recipe_id {
         let existing = app
@@ -188,7 +202,21 @@ fn accept_draft(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Action
         recipe.visibility = existing.visibility;
     }
 
-    app.store.upsert_recipe(&recipe).map_err(map_err)?;
+    app.store
+        .atomic(|| {
+            app.store
+                .record_recipe_snapshot(&recipe, &mut app.hlc_clock, now)?;
+            if app
+                .store
+                .list_meal_plan_range(None, None)?
+                .iter()
+                .any(|e| e.recipe_id == recipe.id)
+            {
+                super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)?;
+            }
+            app.store.set_app_meta(&format!("draft/{id}"), "")
+        })
+        .map_err(map_err)?;
     draft.status = DraftStatus::Accepted;
     Ok(json!({ "draft_id": id, "recipe": recipe }))
 }
@@ -207,6 +235,9 @@ fn discard_draft(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
             reason: format!("draft `{id}` is not pending"),
         });
     }
+    app.store
+        .set_app_meta(&format!("draft/{id}"), "")
+        .map_err(map_err)?;
     draft.status = DraftStatus::Discarded;
     Ok(json!({ "draft_id": id, "status": "discarded" }))
 }

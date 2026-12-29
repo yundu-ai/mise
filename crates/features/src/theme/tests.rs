@@ -53,9 +53,9 @@ fn typography_line_heights_align_to_4pt_baseline_and_preserve_hierarchy() {
             "Ironside Style::line_height is a multiplier; got {ratio}"
         );
     }
-    // Apple optical tracking invariant: display heading tightens (< 0), caption opens (> 0).
+    // Optical tracking invariant: display heading tightens (< 0); small CJK caption stays neutral (0).
     assert!(Typography::DISPLAY.letter_spacing.unwrap_or(0.0) < 0.0);
-    assert!(Typography::CAPTION.letter_spacing.unwrap_or(0.0) > 0.0);
+    assert!(Typography::CAPTION.letter_spacing.is_none());
     for pair in scale.windows(2) {
         assert!(
             pair[0].font_size > pair[1].font_size,
@@ -72,6 +72,12 @@ fn interactive_controls_meet_hig_minimum_touch_target() {
         assert!(ControlSize::INPUT_HEIGHT >= ControlSize::TOUCH_MIN_HEIGHT);
     }
     assert_multiple_of_4(ControlSize::TEXTAREA_HEIGHT, "ControlSize::TEXTAREA_HEIGHT");
+    assert_multiple_of_4(ControlSize::TAB_BAR_HEIGHT, "ControlSize::TAB_BAR_HEIGHT");
+    assert_multiple_of_4(ControlSize::CHECKBOX_SIZE, "ControlSize::CHECKBOX_SIZE");
+    assert_multiple_of_4(
+        ControlSize::PRIMARY_CTA_HEIGHT,
+        "ControlSize::PRIMARY_CTA_HEIGHT",
+    );
 }
 
 #[test]

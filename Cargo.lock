@@ -423,6 +423,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
+name = "chrono"
+version = "0.4.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
+dependencies = [
+ "iana-time-zone",
+ "num-traits",
+ "windows-link 0.2.1",
+]
+
+[[package]]
 name = "clap"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1435,10 +1446,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "iana-time-zone"
+version = "0.1.65"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e31bc9ad994ba00e440a8aa5c9ef0ec67d5cb5e5cb0cc7f8b744a35b389cc470"
+dependencies = [
+ "android_system_properties",
+ "core-foundation-sys",
+ "iana-time-zone-haiku",
+ "js-sys",
+ "log",
+ "wasm-bindgen",
+ "windows-core",
+]
+
+[[package]]
+name = "iana-time-zone-haiku"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f31827a206f56af32e590ba56d5d2d085f558508192593743f16b2306495269f"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "id-arena"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d3067d79b975e8844ca9eb072e16b31c3c1c36928edf9c6789548c524d0d954"
+
+[[package]]
+name = "if-addrs"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf39cc0423ee66021dc5eccface85580e4a001e0c5288bae8bea7ecb69225e90"
+dependencies = [
+ "libc",
+ "windows-sys 0.59.0",
+]
 
 [[package]]
 name = "image"
@@ -2088,6 +2133,7 @@ dependencies = [
 name = "mise-desktop"
 version = "0.1.0"
 dependencies = [
+ "if-addrs",
  "ironside-core",
  "ironside-engine",
  "ironside-reactivity",
@@ -2096,6 +2142,8 @@ dependencies = [
  "mise-features",
  "mise-i18n",
  "mise-runtime",
+ "qrcodegen",
+ "serde_json",
  "sys-locale",
 ]
 
@@ -2113,7 +2161,6 @@ dependencies = [
  "mise-plugins",
  "mise-runtime",
  "mise-store",
- "mise-ui",
  "serde_json",
  "tempfile",
 ]
@@ -2146,6 +2193,7 @@ dependencies = [
 name = "mise-mobile-ffi"
 version = "0.1.0"
 dependencies = [
+ "ironside-core",
  "ironside-reactivity",
  "ironside-ui",
  "mise-core",
@@ -2197,6 +2245,7 @@ dependencies = [
 name = "mise-runtime"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "ironside-core",
  "ironside-kernel",
  "mise-core",
@@ -2204,6 +2253,7 @@ dependencies = [
  "mise-kernel",
  "mise-plugins",
  "mise-store",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
@@ -2215,6 +2265,7 @@ version = "0.1.0"
 dependencies = [
  "crc32fast",
  "flate2",
+ "getrandom",
  "hex",
  "image",
  "mise-core",
@@ -3022,6 +3073,12 @@ name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+
+[[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
 
 [[package]]
 name = "quick-xml"
@@ -4738,8 +4795,6 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "26.0.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a8d0e67224cc7305b3b4eb2cc57ca4c4c3afc665c1d1bee162ea806e19c47bdd"
 dependencies = [
  "android_system_properties",
  "arrayvec",

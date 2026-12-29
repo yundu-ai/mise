@@ -32,5 +32,27 @@ fn handle_request(runtime: &MiseRuntime, request_json: &str) -> Result<Value, St
     if let Some(result) = sync::try_dispatch(runtime, op, &params) {
         return result;
     }
+    if op == "inbox.submit" {
+        let raw = params
+            .get("raw_payload")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if raw.is_empty() {
+            return Err("raw_payload must not be empty".to_string());
+        }
+        let source_url = params.get("source_url").and_then(Value::as_str);
+        let kind = match params.get("source_kind").and_then(Value::as_str) {
+            Some("public_url") => mise_core::InboxSourceKind::PublicUrl,
+            Some("photo_ocr") => mise_core::InboxSourceKind::PhotoOcr,
+            Some("text_paste") => mise_core::InboxSourceKind::TextPaste,
+            _ => mise_core::InboxSourceKind::ShareSheet,
+        };
+        let receipt = runtime.submit_inbox_item(kind, raw, source_url);
+        return Ok(json!({
+            "applied": receipt.applied,
+            "message": receipt.message,
+        }));
+    }
     Err(format!("unknown bridge op `{op}`"))
 }

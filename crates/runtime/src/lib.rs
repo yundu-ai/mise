@@ -5,9 +5,32 @@
 //! CLI/MCP (`mise-cli`), and Apple `AppIntents` / `CloudKitSyncTransport` bridges.
 
 mod bootstrap;
+#[cfg(test)]
+mod bootstrap_tests;
+
+/// Local calendar arithmetic keeps dinner dates stable across daylight saving transitions.
+pub fn local_day(offset: i32) -> String {
+    calendar_day(chrono::Local::now(), offset)
+}
+
+fn calendar_day<T: chrono::TimeZone>(now: chrono::DateTime<T>, offset: i32) -> String {
+    (now.date_naive() + chrono::Duration::days(i64::from(offset))).to_string()
+}
+
+pub fn dinners_on<'a>(
+    entries: &'a [mise_core::MealPlanEntry],
+    date: &'a str,
+) -> impl Iterator<Item = &'a mise_core::MealPlanEntry> {
+    entries
+        .iter()
+        .filter(move |e| e.slot == mise_core::MealSlot::Dinner && e.date == date)
+}
 mod bridge;
 mod controller;
 mod l10n;
+pub mod pairing;
+#[cfg(test)]
+mod pairing_tests;
 mod snapshot;
 #[cfg(test)]
 mod tests;

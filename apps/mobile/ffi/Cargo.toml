@@ -11,9 +11,10 @@ workspace = true
 
 [lib]
 name = "mise_mobile_ffi"
-crate-type = ["staticlib", "rlib"]
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
+ironside-core.workspace = true
 ironside-reactivity.workspace = true
 ironside-ui = { workspace = true, features = ["bitmap", "mobile-bridge"] }
 mise-core.workspace = true

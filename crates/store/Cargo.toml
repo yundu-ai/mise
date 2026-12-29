@@ -9,6 +9,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+getrandom = "0.4"
 crc32fast.workspace = true
 flate2.workspace = true
 hex.workspace = true

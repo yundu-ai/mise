@@ -49,3 +49,16 @@ fn c_abi_json_bridge_serves_real_sqlite_queries_and_handles_null_safely() {
     mise_mobile_set_entitlement(true, true);
     assert!(rt.entitlement_tier().is_pro());
 }
+
+#[test]
+fn idle_ticks_never_count_against_the_first_timer_and_background_elapsed_is_kept() {
+    let mut ms = 0;
+    for _ in 0..240 {
+        assert_eq!(super::accumulate_tick(&mut ms, false, 250), None);
+    }
+    for _ in 0..3 {
+        assert_eq!(super::accumulate_tick(&mut ms, true, 250), None);
+    }
+    assert_eq!(super::accumulate_tick(&mut ms, true, 250), Some(1000));
+    assert_eq!(super::accumulate_tick(&mut ms, true, 61000), Some(61000));
+}

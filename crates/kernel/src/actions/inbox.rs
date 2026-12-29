@@ -123,10 +123,8 @@ fn handle_submit(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
                     "Parsed deterministically from Schema.org JSON-LD",
                     now,
                 );
-                let draft_id = draft.id;
-                app.drafts.insert(draft_id, draft.clone());
-                item.status = InboxStatus::Parsed { draft_id };
-                app.store.upsert_inbox_item(&item).map_err(map_err)?;
+
+                stage(app, &mut item, &draft)?;
                 return Ok(json!({
                     "inbox_item": item,
                     "draft": draft,
@@ -138,6 +136,18 @@ fn handle_submit(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
 
     // Fallback path: delegate unstructured text / OCR to pluggable AiProvider -> RecipeDraft.
     let profile = app.kitchen_profile();
+    if app.ai_provider.is_none() {
+        let title = raw_payload
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .unwrap_or_default();
+        let recipe =
+            mise_core::Recipe::new(title, profile.default_servings(), now).map_err(map_err)?;
+        let draft = RecipeDraft::new(None, recipe, "recipe-inbox:manual", "", now);
+        stage(app, &mut item, &draft)?;
+        return Ok(json!({"inbox_item":item,"draft":draft,"used_ai":false}));
+    }
     let ai_result = match app.ai_provider.as_mut() {
         Some(provider) => {
             let name = provider.provider_name().to_string();
@@ -159,10 +169,8 @@ fn handle_submit(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
                 "Extracted from RecipeInbox via embedded AI micro-tool",
                 now,
             );
-            let draft_id = draft.id;
-            app.drafts.insert(draft_id, draft.clone());
-            item.status = InboxStatus::Parsed { draft_id };
-            app.store.upsert_inbox_item(&item).map_err(map_err)?;
+
+            stage(app, &mut item, &draft)?;
             Ok(json!({
                 "inbox_item": item,
                 "draft": draft,
@@ -272,4 +280,22 @@ fn handle_propose_plan(app: &mut MiseKernelApp, params: &Value) -> Result<Value,
         })
         .collect();
     Ok(json!({ "proposals": items }))
+}
+
+fn stage(
+    app: &mut MiseKernelApp,
+    item: &mut RecipeInboxItem,
+    draft: &RecipeDraft,
+) -> Result<(), ActionError> {
+    item.status = InboxStatus::Parsed { draft_id: draft.id };
+    let data = serde_json::to_string(draft).map_err(|e| super::invalid(e.to_string()))?;
+    app.store
+        .atomic(|| {
+            app.store.upsert_inbox_item(item)?;
+            app.store
+                .set_app_meta(&format!("draft/{}", draft.id), &data)
+        })
+        .map_err(map_err)?;
+    app.drafts.insert(draft.id, draft.clone());
+    Ok(())
 }

@@ -1,13 +1,13 @@
-//! Compact desktop top workspace toolbar with screen title, Grid/Split mode switch,
-//! and contextual edit/back controls.
+//! Refined macOS workspace top toolbar with screen title, Grid/Split toggle,
+//! contextual Edit button, and compact primary "+ New Recipe" action.
 
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
 use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Style};
 use ironside_reactivity::Signal;
 use mise_features::{
-    EditorialPalette, LayoutMetrics, MiseScreen, MiseUiState, Space, TapPill, Typography,
-    hairline_bottom,
+    EditorialPalette, LayoutMetrics, MiseIcon, MiseScreen, MiseUiState, Space, TapPill, Typography,
+    hairline_bottom, icon_circle_button,
 };
 
 pub(super) fn workspace_toolbar(
@@ -19,7 +19,7 @@ pub(super) fn workspace_toolbar(
     let i18n = &snap.i18n;
     let mut left_items = vec![
         WidgetNode::text(snap.screen_title())
-            .with_style(Typography::TITLE_MD.with_color(palette.ink_primary)),
+            .with_style(Typography::TITLE_LG.with_color(palette.ink_primary)),
     ];
     if let Some(banner) = &snap.status_banner {
         if !banner.trim().is_empty() {
@@ -46,15 +46,13 @@ pub(super) fn workspace_toolbar(
         && layout.uses_split_detail
     {
         let split_active = snap.screen == MiseScreen::RecipeDetail || snap.desktop_split_library;
-        trailing.push(TapPill::outlined(
+        trailing.push(icon_circle_button(
             if split_active {
-                i18n.t("desktop-view-grid")
+                MiseIcon::Grid
             } else {
-                i18n.t("desktop-view-split")
+                MiseIcon::SplitPane
             },
-            palette.surface,
-            palette.ink_primary,
-            palette.divider,
+            palette,
             move || {
                 sig.update(|st| {
                     let currently_split =
@@ -69,12 +67,27 @@ pub(super) fn workspace_toolbar(
     if snap.screen == MiseScreen::RecipeDetail
         || (snap.screen == MiseScreen::Library && snap.desktop_split_library)
     {
-        trailing.push(TapPill::outlined(
+        trailing.push(TapPill::chip_outlined(
             i18n.t("desktop-edit-recipe"),
-            palette.surface,
-            palette.accent_terracotta,
-            palette.divider,
+            palette.surface_glass,
+            palette.ink_primary,
+            palette.glass_border,
             move || sig.update(|st| st.screen = MiseScreen::EditRecipe),
+        ));
+    }
+
+    if snap.screen != MiseScreen::EditRecipe {
+        trailing.push(TapPill::chip(
+            i18n.t("desktop-new-recipe"),
+            palette.accent_terracotta,
+            palette.timer_tray_fg,
+            move || {
+                sig.update(|st| {
+                    st.selected_recipe_id = None;
+                    st.edit_form = Default::default();
+                    st.screen = MiseScreen::EditRecipe;
+                });
+            },
         ));
     }
 

@@ -17,7 +17,9 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
             object_schema(
                 json!({
                     "title": { "type": "string", "minLength": 1 },
-                    "subtitle": { "type": "string" },
+                    "ingredients": {"type":"array"},
+                    "steps": {"type":"array"},
+                    "subtitle": { "type": ["string","null"] },
                     "base_servings": { "type": "number", "exclusiveMinimum": 0 },
                     "visibility": { "type": "string", "enum": ["private", "unlisted", "public"] },
                     "collection_ids": { "type": "array", "items": { "type": "string" } }
@@ -34,7 +36,9 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
                 json!({
                     "recipe_id": { "type": "string" },
                     "title": { "type": "string", "minLength": 1 },
-                    "subtitle": { "type": ["string", "null"] },
+                    "ingredients": {"type":"array"},
+                    "steps": {"type":"array"},
+                    "subtitle": { "type": ["string","null"] },
                     "base_servings": { "type": "number", "exclusiveMinimum": 0 },
                     "visibility": { "type": "string", "enum": ["private", "unlisted", "public"] }
                 }),
@@ -170,7 +174,8 @@ fn create_recipe(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
         }
     }
 
-    app.store.upsert_recipe(&recipe).map_err(map_err)?;
+    apply_content(&mut recipe, params)?;
+    persist(app, &recipe)?;
     Ok(json!({ "recipe": recipe }))
 }
 
@@ -205,13 +210,35 @@ fn update_recipe(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
     }
     recipe.locally_modified = true;
     recipe.updated_at_ms = app.next_timestamp_ms();
-    app.store.upsert_recipe(&recipe).map_err(map_err)?;
+    apply_content(&mut recipe, params)?;
+    persist(app, &recipe)?;
     Ok(json!({ "recipe": recipe }))
 }
 
 fn delete_recipe(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
     let id = parse_recipe_id(req_str(params, "recipe_id")?)?;
-    let deleted = app.store.delete_recipe(id).map_err(map_err)?;
+    let now = app.next_timestamp_ms();
+    let deleted = app
+        .store
+        .atomic(|| {
+            if app.store.get_recipe(id)?.is_none() {
+                return Ok(false);
+            }
+            for e in app
+                .store
+                .list_meal_plan_range(None, None)?
+                .iter()
+                .filter(|e| e.recipe_id == id)
+            {
+                app.store
+                    .record_meal_plan_tombstone(e.id, &mut app.hlc_clock, now)?;
+            }
+            app.store
+                .record_recipe_field(id, "deleted", "true".into(), &mut app.hlc_clock, now)?;
+            super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)?;
+            Ok(true)
+        })
+        .map_err(map_err)?;
     Ok(json!({ "deleted": deleted, "recipe_id": id }))
 }
 
@@ -261,19 +288,10 @@ fn set_recipe_content(app: &mut MiseKernelApp, params: &Value) -> Result<Value, 
                 reason: format!("recipe `{id}` not found"),
             })?;
 
-    if let Some(ing_val) = params.get("ingredients") {
-        let ingredients: Vec<IngredientLine> =
-            serde_json::from_value(ing_val.clone()).map_err(|e| invalid(e.to_string()))?;
-        recipe.ingredients = ingredients;
-    }
-    if let Some(step_val) = params.get("steps") {
-        let steps: Vec<CookStep> =
-            serde_json::from_value(step_val.clone()).map_err(|e| invalid(e.to_string()))?;
-        recipe.steps = steps;
-    }
     recipe.locally_modified = true;
     recipe.updated_at_ms = app.next_timestamp_ms();
-    app.store.upsert_recipe(&recipe).map_err(map_err)?;
+    apply_content(&mut recipe, params)?;
+    persist(app, &recipe)?;
     Ok(json!({ "recipe": recipe }))
 }
 
@@ -318,4 +336,49 @@ fn fork_recipe(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionE
     let forked = original.fork(source_author, now);
     app.store.upsert_recipe(&forked).map_err(map_err)?;
     Ok(json!({ "recipe": forked }))
+}
+
+pub(super) fn apply_content(recipe: &mut Recipe, params: &Value) -> Result<(), ActionError> {
+    if let Some(ing_val) = params.get("ingredients") {
+        let ingredients: Vec<IngredientLine> =
+            serde_json::from_value(ing_val.clone()).map_err(|e| invalid(e.to_string()))?;
+        recipe.ingredients = ingredients;
+    }
+    if let Some(step_val) = params.get("steps") {
+        let steps: Vec<CookStep> =
+            serde_json::from_value(step_val.clone()).map_err(|e| invalid(e.to_string()))?;
+        recipe.steps = steps;
+    }
+
+    if recipe
+        .ingredients
+        .iter()
+        .any(|v| v.name.trim().is_empty() || v.quantity.is_some_and(|n| !n.is_finite() || n <= 0.0))
+        || recipe
+            .steps
+            .iter()
+            .any(|v| v.instruction.trim().is_empty() || v.suggested_duration_secs == Some(0))
+    {
+        return Err(invalid("invalid ingredient or cooking step"));
+    }
+    Ok(())
+}
+
+fn persist(app: &mut MiseKernelApp, recipe: &Recipe) -> Result<(), ActionError> {
+    let now = recipe.updated_at_ms;
+    app.store
+        .atomic(|| {
+            app.store
+                .record_recipe_snapshot(recipe, &mut app.hlc_clock, now)?;
+            if app
+                .store
+                .list_meal_plan_range(None, None)?
+                .iter()
+                .any(|e| e.recipe_id == recipe.id)
+            {
+                super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)?;
+            }
+            Ok(())
+        })
+        .map_err(map_err)
 }

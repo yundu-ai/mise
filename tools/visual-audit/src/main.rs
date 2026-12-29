@@ -284,6 +284,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             appearance: ThemeAppearance::Light,
             locale: AppLocale::EnUs,
         },
+        AuditCase {
+            filename: "desktop-paywall-light.png",
+            shell: ShellTarget::Desktop,
+            width: 1120.0,
+            height: 760.0,
+            scale: 2.0,
+            screen: MiseScreen::Paywall,
+            appearance: ThemeAppearance::Light,
+            locale: AppLocale::ZhCn,
+        },
+        AuditCase {
+            filename: "mobile-paywall-light.png",
+            shell: ShellTarget::Mobile,
+            width: 390.0,
+            height: 844.0,
+            scale: 2.0,
+            screen: MiseScreen::Paywall,
+            appearance: ThemeAppearance::Light,
+            locale: AppLocale::ZhCn,
+        },
     ];
 
     let mut backend = HeadlessBackend::initialize();

@@ -1,16 +1,20 @@
-//! Distraction-free immersive `CookSession` mode (100% ad-free, high-legibility kitchen focus).
+//! Distraction-free immersive `CookSession` mode (100% ad-free, high-legibility kitchen focus
+//! with large arm's-length typography, frosted glass exit pill, and ergonomic bottom controls).
 
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
-use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Style};
+use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, FlexWrap, LayoutMode, Style};
 use ironside_reactivity::Signal;
+use mise_core::scale_ingredients;
 use mise_i18n::FluentArgs;
 use mise_plugins::UiSlotId;
 
-use crate::controls::{PrimaryCta, TapPill, card_border};
-use crate::icons::MiseIcon;
+use crate::controls::{PrimaryCta, TapBox, TapPill};
+use crate::icons::{MiseIcon, mise_icon_node};
 use crate::state::{MiseScreen, MiseUiState};
-use crate::theme::{ControlSize, EditorialPalette, LayoutMetrics, Radius, Space, Typography};
+use crate::theme::{
+    ControlSize, EditorialPalette, Elevation, LayoutMetrics, Material, Radius, Space, Typography,
+};
 use crate::views::render_ui_slot_panel;
 
 pub fn cook_session_view(
@@ -51,23 +55,37 @@ pub fn cook_session_view(
     prog_args.set("current", (idx + 1) as i64);
     prog_args.set("total", total as i64);
     let top_bar = WidgetNode::container(vec![
-        TapPill::outlined_with_icon(
-            MiseIcon::Close,
+        TapPill::chip_outlined(
             i18n.t("cook-exit"),
-            palette.surface,
+            palette.surface_glass,
             palette.ink_primary,
-            palette.divider,
+            palette.glass_border,
             move || {
                 sig.update(|st| {
-                    if let Some(rt) = st.runtime.as_ref() {
-                        rt.set_screen_keep_awake(false);
+                    if let (Some(rt), Some(id)) = (st.runtime.clone(), st.cooking_id) {
+                        if !st.apply(rt.finish_cooking(id)) {
+                            return;
+                        }
                     }
+                    st.cooking_id = None;
                     st.screen = MiseScreen::RecipeDetail;
                 });
             },
         ),
-        WidgetNode::text(i18n.t_args("cook-step-progress", &prog_args))
-            .with_style(Typography::CALLOUT_STRONG.with_color(palette.ink_secondary)),
+        WidgetNode::container(vec![
+            mise_icon_node(MiseIcon::Flame, 16.0, palette.accent_terracotta),
+            WidgetNode::text(i18n.t_args("cook-step-progress", &prog_args))
+                .with_style(Typography::CALLOUT_STRONG.with_color(palette.ink_secondary)),
+        ])
+        .with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Row,
+                cross_align: FlexAlign::Center,
+                gap: Space::XXS,
+                ..FlexLayout::default()
+            })),
+            ..Style::empty()
+        }),
     ])
     .with_style(Style {
         layout: Some(LayoutMode::Flex(FlexLayout {
@@ -100,13 +118,14 @@ pub fn cook_session_view(
         layout: Some(LayoutMode::Flex(FlexLayout {
             direction: FlexDirection::Row,
             cross_align: FlexAlign::Center,
-            gap: Space::XXS,
+            gap: Space::XS,
             ..FlexLayout::default()
         })),
         width_percent: Some(100.0),
         ..Style::empty()
     });
 
+    let step_text = current_step.map(|s| s.instruction.as_str()).unwrap_or("");
     let mut step_children = vec![
         WidgetNode::text(recipe.title.clone())
             .with_style(Typography::CALLOUT_STRONG.with_color(palette.accent_terracotta)),
@@ -115,8 +134,80 @@ pub fn cook_session_view(
                 .map(|s| s.instruction.clone())
                 .unwrap_or_else(|| i18n.t("cook-step-ready")),
         )
-        .with_style(Typography::TITLE_LG.with_color(palette.ink_primary)),
+        .with_style(Typography::DISPLAY.with_color(palette.ink_primary)),
     ];
+
+    if !recipe.ingredients.is_empty() {
+        let scaled = scale_ingredients(
+            &recipe.ingredients,
+            recipe.base_servings,
+            snap.detail_servings.max(1.0),
+        )
+        .unwrap_or_default();
+        let matched: Vec<_> = scaled
+            .iter()
+            .filter(|ing| !step_text.is_empty() && step_text.contains(ing.name.as_str()))
+            .collect();
+        let display_ings: Vec<_> = if matched.is_empty() {
+            scaled.iter().take(6).collect()
+        } else {
+            matched
+        };
+        let mut srv_args = FluentArgs::new();
+        srv_args.set("servings", format!("{:.0}", snap.detail_servings.max(1.0)));
+        let chips: Vec<WidgetNode> = display_ings
+            .into_iter()
+            .map(|ing| {
+                let qty = match (ing.scaled_quantity, ing.unit.as_deref()) {
+                    (Some(q), Some(u)) if !u.is_empty() => format!("{q:.0}{u}"),
+                    (Some(q), _) => format!("{q:.0}"),
+                    (None, _) => ing.note.clone().unwrap_or_default(),
+                };
+                let label = if qty.is_empty() {
+                    ing.name.clone()
+                } else {
+                    format!("{} · {qty}", ing.name)
+                };
+                WidgetNode::container(vec![
+                    WidgetNode::text(label)
+                        .with_style(Typography::CAPTION.with_color(palette.ink_primary)),
+                ])
+                .with_style(Style {
+                    background_color: Some(palette.surface_muted),
+                    corner_radius: Some(Radius::PILL),
+                    padding: Some(Insets::new(Space::XXS, Space::SM, Space::XXS, Space::SM)),
+                    ..Style::empty()
+                })
+            })
+            .collect();
+        step_children.push(
+            WidgetNode::container(vec![
+                WidgetNode::text(i18n.t_args("cook-ingredients-strip", &srv_args))
+                    .with_style(Typography::CAPTION.with_color(palette.ink_secondary)),
+                WidgetNode::container(chips).with_style(Style {
+                    layout: Some(LayoutMode::Flex(FlexLayout {
+                        direction: FlexDirection::Row,
+                        cross_align: FlexAlign::Center,
+                        gap: Space::XS,
+                        ..FlexLayout::default()
+                    })),
+                    flex_wrap: Some(FlexWrap::Wrap),
+                    width_percent: Some(100.0),
+                    ..Style::empty()
+                }),
+            ])
+            .with_style(Style {
+                layout: Some(LayoutMode::Flex(FlexLayout {
+                    direction: FlexDirection::Column,
+                    cross_align: FlexAlign::Start,
+                    gap: Space::XS,
+                    ..FlexLayout::default()
+                })),
+                width_percent: Some(100.0),
+                ..Style::empty()
+            }),
+        );
+    }
 
     if let Some(secs) = current_step.and_then(|s| s.suggested_duration_secs) {
         let mins = (secs / 60).max(1);
@@ -126,8 +217,7 @@ pub fn cook_session_view(
         let timer_label = i18n.t_args("detail-step-timer-label", &lbl_args);
         let mut btn_args = FluentArgs::new();
         btn_args.set("mins", mins as i64);
-        step_children.push(TapPill::cook_action_with_icon(
-            MiseIcon::Clock,
+        step_children.push(TapPill::cook_action(
             i18n.t_args("detail-start-timer", &btn_args),
             palette.accent_sage,
             palette.timer_tray_fg,
@@ -141,12 +231,22 @@ pub fn cook_session_view(
         let rem = timer.remaining_ms / 1_000;
         step_children.push(
             WidgetNode::container(vec![
-                WidgetNode::text(i18n.t_one("cook-timer-running", "label", &timer.label))
-                    .with_style(Typography::CALLOUT.with_color(palette.timer_tray_fg)),
-                WidgetNode::text(format!("{:02}:{:02}", rem / 60, rem % 60)).with_style(Style {
-                    flex_shrink: Some(0.0),
-                    ..Typography::TITLE_MD.with_color(palette.timer_tray_fg)
+                WidgetNode::container(vec![
+                    mise_icon_node(MiseIcon::Timer, 18.0, palette.accent_terracotta),
+                    WidgetNode::text(i18n.t_one("cook-timer-running", "label", &timer.label))
+                        .with_style(Typography::CALLOUT_STRONG.with_color(palette.timer_tray_fg)),
+                ])
+                .with_style(Style {
+                    layout: Some(LayoutMode::Flex(FlexLayout {
+                        direction: FlexDirection::Row,
+                        cross_align: FlexAlign::Center,
+                        gap: Space::XS,
+                        ..FlexLayout::default()
+                    })),
+                    ..Style::empty()
                 }),
+                WidgetNode::text(format!("{:02}:{:02}", rem / 60, rem % 60))
+                    .with_style(Typography::TITLE_LG.with_color(palette.timer_tray_fg)),
             ])
             .with_style(Style {
                 layout: Some(LayoutMode::Flex(FlexLayout {
@@ -156,7 +256,8 @@ pub fn cook_session_view(
                     gap: Space::SM,
                 })),
                 background_color: Some(palette.timer_tray_bg),
-                corner_radius: Some(Radius::MD),
+                border: Some(Material::glass_border(palette)),
+                corner_radius: Some(Radius::LG),
                 padding: Some(Insets::all(Space::MD)),
                 width_percent: Some(100.0),
                 ..Style::empty()
@@ -168,40 +269,53 @@ pub fn cook_session_view(
         layout: Some(LayoutMode::Flex(FlexLayout {
             direction: FlexDirection::Column,
             cross_align: FlexAlign::Start,
-            gap: Space::MD,
+            gap: Space::LG,
             ..FlexLayout::default()
         })),
         background_color: Some(palette.surface),
-        border: Some(card_border(palette)),
-        corner_radius: Some(Radius::LG),
-        padding: Some(Insets::all(Space::LG)),
+        box_shadow: Some(Elevation::card(palette)),
+        inset_shadow: Some(Material::glass_highlight(palette)),
+        corner_radius: Some(Radius::XL),
+        padding: Some(Insets::all(Space::XL)),
         width_percent: Some(100.0),
         ..Style::empty()
     });
 
     let is_last = idx + 1 >= total;
-    let finished_banner = i18n.t("cook-finished-banner");
-    let next_cta = PrimaryCta::node(
-        if is_last {
-            i18n.t("cook-finish")
-        } else {
-            i18n.t("action-next")
-        },
-        if is_last {
-            palette.accent_sage
-        } else {
-            palette.accent_terracotta
-        },
-        palette.timer_tray_fg,
+
+    let next_label = if is_last {
+        i18n.t("cook-finish")
+    } else {
+        i18n.t("action-next")
+    };
+    let next_bg = if is_last {
+        palette.accent_sage
+    } else {
+        palette.accent_terracotta
+    };
+    let next_cta = TapBox::node(
         move || {
-            let banner = finished_banner.clone();
+            WidgetNode::text(next_label.clone())
+                .with_style(Typography::CALLOUT_STRONG.with_color(palette.timer_tray_fg))
+        },
+        Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Row,
+                main_align: FlexAlign::Center,
+                cross_align: FlexAlign::Center,
+                gap: Space::XS,
+            })),
+            background_color: Some(next_bg),
+            corner_radius: Some(Radius::PILL),
+            min_height: Some(ControlSize::TOUCH_MIN_HEIGHT + Space::XS),
+            padding: Some(Insets::new(Space::SM, Space::LG, Space::SM, Space::LG)),
+            width_percent: Some(100.0),
+            ..Style::empty()
+        },
+        move || {
             sig.update(|st| {
                 if is_last {
-                    if let Some(rt) = st.runtime.as_ref() {
-                        rt.set_screen_keep_awake(false);
-                    }
-                    st.status_banner = Some(banner.clone());
-                    st.screen = MiseScreen::MealPlan;
+                    st.finish_cooking();
                 } else {
                     st.active_cook_step = (st.active_cook_step + 1).min(total - 1);
                 }
@@ -209,23 +323,27 @@ pub fn cook_session_view(
         },
     );
 
-    let mut nav_buttons = vec![next_cta];
+    let mut nav_buttons = Vec::new();
     if idx > 0 {
-        nav_buttons.push(TapPill::outlined(
+        nav_buttons.push(TapPill::chip_outlined(
             i18n.t("cook-prev-step"),
-            palette.surface,
+            palette.surface_glass,
             palette.ink_primary,
-            palette.divider,
+            palette.glass_border,
             move || {
                 sig.update(|st| st.active_cook_step = st.active_cook_step.saturating_sub(1));
             },
         ));
     }
+    nav_buttons.push(WidgetNode::container(vec![next_cta]).with_style(Style {
+        flex_grow: Some(1.0),
+        ..Style::empty()
+    }));
 
     let bottom_controls = WidgetNode::container(nav_buttons).with_style(Style {
         layout: Some(LayoutMode::Flex(FlexLayout {
-            direction: FlexDirection::Column,
-            cross_align: FlexAlign::Stretch,
+            direction: FlexDirection::Row,
+            cross_align: FlexAlign::Center,
             gap: Space::SM,
             ..FlexLayout::default()
         })),
@@ -234,13 +352,15 @@ pub fn cook_session_view(
     });
 
     let mut sections = vec![top_bar, progress_bar, step_card];
-    if let Some(overlay_slot) = render_ui_slot_panel(
-        UiSlotId::CookSessionOverlay,
-        &snap.cook_overlay_slots,
-        sig,
-        i18n,
-        palette,
-    ) {
+    if snap.developer_mode_visible()
+        && let Some(overlay_slot) = render_ui_slot_panel(
+            UiSlotId::CookSessionOverlay,
+            &snap.cook_overlay_slots,
+            sig,
+            i18n,
+            palette,
+        )
+    {
         sections.push(overlay_slot);
     }
     sections.push(bottom_controls);

@@ -1,0 +1,7 @@
+{
+  "name": "@ironside/shell",
+  "version": "0.6.0",
+  "description": "Reusable HarmonyOS HAR hosting Ironside pure-native XComponent + generated Layer B bindings",
+  "main": "Index.ets",
+  "dependencies": {}
+}

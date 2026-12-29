@@ -29,7 +29,11 @@ pub trait PlatformCapabilities: Send {
         _list_title: &str,
         _items: &[String],
     ) -> Result<(), MiseError> {
-        Ok(())
+        Err(MiseError::PermissionDenied("Reminders unavailable".into()))
+    }
+
+    fn share_text(&mut self, _text: &str) -> Result<(), MiseError> {
+        Err(MiseError::PermissionDenied("Sharing unavailable".into()))
     }
 
     /// Queries current StoreKit 2 / platform entitlement tier (Free vs Mise Pro).
@@ -51,6 +55,22 @@ pub trait PlatformCapabilities: Send {
     fn preferred_locales(&self) -> Vec<String> {
         Vec::new()
     }
+
+    /// Triggers subtle OS tactile feedback (`"light"`, `"selection"`, `"success"`, `"warning"`).
+    fn trigger_haptic(&mut self, _style: &str) {}
+
+    /// Requests the native billing host (e.g. StoreKit 2) to start purchasing a Pro product ID.
+    fn request_pro_purchase(&mut self, _product_id: &str) {}
+
+    /// Requests the native billing host (e.g. StoreKit 2 `AppStore.sync()`) to restore purchases.
+    fn request_restore_purchases(&mut self) {}
+
+    /// Requests the native host to present a photo/camera picker (`"images"` / `"camera_or_photos"`).
+    fn request_pairing(&mut self) -> bool {
+        false
+    }
+
+    fn request_media_picker(&mut self, _accept: &str) {}
 }
 
 /// Recording test double for headless verification of keep-awake, notifications, and monetization.

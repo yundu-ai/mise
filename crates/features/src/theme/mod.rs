@@ -1,7 +1,5 @@
-//! Unified Mise Design System tokens (Apple HIG primary language + Material Design 3
-//! adaptive breakpoints & canonical layout metrics).
-//!
-//! Single source of truth mirrored by repository root `DESIGN.md`.
+//! Unified Mise Design System tokens (Apple HIG + iOS 26 Soft-Glass & Warm Stone Material
+//! + Material Design 3 adaptive breakpoints & canonical layout metrics).
 
 mod layout;
 mod palette;
@@ -15,4 +13,4 @@ pub use palette::{
     EditorialPalette, ThemeAppearance, mise_dark_tokens, mise_light_tokens, mise_theme_palette,
     sync_mise_theme,
 };
-pub use tokens::{ControlSize, Elevation, Motion, Radius, Space, TypeStyle, Typography};
+pub use tokens::{ControlSize, Elevation, Material, Motion, Radius, Space, TypeStyle, Typography};

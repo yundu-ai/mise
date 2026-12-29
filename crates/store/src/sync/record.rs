@@ -46,7 +46,24 @@ impl MiseStore {
         clock: &mut HlcClock,
         wall_ms: i64,
     ) -> Result<Vec<SyncFieldOp>, MiseError> {
+        let old = self.get_recipe(recipe.id)?;
         self.upsert_recipe(recipe)?;
+        if let Some(old) = old {
+            for line in old
+                .ingredients
+                .iter()
+                .filter(|v| !recipe.ingredients.iter().any(|i| i.id == v.id))
+            {
+                self.record_ingredient_tombstone(recipe.id, line.id, clock, wall_ms)?;
+            }
+            for step in old
+                .steps
+                .iter()
+                .filter(|v| !recipe.steps.iter().any(|i| i.id == v.id))
+            {
+                self.record_step_tombstone(recipe.id, step.id, clock, wall_ms)?;
+            }
+        }
         let mut ops = Vec::new();
         let fields = [
             (

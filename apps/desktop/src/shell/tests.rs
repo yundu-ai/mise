@@ -41,8 +41,8 @@ fn desktop_shell_mounts_persistent_sidebar_grid_and_master_detail_split() {
 
     let grid_tree = rt.widget_tree().expect("desktop grid tree");
     assert!(contains_semantic_key(grid_tree, "mise/desktop/sidebar"));
-    assert!(contains_text(grid_tree, "私房厨房工作台"));
-    assert!(contains_text(grid_tree, "双栏视图"));
+    assert!(contains_text(grid_tree, "升级 Mise Pro"));
+    assert!(contains_text(grid_tree, "新建菜谱"));
     assert!(contains_text(grid_tree, "姜葱捞面"));
 
     // Master-Detail split renders both recipe list and active detail side-by-side.
@@ -101,4 +101,47 @@ fn collect_cjk_texts(tree: &WidgetTree) -> Vec<String> {
     let mut out = Vec::new();
     walk(tree, tree.root_id(), &mut out);
     out
+}
+
+#[test]
+fn desktop_edit_recipe_exposes_seven_native_controls_in_top_to_bottom_order_and_syncs_appearance() {
+    use ironside_core::geometry::Size;
+    use ironside_ui::DesktopApp as HostApp;
+
+    for (appearance, expected_dark) in [
+        (ThemeAppearance::Light, false),
+        (ThemeAppearance::WarmCharcoalDark, true),
+    ] {
+        let app = DesktopApp::with_demo_viewport(1200.0, MiseScreen::EditRecipe, appearance);
+        let host = HostApp::new(app, Size::new(1200.0, 1200.0), 2.0);
+        let controls = host.collect_native_controls();
+        let kinds: Vec<&str> = controls
+            .iter()
+            .map(|c| c.descriptor.kind.discriminant_name())
+            .collect();
+        assert_eq!(
+            kinds,
+            vec![
+                "text_input",
+                "number_input",
+                "text_area",
+                "text_area",
+                "text_area",
+                "select",
+                "switch",
+            ]
+        );
+        for pair in controls.windows(2) {
+            assert!(
+                pair[0].y < pair[1].y,
+                "controls must be ordered top-to-bottom: {:?} vs {:?}",
+                pair[0].y,
+                pair[1].y
+            );
+        }
+        for c in &controls {
+            assert!(c.visible, "control {} should be visible", c.id);
+            assert_eq!(c.descriptor.is_dark, expected_dark);
+        }
+    }
 }

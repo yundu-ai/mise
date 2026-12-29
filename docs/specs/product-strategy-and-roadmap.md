@@ -30,7 +30,7 @@ Mise 已建成远超同类独立应用的工程底座（Local-First SQLite、字
 - **DHM 检验**：
   - **Delight（惊喜感）**：首次 ≤3 步 `KitchenProfile` 立即匹配个性化推荐与默认人数；粘贴任何文字/链接/截图 3 秒变可缩放 `RecipeDraft`；扫码像微信一样把整套画像与菜谱历史秒同步到新设备；AI 一键按家人忌口排本周菜单。
   - **Hard to copy（难复制）**：纯原生零 WebView 的 60fps 杂志级手感 + Local-First 离线秒开 + 开放 Schema.org / `.mise` / MCP / 插件底座构成的双层技术护城河。
-  - **Margin-enhancing（高毛利）**：无重型中心化服务器与内容审核成本；免费版原生信息流广告覆盖基础获客，Pro 订阅/买断（含 BYOK 或受控 AI 额度）具备高毛利结构。
+  - **Margin-enhancing（高毛利）**：无重型中心化服务器与内容审核成本；优先验证 Pro 增值功能的单户净贡献，首发不计广告收入。
 
 ---
 
@@ -49,15 +49,36 @@ Mise 已建成远超同类独立应用的工程底座（Local-First SQLite、字
 
 ## 5. 商业化与广告红线
 
+按 [ADR-0012](../adr/0012-household-release-and-monetization.md)，首发关闭商业广告与自家推广填充，暂缓公开收费。下列 Pro 能力、计费与广告方案均为候选假设，启用广告须另立 ADR。
+
 | 档位 | 核心权益 | 广告策略 |
 | :--- | :--- | :--- |
-| **免费版（永久可用）** | 完整私房菜谱库（含 `StarterPack`）、份量缩放、沉浸式 `CookSession` & 计时器、`.mise` / Markdown 导入导出、基础 `MealPlan` 与 `ShoppingList`、局域网扫码同步 | **有原生广告** |
+| **免费版（永久可用）** | 完整私房菜谱库（含 `StarterPack`）、份量缩放、沉浸式 `CookSession` & 计时器、`.mise` / Markdown 导入导出、基础 `MealPlan` 与 `ShoppingList`、局域网扫码同步 | **首发关闭广告** |
 | **Mise Pro**（年订阅为主 + 买断可选，支持 Apple Family Sharing） | **全程无广告**、嵌入式 AI 微工具（极速多源解析、忌口/余料改编、一键智能排菜、营养估算，支持内置额度或 BYOK）、多端同步增强、高级采购分类与常备料记忆、高级主题与自定义插件 | **零广告** |
 
-### 广告三条铁律（产品与代码不可突破的红线）
-1. **`CookSession`（沉浸做菜态）与冷启动开屏永远零广告**（守住厨房安全与启动速度底线）。
+### 广告三条铁律与延后评估的填充方案
+1. **`CookSession`（沉浸做菜态）、冷启动开屏与新手前 2 次打开永远零广告**（守住厨房安全、启动速度与首印象底线）。
 2. **严禁强制弹窗与全屏插屏广告**，绝不打断菜谱步骤阅读。
-3. **类 X/Twitter 原生信息流穿插形态**：仅以与菜谱卡片高度融合的原生卡片稀疏穿插在「菜谱库卡片流」中，以及以轻量原生条目稀疏穿插在「`CookLog` 时间线 / 列表末尾」中；必须清晰标注「推广 / Sponsored」，通过纯原生组件渲染（零 WebView），且绝不伪装成用户食材或菜谱。
+3. **极低密度类 X/Twitter 原生信息流穿插**：仅在「菜谱库列表（每 8–10 张菜谱卡插入 1 条，首屏前 3 张不插）」与「采购清单 / `CookLog` 底部收口区（最多 1 条）」展示；必须清晰标注「推广 / Sponsored」，经 Ironside `NativeAdSlot::new(placement).native()` 原生自渲染（零 WebView），且绝不伪装成用户食材或菜谱。
+4. **延后评估的双层填充假设**：主通道接入原生广告 SDK（含 Apple ATT 隐私合规），离线/无填充/拒绝追踪时自动降级为 Mise 自家高质感 House Ad（转化 Pro 7 天试用）；叠加阶梯免费（如每月 5 次 AI 多源收菜），让 Pro 在“去广告 + 无限 AI 收菜 + 同步”上具备清晰付费价值指标（Value Metric）。
+
+---
+
+## 5.5 商业深度体检（基于 `phuryn/pm-skills` 框架）
+
+### Opportunity Score（重要性 × 当前未满足度排序）
+1. **P0（最高机会）**：小红书/微信/网页 **3 秒一键收菜**（App 内粘贴链接/文本 + 相册截图 OCR + iOS Share Extension）与**菜谱库全局即时搜索**。
+2. **P0（高机会）**：周计划 → 买菜清单高频手势闭环与无遮挡阅读体验、合规且无裁切的 StoreKit 2 付费墙。
+3. **P1（差异化惊喜）**：沉浸做菜态内联本步食材用量 + iOS 锁屏/灵动岛 Live Activity 计时器 + 触觉反馈（Haptics）。
+4. **冻结区（对 C1 低优先级）**：不再在 1.0 上架前继续扩充 WASM/MCP/CLI 等极客基建。
+
+### Growth Loops（1.0 低成本自传播飞轮）
+- **菜单/清单协同飞轮**：用户 3 秒收菜 → 排完本周菜单 / 生成买菜清单 → 一键分享至微信/家庭群或 Apple Reminders（附轻量排版卡片 / `.mise` 单菜链接）→ 伴侣或朋友打开下载 Mise 导入。
+
+### Pre-Mortem（事前验尸：1.0 上架失败的 3 大最高危死因与硬拦截）
+1. **首日漏斗断流**：收录页缺少直接粘贴输入框、拍照/选图与 Share Extension → **拦截**：1.0 上架前必须打穿真实粘贴解析与 Share Extension。
+2. **App Store 审核被拒**：付费墙价格卡裁切、缺明确订阅按钮/恢复购买/隐私与条款链接，或广告缺少 ATT 合规 → **拦截**：重构付费墙补齐合规项，首发关闭广告填充。
+3. **视觉与交互落差**：悬浮计时器遮挡列表正文、列表无搜索、缺少原生输入/触觉手感 → **拦截**：SwiftUI 保持极薄原生壳，全部业务 UI 留在 Ironside Rust 并通过 `xxxx::new().native()` 补齐原生控件（`SearchBar` / `NativeAdSlot` / `MediaPicker`）。
 
 ---
 
@@ -97,9 +118,9 @@ Mise 已建成远超同类独立应用的工程底座（Local-First SQLite、字
 
 ## 8. 1.0 冲刺顺序（Coherent Actions）
 
-1. **P0 - 领域与留存主干**：落地 `KitchenProfile` 首次引导 + `MealPlan` + `ShoppingList`（含安全食材合并、超市分类、常备已有与 Apple Reminders/文本导出）。
-2. **P0 - 极速收录引擎**：落地 `RecipeInbox`（Share Sheet / 剪贴板文本 / 网页 JSON-LD / 拍照截图 OCR）+ 嵌入式 AI 微工具（接入 `AiProvider`：BYOK / 本地模型 / 托管额度）→ `RecipeDraft` 审阅入库。
-3. **P0 - 跨设备协同与真机收口**：落地局域网扫码 `DeviceSyncSession` + 补齐 iOS 真机防锁屏常亮、后台计时通知、相册选图、CloudKit 实测与原生信息流广告位 + Pro 付费墙（StoreKit 2），启动 TestFlight 公测。
+1. **P0 · 可用的菜谱与采购清单**。先解决用量一致、来源校对、缺项提示、换菜与采购联动、离线重开。
+2. **P0 · 端间接续**。按 [ADR-0013](../adr/0013-cross-platform-task-and-quality-contract.md) 分别验证 Mac 排餐、手机接收与勾选、厨房计时和失败恢复，再邀请家庭试用。
+3. **扩大免费测试前**。按 [ADR-0012](../adr/0012-household-release-and-monetization.md) 核对首轮家庭任务结果和次周复用。按端补齐自适应、无障碍与性能证据。公开收费另行验证增值能力、沙盒交易和履约成本。
 
 ---
 

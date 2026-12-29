@@ -46,6 +46,8 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
             object_schema(
                 json!({
                     "entry_id": { "type": "string" },
+                    "servings": { "type": "number", "exclusiveMinimum": 0 },
+                    "recipe_id": { "type": "string" },
                     "date": { "type": "string" },
                     "slot": { "type": "string", "enum": ["breakfast", "lunch", "dinner"] }
                 }),
@@ -157,7 +159,13 @@ fn handle_add(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionEr
         .map(ToString::to_string);
 
     app.store
-        .record_meal_plan_upsert(&entry, &mut app.hlc_clock, now)
+        .atomic(|| {
+            app.store
+                .ensure_synced_recipe(entry.recipe_id, &mut app.hlc_clock, now)?;
+            app.store
+                .record_meal_plan_upsert(&entry, &mut app.hlc_clock, now)?;
+            super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)
+        })
         .map_err(map_err)?;
     Ok(json!({ "entry": entry }))
 }
@@ -174,13 +182,32 @@ fn handle_move(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionE
         })?;
     mise_core::validate_iso_date(date).map_err(map_err)?;
     entry.date = date.to_string();
+    if let Some(servings) = params.get("servings").and_then(Value::as_f64) {
+        if !servings.is_finite() || servings <= 0.0 {
+            return Err(invalid("invalid servings"));
+        }
+        entry.servings = servings;
+    }
+    if let Some(raw) = params.get("recipe_id").and_then(Value::as_str) {
+        let rid = parse_recipe_id(raw)?;
+        if app.store.get_recipe(rid).map_err(map_err)?.is_none() {
+            return Err(invalid("recipe missing"));
+        }
+        entry.recipe_id = rid;
+    }
     if let Some(raw_slot) = params.get("slot").and_then(Value::as_str) {
         entry.slot = MealSlot::parse(raw_slot).map_err(map_err)?;
     }
     let now = app.next_timestamp_ms();
     entry.updated_at_ms = now;
     app.store
-        .record_meal_plan_upsert(&entry, &mut app.hlc_clock, now)
+        .atomic(|| {
+            app.store
+                .ensure_synced_recipe(entry.recipe_id, &mut app.hlc_clock, now)?;
+            app.store
+                .record_meal_plan_upsert(&entry, &mut app.hlc_clock, now)?;
+            super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)
+        })
         .map_err(map_err)?;
     Ok(json!({ "entry": entry }))
 }
@@ -205,7 +232,13 @@ fn handle_servings(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Act
     entry.servings = servings;
     entry.updated_at_ms = now;
     app.store
-        .record_meal_plan_upsert(&entry, &mut app.hlc_clock, now)
+        .atomic(|| {
+            app.store
+                .ensure_synced_recipe(entry.recipe_id, &mut app.hlc_clock, now)?;
+            app.store
+                .record_meal_plan_upsert(&entry, &mut app.hlc_clock, now)?;
+            super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)
+        })
         .map_err(map_err)?;
     Ok(json!({ "entry": entry }))
 }
@@ -214,7 +247,11 @@ fn handle_remove(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
     let id = parse_entry_id(req_str(params, "entry_id")?)?;
     let now = app.next_timestamp_ms();
     app.store
-        .record_meal_plan_tombstone(id, &mut app.hlc_clock, now)
+        .atomic(|| {
+            app.store
+                .record_meal_plan_tombstone(id, &mut app.hlc_clock, now)?;
+            super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)
+        })
         .map_err(map_err)?;
     Ok(json!({ "removed": true, "entry_id": id }))
 }

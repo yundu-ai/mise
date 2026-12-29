@@ -104,6 +104,9 @@ impl DesktopApp {
 impl Component for DesktopApp {
     fn build(&self, _ctx: &mut BuildContext) -> WidgetNode {
         let snap = self.state.get();
+        if snap.storage_failed {
+            return WidgetNode::text(snap.i18n.t("store-read-error"));
+        }
         sync_mise_theme(snap.appearance);
         let palette = EditorialPalette::from_current_theme();
         let layout = snap.layout_metrics();
@@ -131,10 +134,21 @@ impl Component for DesktopApp {
             });
         }
 
-        // Distraction-free immersive CookSession hides sidebar & chrome entirely (100% ad-free).
-        if snap.screen == MiseScreen::Cooking {
-            let cooking = views::cook_session_view(self.state, &snap, palette, layout);
-            return WidgetNode::container(vec![cooking]).with_style(Style {
+        // Distraction-free full-screen CookSession & Pro Paywall hide sidebar & chrome entirely.
+        if matches!(snap.screen, MiseScreen::Cooking | MiseScreen::Paywall) {
+            let body = if snap.screen == MiseScreen::Cooking {
+                views::cook_session_view(self.state, &snap, palette, layout)
+            } else {
+                views::paywall_view(self.state, &snap, palette, layout)
+            };
+            let mut items = Vec::new();
+            if let Some(message) = &snap.status_banner {
+                items.push(WidgetNode::text(message.clone()).with_style(
+                    mise_features::Typography::CALLOUT.with_color(palette.ink_primary),
+                ));
+            }
+            items.push(body);
+            return WidgetNode::container(items).with_style(Style {
                 direction: Some(root_dir),
                 layout: Some(LayoutMode::Flex(FlexLayout {
                     direction: FlexDirection::Column,
@@ -169,7 +183,18 @@ impl Component for DesktopApp {
             allow_split,
         );
 
-        let content_column = WidgetNode::container(vec![main_view]).with_style(Style {
+        let mut content_children = vec![main_view];
+        if !snap.tray_timers.is_empty() {
+            // Reserve bottom clearance so the active floating timer tray never occludes content.
+            content_children.push(WidgetNode::container(vec![]).with_style(Style {
+                height: Some(mise_features::Space::XXL + mise_features::Space::LG),
+                width_percent: Some(100.0),
+                flex_shrink: Some(0.0),
+                ..Style::empty()
+            }));
+        }
+
+        let content_column = WidgetNode::container(content_children).with_style(Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
                 direction: FlexDirection::Column,
                 cross_align: FlexAlign::Stretch,

@@ -1,17 +1,17 @@
-//! Mobile navigation chrome:
-//! - iOS Large Title header bar (and compact Detail back/edit header)
-//! - Pinned 4-Tab bottom bar on Compact phones
-//! - Top segmented navigation bar on iPad / wide tablets
+//! Mobile navigation chrome (iOS 26 Soft-Glass & Warm Stone Material):
+//! - Refined Large Title header bar with brand accent & frosted glass circular actions
+//! - Floating Liquid Glass capsule 4-Tab bottom bar on Compact phones
+//! - Clean top segmented navigation bar on iPad (omitted on full-focus detail screens)
 
 use ironside_core::component::{WidgetNode, WidgetSemantics};
 use ironside_core::geometry::Insets;
 use ironside_core::semantic::{SemanticKey, SemanticRole};
 use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Style};
 use ironside_reactivity::Signal;
-use ironside_widget::Divider;
 use mise_features::{
-    ControlSize, EditorialPalette, LayoutMetrics, MiseIcon, MiseScreen, MiseUiState, Space, TapBox,
-    TapPill, ThemeAppearance, Typography, hairline_top, icon_circle_button, icon_node,
+    ControlSize, EditorialPalette, Elevation, LayoutMetrics, Material, MiseIcon, MiseScreen,
+    MiseUiState, Radius, Space, TapBox, TapPill, ThemeAppearance, Typography, icon_circle_button,
+    mise_brand_symbol, mise_icon_node,
 };
 use mise_ui::inputs::{SegmentStyle, SegmentedPills};
 
@@ -28,12 +28,17 @@ pub(super) fn header_bar(
     let theme_icon = match snap.appearance {
         ThemeAppearance::Light => MiseIcon::Moon,
         ThemeAppearance::WarmCharcoalDark => MiseIcon::Sun,
-        ThemeAppearance::System => MiseIcon::Contrast,
+        ThemeAppearance::System => MiseIcon::SystemTheme,
     };
 
-    let mut trailing = vec![icon_circle_button(theme_icon, palette, move || {
-        sig.update(|s| s.appearance = s.appearance.cycle());
-    })];
+    let mut trailing = vec![
+        icon_circle_button(MiseIcon::Sparkles, palette, move || {
+            sig.update(|s| s.screen = MiseScreen::Paywall);
+        }),
+        icon_circle_button(theme_icon, palette, move || {
+            sig.update(|s| s.appearance = s.appearance.cycle());
+        }),
+    ];
 
     if matches!(
         snap.screen,
@@ -41,19 +46,36 @@ pub(super) fn header_bar(
     ) {
         trailing.push(icon_circle_button(MiseIcon::Plus, palette, move || {
             sig.update(|s| {
-                // The editor seeds its fields from the current selection, so "+" must detach the
-                // selected recipe first or saving would overwrite it instead of creating a new one.
                 s.selected_recipe_id = None;
-                s.edit_form.title.clear();
-                s.edit_form.notes.clear();
+                s.edit_form = Default::default();
                 s.screen = MiseScreen::EditRecipe;
             });
         }));
     }
 
-    WidgetNode::container(vec![
-        WidgetNode::text(snap.screen_title())
+    let title_text = snap.screen_title();
+
+    let mut leading_items = Vec::new();
+    if matches!(snap.screen, MiseScreen::Library | MiseScreen::MealPlan) {
+        leading_items.push(mise_brand_symbol(24.0, palette));
+    }
+    leading_items.push(
+        WidgetNode::text(title_text)
             .with_style(Typography::DISPLAY.with_color(palette.ink_primary)),
+    );
+
+    let leading = WidgetNode::container(leading_items).with_style(Style {
+        layout: Some(LayoutMode::Flex(FlexLayout {
+            direction: FlexDirection::Row,
+            cross_align: FlexAlign::Center,
+            gap: Space::XS,
+            ..FlexLayout::default()
+        })),
+        ..Style::empty()
+    });
+
+    WidgetNode::container(vec![
+        leading,
         WidgetNode::container(trailing).with_style(Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
                 direction: FlexDirection::Row,
@@ -82,31 +104,15 @@ fn detail_nav_bar(
     i18n: &mise_i18n::I18nContext,
     palette: EditorialPalette,
 ) -> WidgetNode {
-    let back_label = i18n.t("mobile-back");
-    let back = TapBox::node(
-        move || {
-            WidgetNode::text(back_label.clone())
-                .with_style(Typography::TITLE_SM.with_color(palette.accent_terracotta))
-        },
-        Style {
-            padding: Some(Insets::new(Space::XS, Space::SM, Space::XS, 0.0)),
-            min_height: Some(ControlSize::TOUCH_MIN_HEIGHT),
-            layout: Some(LayoutMode::Flex(FlexLayout {
-                direction: FlexDirection::Row,
-                cross_align: FlexAlign::Center,
-                gap: Space::XXS,
-                ..FlexLayout::default()
-            })),
-            ..Style::empty()
-        },
-        move || sig.update(|st| st.screen = MiseScreen::Library),
-    );
+    let back = icon_circle_button(MiseIcon::ChevronLeft, palette, move || {
+        sig.update(|st| st.screen = MiseScreen::Library);
+    });
 
-    let edit = TapPill::outlined(
+    let edit = TapPill::chip_outlined(
         i18n.t("action-edit"),
-        palette.surface,
+        palette.surface_glass,
         palette.ink_primary,
-        palette.divider,
+        palette.glass_border,
         move || sig.update(|st| st.screen = MiseScreen::EditRecipe),
     );
 
@@ -122,7 +128,7 @@ fn detail_nav_bar(
     })
 }
 
-/// Top navigation bar for wide tablets (iPad portrait & landscape).
+/// Top floating glass segmented navigation bar for wide tablets (iPad portrait & landscape).
 pub(super) fn tablet_nav_bar(
     sig: Signal<MiseUiState>,
     snap: &MiseUiState,
@@ -150,7 +156,7 @@ pub(super) fn tablet_nav_bar(
     let selected = Signal::new(active_idx);
     let pills = SegmentedPills::new(labels, selected)
         .style(SegmentStyle::Track)
-        .track_color(palette.surface_muted)
+        .track_color(palette.surface_glass)
         .active_color(palette.accent_terracotta)
         .text_color(palette.ink_secondary)
         .active_text_color(palette.timer_tray_fg)
@@ -161,14 +167,11 @@ pub(super) fn tablet_nav_bar(
             }
         });
 
-    WidgetNode::container(vec![
-        WidgetNode::component(pills),
-        WidgetNode::component(Divider::horizontal()),
-    ])
-    .with_style(Style {
+    WidgetNode::container(vec![WidgetNode::component(pills)]).with_style(Style {
         layout: Some(LayoutMode::Flex(FlexLayout {
-            direction: FlexDirection::Column,
-            gap: Space::MD,
+            direction: FlexDirection::Row,
+            cross_align: FlexAlign::Center,
+            gap: 0.0,
             ..FlexLayout::default()
         })),
         width_percent: Some(100.0),
@@ -176,7 +179,7 @@ pub(super) fn tablet_nav_bar(
     })
 }
 
-/// Pinned iOS-style 4-tab bottom navigation bar anchored to the bottom of Compact phone viewports.
+/// Floating Liquid Glass 4-tab capsule bar anchored to the bottom of Compact phone viewports.
 pub(super) fn bottom_tab_bar(
     sig: Signal<MiseUiState>,
     snap: &MiseUiState,
@@ -185,19 +188,19 @@ pub(super) fn bottom_tab_bar(
     let i18n = &snap.i18n;
     let tabs: [(MiseIcon, String, MiseScreen, bool); 4] = [
         (
-            MiseIcon::Clock,
+            MiseIcon::Today,
             i18n.t("nav-today"),
             MiseScreen::MealPlan,
             snap.screen == MiseScreen::MealPlan,
         ),
         (
-            MiseIcon::Basket,
+            MiseIcon::Shopping,
             i18n.t("nav-shopping"),
             MiseScreen::Shopping,
             snap.screen == MiseScreen::Shopping,
         ),
         (
-            MiseIcon::Book,
+            MiseIcon::Recipes,
             i18n.t("nav-recipes"),
             MiseScreen::Library,
             matches!(
@@ -222,10 +225,11 @@ pub(super) fn bottom_tab_bar(
                 palette.ink_secondary
             };
             let label = label.to_string();
+            let pill_bg = active.then_some(palette.accent_tint);
             TapBox::node(
                 move || {
                     WidgetNode::container(vec![
-                        icon_node(icon, fg, 22.0),
+                        mise_icon_node(icon, 20.0, fg),
                         WidgetNode::text(label.clone())
                             .with_style(Typography::CAPTION.with_color(fg)),
                     ])
@@ -237,13 +241,17 @@ pub(super) fn bottom_tab_bar(
                             gap: Space::XXS,
                         })),
                         width_percent: Some(100.0),
+                        min_height: Some(ControlSize::TAB_BAR_HEIGHT - Space::XS),
+                        background_color: pill_bg,
+                        corner_radius: Some(Radius::PILL),
                         ..Style::empty()
                     })
                 },
                 Style {
                     flex_grow: Some(1.0),
                     flex_basis: Some(0.0),
-                    min_height: Some(ControlSize::TAB_BAR_HEIGHT),
+                    min_height: Some(ControlSize::TAB_BAR_HEIGHT - Space::XS),
+                    corner_radius: Some(Radius::PILL),
                     layout: Some(LayoutMode::Flex(FlexLayout {
                         direction: FlexDirection::Row,
                         main_align: FlexAlign::Center,
@@ -257,19 +265,22 @@ pub(super) fn bottom_tab_bar(
         })
         .collect();
 
-    WidgetNode::container(items)
+    let capsule = WidgetNode::container(items)
         .with_style(Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
                 direction: FlexDirection::Row,
                 main_align: FlexAlign::SpaceEvenly,
                 cross_align: FlexAlign::Center,
-                gap: 0.0,
+                gap: Space::XXS,
             })),
-            background_color: Some(palette.surface),
-            border_sides: Some(hairline_top(palette)),
-            padding: Some(Insets::new(Space::XXS, Space::XS, Space::SM, Space::XS)),
+            background_color: Some(palette.surface_glass),
+            border: Some(Material::glass_border(palette)),
+            inset_shadow: Some(Material::glass_highlight(palette)),
+            box_shadow: Some(Elevation::floating_tray(palette)),
+            backdrop_blur: Some(Material::BLUR_CHROME),
+            corner_radius: Some(Radius::PILL),
+            padding: Some(Insets::all(Space::XXS)),
             width_percent: Some(100.0),
-            flex_shrink: Some(0.0),
             ..Style::empty()
         })
         .semantics(
@@ -278,5 +289,17 @@ pub(super) fn bottom_tab_bar(
                 SemanticRole::TabList,
             )
             .with_label("Mobile Bottom Tab Bar"),
-        )
+        );
+
+    WidgetNode::container(vec![capsule]).with_style(Style {
+        padding: Some(Insets::new(
+            Space::XS,
+            Space::MD,
+            Space::SM + snap.safe_area_bottom,
+            Space::MD,
+        )),
+        width_percent: Some(100.0),
+        flex_shrink: Some(0.0),
+        ..Style::empty()
+    })
 }

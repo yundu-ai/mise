@@ -18,6 +18,9 @@ name = "mise"
 path = "src/main.rs"
 
 [dependencies]
+qrcodegen = "1.8"
+if-addrs = "0.14"
+serde_json.workspace = true
 ironside-core.workspace = true
 ironside-engine.workspace = true
 ironside-reactivity.workspace = true

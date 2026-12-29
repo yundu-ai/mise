@@ -68,12 +68,12 @@ pub(crate) fn build_tree(app: &MiseKernelApp) -> Result<SemanticTree, SemanticTr
         semantic_node("mise/shopping_list", SemanticRole::List)?.with_label("Shopping List"),
     )?;
 
-    if let Ok(recipes) = app.store.search_recipes(&app.active_query()) {
-        for recipe in recipes {
-            let node_key = format!("mise/recipe/{}", recipe.id);
+    if let Ok(recipes) = app.store.recipe_labels(&app.active_query()) {
+        for (id, title, servings) in recipes {
+            let node_key = format!("mise/recipe/{id}");
             let node = semantic_node(&node_key, SemanticRole::ListItem)?
-                .with_label(recipe.title)
-                .with_value(format!("{} servings", recipe.base_servings));
+                .with_label(title)
+                .with_value(format!("{servings} servings"));
             b.add_child(library, node)?;
         }
     }

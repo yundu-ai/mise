@@ -1,21 +1,26 @@
-//! Clean editorial Recipe Detail screen:
-//! - Full-bleed rounded dish photography hero
-//! - Compact servings adjuster + primary "开始做菜" CTA
+//! Refined Recipe Detail screen (Soft-Glass & Warm Stone Material):
+//! - Full-bleed rounded dish hero with floating smoked-glass collection tags
+//! - Clean CTA row + borderless elevated ingredients & step cards
 //! - Supporting Pane layout on wide standalone viewports (Ingredients left + Steps right)
-//! - Clean stacked layout on Compact phones and inside Master-Detail right panes
 
+mod plan;
+mod servings;
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
-use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Overflow, Style};
+use ironside_core::style::{
+    FlexAlign, FlexDirection, FlexLayout, LayoutMode, Overflow, Position, Style,
+};
 use ironside_reactivity::Signal;
-use mise_core::{MealSlot, scale_ingredients};
-use mise_i18n::{FluentArgs, I18nContext};
+use mise_core::scale_ingredients;
+use mise_i18n::FluentArgs;
 use mise_plugins::UiSlotId;
+use servings::compact_servings_stepper;
 
-use crate::controls::{PrimaryCta, TapBox, TapPill, card_border, hairline_bottom};
-use crate::media::cover_image_for_recipe;
-use crate::state::{MiseScreen, MiseUiState};
-use crate::theme::{ControlSize, EditorialPalette, LayoutMetrics, Radius, Space, Typography};
+use crate::controls::{PrimaryCta, TapPill, hairline_bottom, photo_glass_badge};
+use crate::state::MiseUiState;
+use crate::theme::{
+    ControlSize, EditorialPalette, Elevation, LayoutMetrics, Radius, Space, Typography,
+};
 use crate::views::render_ui_slot_panel;
 
 /// Standalone Recipe Detail view (uses side-by-side Supporting Pane on wide viewports).
@@ -52,8 +57,8 @@ fn build_detail(
     };
 
     let recipe_id = recipe.id;
-    let target_servings = snap.detail_servings.max(1.0);
-    let cover_id = cover_image_for_recipe(recipe);
+    let target_servings = snap.detail_servings.max(0.5);
+    let cover_id = snap.library_cover(recipe);
     let total_mins: u32 = recipe.total_duration_secs.unwrap_or_else(|| {
         recipe
             .steps
@@ -69,24 +74,56 @@ fn build_detail(
         i18n.t("meal-duration-quick")
     };
 
-    let cover = WidgetNode::container(vec![
-        WidgetNode::image_with_alt(cover_id, recipe.title.clone()).with_style(Style {
+    let mut labels: Vec<_> = snap
+        .collections
+        .iter()
+        .filter(|c| recipe.collection_ids.contains(&c.id))
+        .map(|c| c.name.clone())
+        .collect();
+    if snap.illustrated(recipe) {
+        labels.push(i18n.t("cover-generated"));
+    }
+
+    let thumbnail = snap.thumbnail_only(recipe);
+    let cover = cover_id.map(|cover_id| {
+        let image = WidgetNode::image_with_alt(cover_id, recipe.title.clone()).with_style(Style {
             width_percent: Some(100.0),
-            height: Some(ControlSize::HERO_IMAGE_HEIGHT),
+            aspect_ratio: Some(4.0 / 3.0),
             ..Style::empty()
-        }),
-    ])
-    .with_style(Style {
-        width_percent: Some(100.0),
-        height: Some(ControlSize::HERO_IMAGE_HEIGHT),
-        corner_radius: Some(Radius::LG),
-        overflow: Some(Overflow::Clip),
-        ..Style::empty()
+        });
+        let mut children = vec![image];
+        if !thumbnail && !labels.is_empty() {
+            children.push(
+                WidgetNode::container(vec![photo_glass_badge(labels.join(" · "), palette)])
+                    .with_style(Style {
+                        position: Some(Position::Absolute),
+                        inset: Some(Insets {
+                            top: Some(Space::MD),
+                            right: None,
+                            bottom: None,
+                            left: Some(Space::MD),
+                        }),
+                        z_index: Some(2),
+                        ..Style::empty()
+                    }),
+            );
+        }
+        WidgetNode::container(children).with_style(Style {
+            position: Some(Position::Relative),
+            width: thumbnail.then_some(112.0),
+            flex_shrink: Some(0.0),
+            width_percent: (!thumbnail).then_some(100.0),
+            aspect_ratio: Some(4.0 / 3.0),
+            corner_radius: Some(Radius::XL),
+            box_shadow: (!thumbnail).then(|| Elevation::card(palette)),
+            overflow: Some(Overflow::Clip),
+            ..Style::empty()
+        })
     });
 
     let mut header_children = vec![
         WidgetNode::text(recipe.title.clone())
-            .with_style(Typography::TITLE_LG.with_color(palette.ink_primary)),
+            .with_style(Typography::DISPLAY.with_color(palette.ink_primary)),
     ];
     if let Some(sub) = &recipe.subtitle {
         if !sub.trim().is_empty() {
@@ -95,6 +132,13 @@ fn build_detail(
                     .with_style(Typography::BODY.with_color(palette.ink_secondary)),
             );
         }
+    }
+    if (thumbnail || cover.is_none()) && !labels.is_empty() {
+        header_children.insert(
+            0,
+            WidgetNode::text(labels.join(" · "))
+                .with_style(Typography::CALLOUT_STRONG.with_color(palette.accent_terracotta)),
+        );
     }
     let mut summary_args = FluentArgs::new();
     summary_args.set("duration", time_label);
@@ -117,23 +161,26 @@ fn build_detail(
     });
 
     let action_buttons = vec![
-        PrimaryCta::node(
+        WidgetNode::container(vec![PrimaryCta::node(
             i18n.t("meal-start-cooking"),
             palette.accent_terracotta,
             palette.timer_tray_fg,
             move || {
                 sig.update(|st| st.start_cooking(recipe_id, target_servings));
             },
-        ),
-        TapPill::outlined(
-            i18n.t("detail-add-tonight"),
-            palette.surface,
+        )])
+        .with_style(Style {
+            flex_grow: Some(1.0),
+            ..Style::empty()
+        }),
+        TapPill::chip_outlined(
+            i18n.t("meal-schedule"),
+            palette.surface_glass,
             palette.ink_primary,
-            palette.divider,
+            palette.glass_border,
             move || {
                 sig.update(|st| {
-                    st.add_meal_plan("2026-12-28", MealSlot::Dinner, recipe_id, target_servings);
-                    st.screen = MiseScreen::MealPlan;
+                    st.plan_open = !st.plan_open;
                 });
             },
         ),
@@ -141,9 +188,13 @@ fn build_detail(
 
     let action_row = WidgetNode::container(action_buttons).with_style(Style {
         layout: Some(LayoutMode::Flex(FlexLayout {
-            direction: FlexDirection::Column,
-            cross_align: FlexAlign::Stretch,
-            gap: Space::XS,
+            direction: if layout.viewport_width >= 365.0 {
+                FlexDirection::Row
+            } else {
+                FlexDirection::Column
+            },
+            cross_align: FlexAlign::Center,
+            gap: Space::SM,
             ..FlexLayout::default()
         })),
         width_percent: Some(100.0),
@@ -177,12 +228,15 @@ fn build_detail(
                 (Some(q), Some(u)) if (q.fract()).abs() < 0.05 => format!("{q:.0}{u}"),
                 (Some(q), Some(u)) => format!("{q:.1}{u}"),
                 (Some(q), None) => format!("{q:.0}"),
-                (None, _) => i18n.t("shopping-note-to-taste"),
+                (None, _) => i18n.t("detail-unspecified"),
             };
             let is_last = idx + 1 == ing_count;
             WidgetNode::container(vec![
-                WidgetNode::text(item.name.clone())
-                    .with_style(Typography::BODY.with_color(palette.ink_primary)),
+                WidgetNode::text(match &item.note {
+                    Some(note) if !note.is_empty() => format!("{}（{}）", item.name, note),
+                    _ => item.name.clone(),
+                })
+                .with_style(Typography::BODY.with_color(palette.ink_primary)),
                 WidgetNode::text(amount)
                     .with_style(Typography::CALLOUT_STRONG.with_color(palette.ink_secondary)),
             ])
@@ -209,8 +263,8 @@ fn build_detail(
             ..FlexLayout::default()
         })),
         background_color: Some(palette.surface),
-        border: Some(card_border(palette)),
-        corner_radius: Some(Radius::LG),
+        box_shadow: Some(Elevation::card(palette)),
+        corner_radius: Some(Radius::XL),
         overflow: Some(Overflow::Clip),
         width_percent: Some(100.0),
         ..Style::empty()
@@ -244,7 +298,7 @@ fn build_detail(
                     cross_align: FlexAlign::Center,
                     gap: 0.0,
                 })),
-                background_color: Some(palette.surface_muted),
+                background_color: Some(palette.accent_tint),
                 corner_radius: Some(Radius::PILL),
                 width: Some(Space::LG),
                 height: Some(Space::LG),
@@ -264,12 +318,11 @@ fn build_detail(
                 let label = i18n.t_args("detail-step-timer-label", &label_args);
                 let mut btn_args = FluentArgs::new();
                 btn_args.set("mins", mins as i64);
-                step_body.push(TapPill::outlined_with_icon(
-                    crate::icons::MiseIcon::Clock,
+                step_body.push(TapPill::chip_outlined(
                     i18n.t_args("detail-start-timer", &btn_args),
                     palette.surface_muted,
                     palette.accent_sage,
-                    palette.divider,
+                    palette.glass_border,
                     move || {
                         sig.update(|st| st.start_step_timer(&label, secs));
                     },
@@ -295,8 +348,8 @@ fn build_detail(
                     ..FlexLayout::default()
                 })),
                 background_color: Some(palette.surface),
-                border: Some(card_border(palette)),
-                corner_radius: Some(Radius::LG),
+                box_shadow: Some(Elevation::card(palette)),
+                corner_radius: Some(Radius::XL),
                 padding: Some(Insets::all(Space::MD)),
                 width_percent: Some(100.0),
                 ..Style::empty()
@@ -358,14 +411,40 @@ fn build_detail(
         })
     };
 
-    let mut page_sections = vec![cover, title_block, action_row, body_section];
-    if let Some(footer_slot) = render_ui_slot_panel(
-        UiSlotId::RecipeDetailFooter,
-        &snap.detail_footer_slots,
-        sig,
-        i18n,
-        palette,
-    ) {
+    let mut page_sections = Vec::new();
+    if thumbnail && cover.is_some() {
+        page_sections.push(
+            WidgetNode::container(cover.into_iter().chain([title_block]).collect()).with_style(
+                Style {
+                    layout: Some(LayoutMode::Flex(FlexLayout {
+                        direction: FlexDirection::Row,
+                        cross_align: FlexAlign::Center,
+                        gap: Space::MD,
+                        ..Default::default()
+                    })),
+                    width_percent: Some(100.0),
+                    ..Style::empty()
+                },
+            ),
+        );
+    } else {
+        page_sections.extend(cover);
+        page_sections.push(title_block);
+    }
+    page_sections.push(action_row);
+    if snap.plan_open {
+        page_sections.push(WidgetNode::component(plan::Schedule { sig, palette }));
+    }
+    page_sections.push(body_section);
+    if snap.developer_mode_visible()
+        && let Some(footer_slot) = render_ui_slot_panel(
+            UiSlotId::RecipeDetailFooter,
+            &snap.detail_footer_slots,
+            sig,
+            i18n,
+            palette,
+        )
+    {
         page_sections.push(footer_slot);
     }
 
@@ -386,58 +465,4 @@ fn build_detail(
         width_percent: Some(100.0),
         ..Style::empty()
     })
-}
-
-fn compact_servings_stepper(
-    sig: Signal<MiseUiState>,
-    servings: f64,
-    i18n: &I18nContext,
-    palette: EditorialPalette,
-) -> WidgetNode {
-    let minus = stepper_btn("−", palette, move || {
-        sig.update(|st| st.detail_servings = (st.detail_servings - 1.0).max(1.0));
-    });
-    let plus = stepper_btn("＋", palette, move || {
-        sig.update(|st| st.detail_servings = (st.detail_servings + 1.0).min(12.0));
-    });
-    let value = WidgetNode::text(i18n.t_count("servings-count", servings.round().max(1.0) as i64))
-        .with_style(Typography::CALLOUT_STRONG.with_color(palette.ink_primary));
-
-    WidgetNode::container(vec![minus, value, plus]).with_style(Style {
-        layout: Some(LayoutMode::Flex(FlexLayout {
-            direction: FlexDirection::Row,
-            cross_align: FlexAlign::Center,
-            gap: Space::SM,
-            ..FlexLayout::default()
-        })),
-        background_color: Some(palette.surface),
-        border: Some(card_border(palette)),
-        corner_radius: Some(Radius::PILL),
-        padding: Some(Insets::new(Space::XXS, Space::XS, Space::XXS, Space::XS)),
-        ..Style::empty()
-    })
-}
-
-fn stepper_btn(label: &str, palette: EditorialPalette, on_tap: impl Fn() + 'static) -> WidgetNode {
-    let label = label.to_string();
-    TapBox::node(
-        move || {
-            WidgetNode::text(label.clone())
-                .with_style(Typography::TITLE_SM.with_color(palette.ink_primary))
-        },
-        Style {
-            layout: Some(LayoutMode::Flex(FlexLayout {
-                direction: FlexDirection::Row,
-                main_align: FlexAlign::Center,
-                cross_align: FlexAlign::Center,
-                gap: 0.0,
-            })),
-            background_color: Some(palette.surface_muted),
-            corner_radius: Some(Radius::PILL),
-            width: Some(Space::XL),
-            height: Some(Space::XL),
-            ..Style::empty()
-        },
-        on_tap,
-    )
 }

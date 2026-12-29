@@ -7,9 +7,9 @@
 ## 1. 项目定位与架构红线
 
 - **产品定位**：面向 **C1（2–4 口双职工小家庭备餐主厨）→ A（认真下厨的品质生活者）→ B（极客 / AI 重度用户）** 演进的 Local-First 跨端原生食谱与厨房操作系统；1.0 聚焦 **macOS + iOS 双端联动** 的「`KitchenProfile` → `RecipeInbox` → `MealPlan` → `ShoppingList` → `CookSession`」每周高频闭环，**砍掉重运营中心化 UGC 社区与重度冰箱库存账本**，以去中心化 `.mise` 菜谱包分发替代。
-- **商业化与广告红线**：免费版永久可用（含类 X/Twitter 风格原生信息流广告，严格遵守 **`CookSession` 与开屏永远零广告、零弹窗/插屏、纯原生组件渲染** 三条铁律）；Mise Pro（年订阅为主 + 买断可选，支持 Apple Family Sharing）提供无广告、嵌入式 AI 微工具、智能周计划与同步增强。
-- **优先平台**：iOS / macOS，核心业务逻辑 100% 平台无关；Android 真机链路（荣耀 90 GT / MagicOS）已打通并通过核心闭环验证（见 `apps/mobile/android/README.md`），后续可扩展 Windows / Linux / HarmonyOS。
-- **零 WebView / DOM**：严格遵循 Ironside 纯原生渲染路线，编辑表单走 Ironside 统一 `.native()` 6 类原生控件（Android 壳暂未接入 Native View Island，由 `crates/features/src/views/editor.rs` 的 `PlatformNative` 回退为引擎自绘同形控件；iOS / 桌面仍走 `.native()`），浏览、沉浸式做菜态与声明式插件 UI 槽位走 GPU 自绘。
+- **商业化与广告红线**：按 [ADR-0012](docs/adr/0012-household-release-and-monetization.md)，基础离线闭环永久免费，首发关闭商业广告与自家推广填充，暂缓公开收费。保留开屏、新手前两次打开与做菜零广告、无插屏、仅原生清晰标识等限制。Pro 权益须经实际交付与验证。
+- **优先平台**：iOS / macOS，核心业务逻辑 100% 平台无关；Android 真机链路（荣耀 90 GT / MagicOS）已打通并通过核心闭环验证（见 `apps/mobile/android/README.md`），后续可扩展 Windows / Linux。
+- **零 WebView / DOM**：严格遵循 Ironside 纯原生渲染路线，编辑表单走 Ironside 统一 `.native()` 6 类原生控件（Android 壳暂未接入 Native View Island，由 `crates/features/src/views/mod.rs` 的 `PlatformNative` 回退为引擎自绘同形控件；iOS / 桌面仍走 `.native()`），浏览、沉浸式做菜态与声明式插件 UI 槽位走 GPU 自绘。
 - **文件组织红线**：全仓手写 `.rs` 生产文件严格 `<= 500` 行、零 `A/A.rs` 模块套娃、零 `#[path = "..."]`、子目录单测归位 `tests.rs`、回复全程使用简体中文。
 
 ---
@@ -31,12 +31,22 @@
 | `apps/mobile/ffi` (`mise-mobile-ffi`) | 移动 `staticlib` C-ABI 桥接（零 `winit`/零 Web DOM）：iOS 链入静态库，Android 将 `libmise_mobile_ffi.a` 与模板热路径 JNI 共同链接进 `libmise_jni.so`；导出 Ironside 渲染桥 + `mise_mobile_register` / `mise_mobile_set_viewport_width` / `mise_mobile_tick` / `mise_mobile_handle_back` / `mise_mobile_set_entitlement` / `mise_mobile_dispatch_bridge_json` / `mise_string_free` |
 | `apps/mobile/ios` & `platforms/apple/MiseAppleKit` | 极薄 iOS Xcode 启动壳（实时宽度回传适配 iPad 横屏/分屏、计时器步进、StoreKit 2 权益同步）+ 抽离为跨 iOS 16+ / macOS 13+ 本地 Swift Package 的 `MiseAppleKit`（`MiseAppleCapabilities`、`CloudKitSyncTransport`、`AppIntents` 与直连 SQLite 的真实 `MiseRustBridge`） |
 | `apps/mobile/android` | Android Gradle 多模块宿主（`:app` 可安装 APK `com.mise.app` + `:ironside-shell` 复用 Ironside Android shell 模板，产物 `libmise_jni.so`）：`MiseActivity` 改 `loadLibrary("mise_jni")`、数据目录 / 工厂注册 / viewport / 100ms tick / `onBackPressed → nativeMiseBack`；`IronsideActivity.dispatchKeyEvent` 接入 IME 激活时的硬件键注入（`adb shell input text`）；`mise_bridge_jni.c` 新增 JNI 包装；`build-android.ps1` 一键 `cargo ndk` + Gradle + 可选安装；已在荣耀 90 GT（Android 16 / MagicOS）真机完成引导、四 Tab、详情、做菜计时、新建菜谱、冷启持久化、图标矢量化、返回键、`adb input text` 验证 |
+| `apps/mobile/harmonyos` | HarmonyOS ArkUI XComponent + N-API 纯原生壳，复用 `mise-mobile-ffi` 的共享渲染与运行时；`build-harmonyos.sh` 交叉编译 `aarch64-unknown-linux-ohos` 并组装 HAP |
 | `apps/cli` (`mise-cli`) | 独立命令行工具（复用 `mise-runtime`，避开 `jdx/mise` 冲突）：`doctor`、`schema export`、`validate`、`pack`、`import`、`export`、`plugins list|run` 与标准 **MCP `2026-07-28`** 服务端 |
 | `tools/visual-audit` (`mise-visual-audit`) | 独立无头 2x Retina 视觉审计截图渲染器，同时覆盖 `DesktopApp`、`MobileApp`（iPhone + iPad 横屏）Light/Dark 12 组场景 |
 
 ---
 
 ## 3. 当前实施进度
+
+- **2026-12-30 发布决策**：[ADR-0012](docs/adr/0012-household-release-and-monetization.md) 采用内部联调、家庭试用、扩大免费测试、收费试点的顺序。[ADR-0013](docs/adr/0013-cross-platform-task-and-quality-contract.md) 保留共享核心与独立端壳，新增数量一致、采购可靠、跨端接续及真机性能验收要求。现有里程碑只说明当时的实现和测试范围，新要求尚待逐项验收。
+
+- **2026-12-29 输入与快速切页复测**。鸿蒙设备的收录框、搜索框在非编辑时随 Ironside 场景绘制，编辑时由 ArkUI 处理选区、粘贴和输入法。宿主按控件矩形与视口交集裁剪和命中。紧凑屏收录页与菜谱页共用固定页头。复测时搜索“三文鱼”、点清空、在收录输入两行长文本，在框内滑动后点空白收键盘，立即交替点击两个 Tab 并上下甩动，分别核对文字归属、顶部裁剪、按钮可点性。USB 真机最终包连续 32 张抽帧未见串页，iOS 模拟器验证清空和切回后保留内容。移动壳测试 `rapid_tab_changes_mount_only_the_current_text_control` 检查组件树，无法代替设备合成帧检查。
+
+- **2026-12-29 HarmonyOS 真机复验**。USB 设备 EMA-AL00U（7.0.0.130）与 TCP 模拟器同时连接。用 DevEco Studio SDK、Ironside XComponent 和 N-API 构建签名调试包，指定 USB 目标执行 `hdc -t <USB目标> install -r`。应用启动后，设备端 `mise.db` 与 `mise.db-wal` 的 SHA-256 均与最终覆盖安装前一致。已查看中文首页、详情、日期控件、空采购页及收录页。收录页顶部与状态栏重叠的问题已在后续复测中修复。Share Kit 和 Scan Kit 接入已编译，尚未验证实际分享、双机配对及后台通知。保留数据验收不保存测试排餐，不清库或重装卸载。
+- **P0 实施进展**。共用 Rust + Ironside，iOS 使用 SwiftUI 容器。排期与采购联动写入，收录草稿可校对，普通文本和网址需要手工补全。局域网配对升级 v2，双方需同时升级。商店沙盒、锁屏通知、跨真机传输仍待验收。
+
+- iPhone 菜谱首页通过 Ironside 的 `pinned_header` 固定常用分类及数量，可展开全部分类。首批展示 10 道菜，倒数第二张卡片进入视口时追加 10 道。厨房引导移至首次进入周计划。iOS 按当前分类异步解码本地封面，列表与详情用 4∶3 等比居中裁切。iPhone 优先显示裁切后达到卡片宽度 2 倍像素的封面，其余低分辨率封面在列表用 80 × 60 pt 缩略图。三色虾仁、什锦蛋炒饭、Q 弹虾滑馄饨使用按来源路径和菜名匹配的 AI 示意图，保留 SQLite 原图和高清图优先级。模拟器启动脚本可导入仓库根目录的本地 `CookLikeHOC.mise`，生成方式见 README.zh.md，第三方图文不随应用分发。
 
 - **V1 基础闭环（Tickets 01–09）**：已完成并验收，覆盖离线 SQLite CRUD、双态份量缩放、CoW Fork、只增 `CookLog`、SHA-256 `MediaStore` + GC、多 `CookSession` + 并发 `CookingTimer`、字段级 HLC-LWW 同步、AI `RecipeDraft` 审批守卫与温暖编辑杂志风双端 UI 壳。
 - **V2 权威契约、开放插件与 Agent 生态（Issues 01–08，已全量落地验收）**：
@@ -77,6 +87,7 @@
   - 真机复验（同机）：矢量图标（主题月/日、四个 Tab、做菜页退出 ✕ 与时钟、编辑页日期/可见范围箭头、草稿页对比度图标）渲染正常无 tofu；系统返回键在详情/编辑页回应用内、菜谱库根页面回桌面；`adb shell input text 'AdbTest123'` 写入标题成功。注意：`adb push` + `adb shell pm install -r` 实测同样会触发荣耀系统安装确认（继续 → 知道了 → 勾选风险确认 → 继续安装，有时追加屏内指纹验证），无法从命令行绕过。
   - 编辑页标题修复：新增 `nav-edit-recipe-existing`（编辑菜谱 / Edit Recipe）与 `MiseUiState::screen_title()`，编辑已有菜谱时移动端大标题与桌面工具栏标题显示「编辑菜谱」，新建仍显示「新建菜谱」；真机复验通过。
   - 草稿页「重播」动作栏修复（同日第三轮）：真机点 Done 态生成卡片不出现动作栏，同机无障碍树可见 `mise/drafts/generation_card/action-0`（「重播光晕」按钮）节点但 bounds 在卡片外、画面被裁掉。根因是 `crates/ui/src/surfaces/generation/rail.rs` 的 `ActionRail` 根容器使用 `Position::Absolute`，在移动壳 `MobileApp` 的滚动裁剪容器内漂出卡片边界导致既不可见也点不到；改为普通 Stack 子层填满卡片（去掉绝对定位），并在 `apps/mobile/shell/src/tests.rs` 新增真实 366pt `MobileApp` 视口回归测试 `mobile_draft_action_rail_opens_inside_the_card_on_tap`（点卡片 → 圆钮落在卡内 → 点「重播」收起动作栏重启生成），`crates/ui/src/surfaces/generation/tests.rs` 保留触摸 + 父组件重建不丢动作栏的回归测试。`cargo test -p mise-ui -p mise-features -p mise-mobile-shell` 全部通过；真机复验见 `apps/mobile/android/README.md`。
+- **HarmonyOS 适配（已跑通 USB 真机）**：新增 `apps/mobile/harmonyos` 纯原生 ArkUI XComponent + N-API 壳，接入 `mise-mobile-ffi` 自动注册、Mise 安全区、视口宽度、250ms 计时 tick（含配对结果）与系统语言桥接；修复 ArkTS 严格编译、HAR 导出、NAPI 库 SONAME、运行时库打包与原生控件同步问题；`build-harmonyos.sh` 支持 DevEco SDK 自动探测、Rust 交叉编译和 HAP 组装。模拟器与 USB 真机（HUAWEI nova 17 `EMA-AL00U`，HarmonyOS 7.0.0 / API 26）均已通过 DevEco 自动调试签名安装，release 版通过启动、完整渲染、点击进入菜谱详情、返回与底部 Tab 切换、搜索框中文输入与无残留 TextInput 验证。真机 GPU 呈现依赖根 `Cargo.toml` 通过 `[patch.crates-io]` 引入的本地 `third_party/wgpu-hal`：其 GLES EGL 初始化优先选择 `EGL_PLATFORM_OHOS_KHR` 平台 display（失败回退默认 display），并在 attach/resume 成功后同步 resize/render 触发首帧；真机首次启动曾出现 runtime 未打开导致仅 1 个 draw call 的空场景，重启后恢复，若再现需优先确认持久化数据目录打开情况。
 
 - **后续待办（详见 `docs/specs/product-strategy-and-roadmap.md` 第 9 节）**：
   - 真机联调与 TestFlight 打包：在真机 Xcode 工程完成 CloudKit Private DB 实测、StoreKit 2 沙盒购买与 `MiseAppleCapabilities.swift` 通用原生能力回馈至 `ironside`。
@@ -87,7 +98,7 @@
 ## 4. 关键文档、公开入口与质量门禁
 
 - 术语表：[GLOSSARY.md](GLOSSARY.md)
-- 架构决策：[docs/adr/](docs/adr/)（`0001`–`0011`）
+- 架构决策：[docs/adr/](docs/adr/)（`0001`–`0013`）
 - 规格与战略：[产品战略与路线图](docs/specs/product-strategy-and-roadmap.md) · [V1](docs/specs/v1-mise-foundation.md) · [V2](docs/specs/v2-recipe-contracts-plugins-and-agents.md) · [公开菜谱包规范](docs/specs/recipe-bundle-public-spec.md)
 - 权威 JSON Schema（Draft 2020-12 单一真源）：`docs/schemas/recipe.schema.json`、`docs/schemas/bundle-manifest.v2.schema.json`（配套正反例位于 `docs/examples/contracts/`）
 - 公开 Skills（均已软链至 `.agents/skills` 与 `.claude/skills`）：
@@ -101,4 +112,4 @@
   cargo clippy --workspace --all-targets --offline -- -D warnings
   cargo test --workspace --offline
   ```
-- 构建档位：根 `Cargo.toml` 设了 `[profile.dev.package."*"] opt-level = 3`，dev 构建也优化依赖（ironside / taffy / cosmic-text / harfrust），保证真机点击响应零卡顿；mise 自身 crate 仍为 `opt-level = 0`，增量编译不受影响。
+- 构建档位：根 `Cargo.toml` 设了 `[profile.dev.package."*"] opt-level = 3`，dev 构建也优化依赖（ironside / taffy / cosmic-text / harfrust），降低依赖执行开销，真机响应仍须按 ADR-0013 测量；mise 自身 crate 仍为 `opt-level = 0`，增量编译不受影响。

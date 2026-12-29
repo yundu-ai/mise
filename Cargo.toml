@@ -86,3 +86,8 @@ uuid = { version = "1.26", features = ["v4", "v7", "serde"] }
 wat = "1.233"
 wit-component = "0.233"
 wit-parser = "0.233"
+
+# HarmonyOS EGL requires the OHOS platform display; keep the local patch until upstream wgpu
+# selects EGL_PLATFORM_OHOS_KHR for OHOS targets.
+[patch.crates-io]
+wgpu-hal = { path = "third_party/wgpu-hal" }

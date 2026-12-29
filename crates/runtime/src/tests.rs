@@ -33,7 +33,7 @@ fn persistent_runtime_single_source_of_truth_survives_restart_and_runs_bridge_op
 
     // 2. Scheduling a meal automatically updates SQLite MealPlan + ShoppingList.
     assert!(
-        rt.add_meal_plan_entry("2026-12-28", MealSlot::Dinner, first_recipe_id, 3.0)
+        rt.add_meal_plan_entry(&crate::local_day(0), MealSlot::Dinner, first_recipe_id, 3.0)
             .applied
     );
     let after_plan = rt.snapshot();
@@ -99,7 +99,7 @@ fn persistent_runtime_single_source_of_truth_survives_restart_and_runs_bridge_op
             Some(first_recipe_id),
             "Runtime Persisted Dish",
             Some("Verified across reopen"),
-            3.0,
+            snap.recipes[0].base_servings,
             Visibility::Private,
         )
         .applied
@@ -413,84 +413,43 @@ fn domain_presentation_reminders_timer_notifications_ads_and_plugins_follow_loca
 }
 
 #[test]
-fn resolve_data_dir_honors_priority_for_windows_apple_and_unix() {
-    use std::path::{Path, PathBuf};
-
-    use crate::bootstrap::{
-        DataDirPlatform::{self, Apple, Unix, Windows},
-        resolve_data_dir_for_platform, resolve_data_dir_with_env,
+fn shopping_write_failure_rolls_back_dinner_and_outbox() {
+    let dir = tempfile::tempdir().unwrap();
+    let (rt, _) = MiseRuntime::open_persistent(dir.path(), Default::default()).unwrap();
+    let db = rusqlite::Connection::open(dir.path().join("mise.db")).unwrap();
+    let recipe = rt.snapshot().recipes[0].id;
+    let entries = || {
+        db.query_row("SELECT COUNT(*) FROM sync_outbox", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .unwrap()
     };
+    let before = entries();
+    db.execute_batch("CREATE TRIGGER fail_shopping BEFORE INSERT ON shopping_list_items BEGIN SELECT RAISE(ABORT, 'test failure'); END;").unwrap();
+    assert!(
+        !rt.add_meal_plan_entry(&crate::local_day(0), MealSlot::Dinner, recipe, 2.)
+            .applied
+    );
+    assert!(rt.snapshot().meal_plan.is_empty());
+    assert_eq!(entries(), before);
+    db.execute_batch("DROP TRIGGER fail_shopping").unwrap();
+    assert!(
+        rt.add_meal_plan_entry(&crate::local_day(0), MealSlot::Dinner, recipe, 2.)
+            .applied
+    );
+    assert_eq!(rt.snapshot().meal_plan.len(), 1);
+    assert!(!rt.snapshot().shopping_list.is_empty());
+}
 
-    let env = |pairs: &'static [(&'static str, &'static str)]| {
-        move |k: &str| {
-            pairs
-                .iter()
-                .find(|(n, _)| *n == k)
-                .map(|(_, v)| (*v).into())
-        }
-    };
-    let check =
-        |p: DataDirPlatform, vars: &'static [(&'static str, &'static str)], segs: &[&str]| {
-            let expected: PathBuf = segs.iter().collect();
-            assert_eq!(resolve_data_dir_for_platform(None, p, env(vars)), expected);
-        };
-
-    let all: &[(&str, &str)] = &[
-        ("MISE_DATA_DIR", " /override/mise "),
-        ("LOCALAPPDATA", r"C:\Local"),
-        ("APPDATA", r"C:\Roaming"),
-        ("USERPROFILE", r"C:\Chef"),
-        ("HOME", "/home/chef"),
-    ];
-    for p in [Windows, Apple, Unix] {
-        assert_eq!(
-            resolve_data_dir_for_platform(Some(Path::new("/exp")), p, env(all)),
-            PathBuf::from("/exp")
-        );
-        check(p, all, &["/override/mise"]);
-    }
-
-    check(
-        Windows,
-        &[
-            ("MISE_DATA_DIR", " "),
-            ("LOCALAPPDATA", r"C:\L"),
-            ("APPDATA", r"C:\R"),
-        ],
-        &[r"C:\L", "Mise"],
-    );
-    check(
-        Windows,
-        &[
-            ("LOCALAPPDATA", ""),
-            ("APPDATA", r"C:\R"),
-            ("USERPROFILE", r"C:\U"),
-        ],
-        &[r"C:\R", "Mise"],
-    );
-    check(
-        Windows,
-        &[("USERPROFILE", r"C:\U"), ("HOME", r"C:\H")],
-        &[r"C:\U", "AppData", "Local", "Mise"],
-    );
-    check(
-        Windows,
-        &[("HOME", "/u/c")],
-        &["/u/c", "AppData", "Local", "Mise"],
-    );
-    check(Windows, &[], &[".mise-data"]);
-    check(
-        Apple,
-        &[("HOME", "/U/a")],
-        &["/U/a", "Library", "Application Support", "Mise"],
-    );
-    check(
-        Unix,
-        &[("HOME", "/h/a")],
-        &["/h/a", ".local", "share", "mise"],
-    );
+#[test]
+fn local_midnight_crosses_year_in_the_device_timezone() {
+    let before = chrono::DateTime::parse_from_rfc3339("2026-12-31T23:59:59+08:00").unwrap();
+    let after = before + chrono::Duration::seconds(1);
+    assert_eq!(crate::calendar_day(before, 0), "2026-12-31");
+    assert_eq!(crate::calendar_day(before, 1), "2027-01-01");
+    assert_eq!(crate::calendar_day(after, 0), "2027-01-01");
     assert_eq!(
-        resolve_data_dir_with_env(None, env(&[])),
-        PathBuf::from(".mise-data")
+        crate::calendar_day(after.with_timezone(&chrono::Utc), 0),
+        "2026-12-31"
     );
 }

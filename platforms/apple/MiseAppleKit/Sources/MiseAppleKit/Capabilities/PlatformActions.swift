@@ -1,0 +1,140 @@
+import Foundation
+import StoreKit
+#if os(macOS)
+import AppKit
+#endif
+
+/// SDK calls only. Rust owns navigation, recipe state and all persistence.
+@MainActor
+public final class PlatformActions {
+    private let capabilities = MiseAppleCapabilities()
+    private let annual = "com.mise.pro.annual"
+    private let lifetime = "com.mise.pro.lifetime"
+    private var ids: Set<String> { [annual, lifetime] }
+    private var observer: Task<Void, Never>?
+    private let emit: (String) -> Void
+
+    public init(emit: @escaping (String) -> Void) { self.emit = emit }
+    deinit { observer?.cancel() }
+
+    private func send(_ payload: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        emit(String(decoding: data, as: UTF8.self))
+    }
+
+    private func refresh(_ event: String) async {
+        let result = await capabilities.checkMiseProEntitlement(proProductIds: ids)
+        send(["event": event, "pro": result.isPro, "family": result.familyShared])
+    }
+
+    private func loadCatalog() async {
+        await refresh("entitlement")
+        do {
+            let products = try await Product.products(for: ids)
+            var result: [String: Any] = ["event": "catalog"]
+            for product in products {
+                if product.id == lifetime && product.type == .nonConsumable {
+                    result["lifetime"] = product.displayPrice
+                }
+                guard product.id == annual, let sub = product.subscription,
+                      sub.subscriptionPeriod.unit == .year, sub.subscriptionPeriod.value == 1 else { continue }
+                result["annual"] = product.displayPrice
+                if let intro = sub.introductoryOffer, intro.paymentMode == .freeTrial,
+                   await sub.isEligibleForIntroOffer {
+                    let formatter = DateComponentsFormatter()
+                    formatter.unitsStyle = .full
+                    let count = intro.period.value * intro.periodCount
+                    var components = DateComponents()
+                    switch intro.period.unit {
+                    case .day: components.day = count
+                    case .week: components.weekOfMonth = count
+                    case .month: components.month = count
+                    case .year: components.year = count
+                    @unknown default: continue
+                    }
+                    if let duration = formatter.string(from: components) {
+                        result["trial"] = duration + " · " + intro.displayPrice
+                    }
+                }
+            }
+            send(result)
+        } catch { send(["event": "catalog"]) }
+    }
+
+    public func handle(_ request: [String: Any]) {
+        switch request["action"] as? String {
+        case "catalog":
+            if observer == nil {
+                observer = Task { [weak self] in
+                    for await update in Transaction.updates {
+                        guard let self else { return }
+                        if case .verified(let tx) = update, self.ids.contains(tx.productID) {
+                            await self.refresh("entitlement")
+                            await tx.finish()
+                        }
+                    }
+                }
+            }
+            Task { await loadCatalog() }
+        case "purchase_pro":
+            guard let id = request["product_id"] as? String, ids.contains(id) else { return }
+            Task {
+                do {
+                    _ = try await capabilities.purchasePro(productId: id)
+                    await refresh("purchase")
+                    await loadCatalog()
+                } catch { send(["event": "store-error"]) }
+            }
+        case "restore_purchases":
+            Task {
+                do {
+                    _ = try await capabilities.restorePurchases(proProductIds: ids)
+                    await refresh("restore")
+                } catch { send(["event": "store-error"]) }
+            }
+        case "reminders":
+            guard let title = request["title"] as? String, let items = request["items"] as? [String],
+                  !items.isEmpty else { send(["event": "reminders", "ok": false]); return }
+            capabilities.exportShoppingListToReminders(listTitle: title, items: items) { result in
+                DispatchQueue.main.async {
+                    self.send(["event": "reminders", "ok": (try? result.get()) == items.count])
+                }
+            }
+        case "keep_awake":
+            capabilities.setScreenKeepAwake(request["enabled"] as? Bool ?? false)
+        case "timer_schedule":
+            guard let id = request["timer_id"] as? String, let title = request["title"] as? String,
+                  let seconds = request["fire_after_secs"] as? Double else { return }
+            capabilities.scheduleTimerNotification(timerId: id, title: title, fireAfterSecs: seconds) {
+                DispatchQueue.main.async { self.send(["event": "notification-error"]) }
+            }
+        case "timer_cancel":
+            if let id = request["timer_id"] as? String { capabilities.cancelTimerNotification(timerId: id) }
+        #if os(macOS)
+        case "share":
+            if let text = request["text"] as? String {
+                NSPasteboard.general.clearContents()
+                if NSPasteboard.general.setString(text, forType: .string) { send(["event": "copied"]) }
+            }
+        #endif
+        default: break
+        }
+    }
+}
+
+#if os(macOS) && !SWIFT_PACKAGE
+@MainActor private var desktopActions: PlatformActions?
+
+@_cdecl("mise_apple_request")
+public func miseAppleRequest(_ raw: UnsafePointer<CChar>, callback: @escaping @convention(c) (UnsafePointer<CChar>) -> Void) {
+    let string = String(cString: raw)
+    DispatchQueue.main.async {
+        if desktopActions == nil {
+            desktopActions = PlatformActions { message in message.withCString(callback) }
+        }
+        if let obj = try? JSONSerialization.jsonObject(with: Data(string.utf8)) as? [String: Any] {
+            desktopActions?.handle(obj)
+        }
+    }
+}
+#endif

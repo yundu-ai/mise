@@ -87,3 +87,152 @@ pub fn cover_image_for_recipe(recipe: &Recipe) -> ImageId {
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CoverKey {
+    Stored(mise_core::MediaId),
+    Illustration(&'static str),
+}
+
+pub fn illustration(recipe: &Recipe) -> Option<&'static str> {
+    let ("cooklikehoc", path) = recipe.origin.external_source()? else {
+        return None;
+    };
+    match (path, recipe.title.as_str()) {
+        ("蒸菜/三色虾仁.md", "三色虾仁") => Some("shrimp"),
+        ("炒菜/什锦蛋炒饭.md", "什锦蛋炒饭") => Some("rice"),
+        ("主食/Q 弹虾滑馄饨.md", "Q 弹虾滑馄饨") => Some("wontons"),
+        _ => None,
+    }
+}
+
+impl crate::state::MiseUiState {
+    pub fn cover_key(&self, recipe: &Recipe) -> Option<CoverKey> {
+        if !self.cover_widths.is_empty()
+            && recipe
+                .cover_media_id
+                .as_ref()
+                .and_then(|id| self.cover_widths.get(id))
+                .is_none_or(|&width| width < 720)
+        {
+            if let Some(name) = illustration(recipe) {
+                return Some(CoverKey::Illustration(name));
+            }
+        }
+        recipe.cover_media_id.clone().map(CoverKey::Stored)
+    }
+
+    pub fn illustrated(&self, recipe: &Recipe) -> bool {
+        matches!(self.cover_key(recipe), Some(CoverKey::Illustration(_)))
+    }
+
+    /// Read dimensions without loading image blobs. Width is measured after the 4:3 crop.
+    pub fn index_cover_widths(&mut self) {
+        let Some(runtime) = &self.runtime else { return };
+        let handle = runtime.kernel_handle();
+        let Ok(kernel) = handle.lock() else { return };
+        if let Ok(assets) = kernel.app().store().list_media_assets() {
+            self.cover_widths = assets
+                .into_iter()
+                .map(|a| (a.id, a.width.min(a.height * 4 / 3)))
+                .collect();
+        }
+    }
+
+    pub fn thumbnail_only(&self, recipe: &Recipe) -> bool {
+        let layout = self.layout_metrics();
+        let available = layout.viewport_width - layout.page_margin * 2.0;
+        layout.is_compact()
+            && !self.illustrated(recipe)
+            && recipe
+                .cover_media_id
+                .as_ref()
+                .and_then(|id| self.cover_widths.get(id))
+                .is_some_and(|&width| (width as f32) < available * 2.0)
+    }
+
+    pub fn missing_covers(&self, limit: usize) -> Vec<CoverKey> {
+        let mut ids = Vec::new();
+        let recipes = match self.screen {
+            crate::MiseScreen::RecipeDetail => self.selected_recipe().into_iter().collect(),
+            crate::MiseScreen::MealPlan => {
+                let mut planned: Vec<_> = self
+                    .meal_plan
+                    .iter()
+                    .filter_map(|entry| self.recipes.iter().find(|r| r.id == entry.recipe_id))
+                    .take(limit)
+                    .collect();
+                if planned.is_empty() {
+                    planned.extend(self.recipes.first());
+                }
+                planned
+            }
+            _ => self.library_recipes().into_iter().take(limit).collect(),
+        };
+        for recipe in recipes {
+            if let Some(id) = self.cover_key(recipe) {
+                if !self.loaded_covers.contains_key(&id) && !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+        ids
+    }
+
+    pub fn library_cover(&self, recipe: &Recipe) -> Option<ImageId> {
+        if let Some(id) = self.cover_key(recipe) {
+            return self.loaded_covers.get(&id).copied();
+        }
+        (self.runtime.is_none() || is_builtin(recipe)).then(|| cover_image_for_recipe(recipe))
+    }
+}
+
+fn is_builtin(recipe: &Recipe) -> bool {
+    matches!(
+        recipe.origin.external_source(),
+        Some(("mise.starter_pack", _))
+    )
+}
+
+pub fn decode_covers(
+    runtime: &mise_runtime::MiseRuntime,
+    ids: Vec<CoverKey>,
+    start: usize,
+) -> Vec<(CoverKey, DecodedDishTexture)> {
+    let handle = runtime.kernel_handle();
+    ids.into_iter()
+        .filter_map(|id| {
+            let bytes = match &id {
+                CoverKey::Stored(id) => handle.lock().ok()?.app().media().read_blob(id).ok()??,
+                CoverKey::Illustration("shrimp") => {
+                    include_bytes!("../assets/dishes/shrimp.jpg").to_vec()
+                }
+                CoverKey::Illustration("rice") => {
+                    include_bytes!("../assets/dishes/fried_rice.jpg").to_vec()
+                }
+                CoverKey::Illustration("wontons") => {
+                    include_bytes!("../assets/dishes/wontons.jpg").to_vec()
+                }
+                _ => return None,
+            };
+            let image = image::load_from_memory(&bytes).ok()?;
+            let unit = (image.width() / 4).min(image.height() / 3).clamp(1, 300);
+            let bitmap = image
+                .resize_to_fill(unit * 4, unit * 3, image::imageops::FilterType::Lanczos3)
+                .into_rgba8();
+            Some((id, bitmap))
+        })
+        .enumerate()
+        .map(|(index, (id, bitmap))| {
+            (
+                id,
+                DecodedDishTexture {
+                    id: ImageId(BITMAP_NAMESPACE_BIT | (5 + (start + index) as u64)),
+                    width: bitmap.width(),
+                    height: bitmap.height(),
+                    rgba: bitmap.into_raw(),
+                },
+            )
+        })
+        .collect()
+}

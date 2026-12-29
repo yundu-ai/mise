@@ -1,6 +1,10 @@
 //! Reactive UI view state synchronized with the headless `MiseRuntime`.
 
 mod commands;
+mod editor;
+mod platform;
+#[cfg(test)]
+mod tests;
 
 use std::path::Path;
 
@@ -26,10 +30,11 @@ pub enum MiseScreen {
     MealPlan,
     Shopping,
     InboxSync,
+    Paywall,
 }
 
 impl MiseScreen {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Library,
         Self::RecipeDetail,
         Self::Cooking,
@@ -38,6 +43,7 @@ impl MiseScreen {
         Self::MealPlan,
         Self::Shopping,
         Self::InboxSync,
+        Self::Paywall,
     ];
 
     pub const fn title_zh(self) -> &'static str {
@@ -50,6 +56,7 @@ impl MiseScreen {
             Self::DraftReview => "待确认草稿",
             Self::Cooking => "专注做菜",
             Self::RecipeDetail => "菜谱详情",
+            Self::Paywall => "Mise Pro",
         }
     }
 
@@ -63,6 +70,7 @@ impl MiseScreen {
             Self::DraftReview => "nav-draft-review",
             Self::Cooking => "nav-cooking",
             Self::RecipeDetail => "nav-recipe-detail",
+            Self::Paywall => "nav-paywall",
         };
         i18n.t(key)
     }
@@ -77,6 +85,7 @@ impl MiseScreen {
             Self::MealPlan => 5,
             Self::Shopping => 6,
             Self::InboxSync => 7,
+            Self::Paywall => 8,
         }
     }
 
@@ -89,7 +98,8 @@ impl MiseScreen {
             4 => Self::DraftReview,
             5 => Self::MealPlan,
             6 => Self::Shopping,
-            _ => Self::InboxSync,
+            7 => Self::InboxSync,
+            _ => Self::Paywall,
         }
     }
 }
@@ -97,6 +107,9 @@ impl MiseScreen {
 /// Working form state bound to Ironside's 6 `.native()` controls.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EditRecipeForm {
+    pub ingredients: String,
+    pub steps: String,
+    pub draft: Option<mise_core::RecipeDraftId>,
     pub title: String,
     pub servings: f64,
     pub notes: String,
@@ -107,6 +120,9 @@ pub struct EditRecipeForm {
 impl Default for EditRecipeForm {
     fn default() -> Self {
         Self {
+            ingredients: String::new(),
+            steps: String::new(),
+            draft: None,
             title: String::new(),
             servings: 2.0,
             notes: String::new(),
@@ -168,11 +184,18 @@ pub struct MiseUiState {
     pub i18n: I18nContext,
     /// Logical viewport width in points/dp driving M3 responsive `WindowSizeClass`.
     pub viewport_width: f32,
+    /// Device-local top safe-area inset (status bar / notch / Dynamic Island) for edge-to-edge scrolling.
+    pub safe_area_top: f32,
+    /// Device-local bottom safe-area inset (Home Indicator) for edge-to-edge scrolling.
+    pub safe_area_bottom: f32,
     /// Single-source-of-truth headless runtime backing real desktop and mobile launches.
     pub runtime: Option<MiseRuntime>,
     pub recipes: Vec<Recipe>,
     pub collections: Vec<Collection>,
     pub selected_recipe_id: Option<RecipeId>,
+    pub plan_open: bool,
+    pub editing_meal: Option<mise_core::MealPlanEntryId>,
+    pub cooking_id: Option<mise_core::CookSessionId>,
     pub active_sessions: Vec<CookSession>,
     pub tray_timers: Vec<CookingTimer>,
     pub pending_drafts: Vec<RecipeDraft>,
@@ -192,15 +215,34 @@ pub struct MiseUiState {
     pub logged_days: Vec<(i32, u32, u32)>,
     pub action_fan_open: bool,
     pub action_fan_progress: f32,
-    pub draft_verified: bool,
+    pub sources: std::collections::BTreeMap<mise_core::RecipeDraftId, String>,
     pub kitchen_profile: KitchenProfile,
     pub onboarding_step: u8,
     pub meal_plan: Vec<MealPlanEntry>,
     pub shopping_list: Vec<ShoppingListItem>,
     pub entitlement: EntitlementTier,
+    pub cover_widths: std::collections::HashMap<mise_core::MediaId, u32>,
+    pub loaded_covers:
+        std::collections::HashMap<crate::media::CoverKey, ironside_core::scene::ImageId>,
+    pub library_limit: usize,
+    pub collections_expanded: bool,
     pub selected_collection_id: Option<CollectionId>,
     /// Desktop library display toggle: `true` for Master-Detail split, `false` for multi-column grid.
     pub desktop_split_library: bool,
+    /// Selected paywall plan (`true` = Annual Pro, `false` = Lifetime unlock).
+    pub annual_price: Option<String>,
+    pub lifetime_price: Option<String>,
+    pub trial: Option<String>,
+    pub storage_failed: bool,
+    pub pairing: bool,
+    pub qr: Option<ironside_core::scene::ImageId>,
+    pub export_pending: bool,
+    pub purchase_pending: bool,
+    pub pro_billing_annual: bool,
+    /// Instant search query filtering recipes by title, subtitle, ingredients, or tags.
+    pub search_query: String,
+    /// Raw URL or recipe text pasted into `RecipeInbox` for instant draft extraction.
+    pub inbox_draft_input: String,
 }
 
 impl Default for MiseUiState {
@@ -211,10 +253,15 @@ impl Default for MiseUiState {
             locale_preference: LocalePreference::System,
             i18n: I18nContext::new(AppLocale::ZhCn),
             viewport_width: 1040.0,
+            safe_area_top: 0.0,
+            safe_area_bottom: 0.0,
             runtime: None,
             recipes: Vec::new(),
             collections: Vec::new(),
             selected_recipe_id: None,
+            plan_open: false,
+            editing_meal: None,
+            cooking_id: None,
             active_sessions: Vec::new(),
             tray_timers: Vec::new(),
             pending_drafts: Vec::new(),
@@ -234,14 +281,29 @@ impl Default for MiseUiState {
             logged_days: Vec::new(),
             action_fan_open: false,
             action_fan_progress: 1.0,
-            draft_verified: false,
+            sources: Default::default(),
             kitchen_profile: KitchenProfile::default(),
             onboarding_step: 0,
             meal_plan: Vec::new(),
             shopping_list: Vec::new(),
             entitlement: EntitlementTier::Free,
+            cover_widths: Default::default(),
+            loaded_covers: Default::default(),
+            library_limit: Self::LIBRARY_BATCH,
+            collections_expanded: false,
             selected_collection_id: None,
             desktop_split_library: false,
+            storage_failed: false,
+            pairing: false,
+            qr: None,
+            annual_price: None,
+            lifetime_price: None,
+            trial: None,
+            export_pending: false,
+            purchase_pending: false,
+            pro_billing_annual: true,
+            search_query: String::new(),
+            inbox_draft_input: String::new(),
         }
     }
 }
@@ -256,6 +318,7 @@ impl MiseUiState {
         self.screen.title(&self.i18n)
     }
 
+    pub const LIBRARY_BATCH: usize = 10;
     pub fn from_runtime(
         runtime: MiseRuntime,
         viewport_width: f32,
@@ -318,17 +381,13 @@ impl MiseUiState {
     pub fn with_sample_recipe(recipe: Recipe) -> Self {
         let selected = Some(recipe.id);
         let base_servings = recipe.base_servings;
-        let edit_form = EditRecipeForm {
-            title: recipe.title.clone(),
-            servings: base_servings,
-            notes: String::new(),
-            visibility: recipe.visibility,
-            keep_awake: true,
-        };
+        let edit_form = EditRecipeForm::from_recipe(&recipe, true);
         Self {
             screen: MiseScreen::Library,
             appearance: ThemeAppearance::Light,
             viewport_width: 1040.0,
+            safe_area_top: 0.0,
+            safe_area_bottom: 0.0,
             recipes: vec![recipe],
             selected_recipe_id: selected,
             edit_form,
@@ -352,6 +411,7 @@ impl MiseUiState {
         self.shopping_list = snap.shopping_list;
         self.active_sessions = snap.active_sessions;
         self.tray_timers = snap.tray_timers;
+        self.sources = snap.sources;
         self.pending_drafts = snap.pending_drafts;
         self.entitlement = snap.entitlement;
         self.detail_footer_slots = snap.detail_footer_slots;
@@ -367,11 +427,9 @@ impl MiseUiState {
             } else {
                 self.selected_recipe_id = None;
             }
-        } else if let Some(sel_id) = self.selected_recipe_id {
-            if let Some(rec) = self.recipes.iter().find(|r| r.id == sel_id).cloned() {
-                self.edit_form.title = rec.title;
-                self.edit_form.servings = rec.base_servings;
-                self.edit_form.visibility = rec.visibility;
+        } else if self.screen != MiseScreen::EditRecipe {
+            if let Some(rec) = self.selected_recipe() {
+                self.edit_form = EditRecipeForm::from_recipe(rec, self.edit_form.keep_awake);
             }
         }
     }
@@ -398,9 +456,10 @@ impl MiseUiState {
             MiseScreen::RecipeDetail => AdScreenContext::RecipeDetail,
             MiseScreen::Cooking => AdScreenContext::CookSession,
             MiseScreen::MealPlan | MiseScreen::Shopping => AdScreenContext::ShoppingList,
-            MiseScreen::EditRecipe | MiseScreen::DraftReview | MiseScreen::InboxSync => {
-                AdScreenContext::Onboarding
-            }
+            MiseScreen::EditRecipe
+            | MiseScreen::DraftReview
+            | MiseScreen::InboxSync
+            | MiseScreen::Paywall => AdScreenContext::Onboarding,
         };
         if !NativeAdPolicy::should_render_ad(self.entitlement, screen_ctx, placement) {
             return None;
@@ -416,12 +475,12 @@ impl MiseUiState {
     }
 
     pub fn select_recipe(&mut self, rid: RecipeId) {
+        self.plan_open = false;
+        self.editing_meal = None;
         self.selected_recipe_id = Some(rid);
         if let Some(rec) = self.recipes.iter().find(|item| item.id == rid).cloned() {
             self.detail_servings = rec.base_servings;
-            self.edit_form.title = rec.title;
-            self.edit_form.servings = rec.base_servings;
-            self.edit_form.visibility = rec.visibility;
+            self.edit_form = EditRecipeForm::from_recipe(&rec, self.edit_form.keep_awake);
             self.expanded_step = Some(0);
             self.active_cook_step = 0;
         }

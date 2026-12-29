@@ -1,0 +1,129 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  IRONSIDE_REPO: ${{ vars.IRONSIDE_REPO || 'Mt-Youya/ironside' }}
+  IRONSIDE_REF: ${{ vars.IRONSIDE_REF || 'main' }}
+
+jobs:
+  check-linux:
+    name: Format, Redlines, Clippy & Tests (Linux)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mise
+    steps:
+      - name: Checkout mise
+        uses: actions/checkout@v4
+        with:
+          path: mise
+
+      - name: Checkout sibling ironside framework
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.IRONSIDE_REPO }}
+          ref: ${{ env.IRONSIDE_REF }}
+          path: ironside
+
+      - name: Install Rust toolchain from rust-toolchain.toml
+        run: rustup show
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mise
+
+      - name: Install Linux desktop libs & software Vulkan driver (lavapipe)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev \
+            libvulkan1 \
+            libwayland-dev \
+            libx11-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            mesa-vulkan-drivers \
+            pkg-config
+
+      - name: Check formatting (Mise workspace crates)
+        run: |
+          cargo fmt \
+            -p mise-core -p mise-i18n -p mise-store -p mise-kernel \
+            -p mise-plugins -p mise-runtime -p mise-ui -p mise-features \
+            -p mise-cli -p mise-desktop -p mise-mobile-shell \
+            -p mise-mobile-ffi -p mise-visual-audit -- --check
+
+      - name: Enforce architecture redlines (<=500 lines, zero module_inception, zero #[path])
+        run: |
+          python3 -c 'import pathlib; bad=[(sum(1 for _ in p.open("rb")), str(p)) for root in ("crates","apps","tools") for p in sorted(pathlib.Path(root).glob("**/src/**/*.rs")) if sum(1 for _ in p.open("rb"))>500]; assert not bad, f"Files exceeding 500 lines: {bad}"; print("OK <=500")'
+          ! grep -rn "module_inception\|#\[path" crates/ apps/ tools/
+
+      - name: Verify mobile FFI has zero winit / Web DOM / WebView dependencies
+        run: |
+          ! cargo tree -p mise-mobile-ffi --edges normal | grep -Eq "\b(winit|web-sys|wasm-bindgen|js-sys|wry)\b"
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace test suite
+        run: cargo test --workspace
+
+  check-macos:
+    name: Native macOS, AppleKit & iOS Simulator Build
+    runs-on: macos-14
+    defaults:
+      run:
+        working-directory: mise
+    steps:
+      - name: Checkout mise
+        uses: actions/checkout@v4
+        with:
+          path: mise
+
+      - name: Checkout sibling ironside framework
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.IRONSIDE_REPO }}
+          ref: ${{ env.IRONSIDE_REF }}
+          path: ironside
+
+      - name: Install Rust toolchain & iOS Simulator target
+        run: |
+          rustup show
+          rustup target add aarch64-apple-ios-sim
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mise
+
+      - name: Run Clippy on macOS
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests on macOS (Metal)
+        run: cargo test --workspace
+
+      - name: Build desktop app & CLI binaries
+        run: cargo build -p mise-desktop -p mise-cli
+
+      - name: Build MiseAppleKit Swift Package
+        run: swift build --package-path platforms/apple/MiseAppleKit
+
+      - name: Build iOS Simulator XCFramework
+        run: bash apps/mobile/ios/build-ios.sh --sim --debug --online
+
+      - name: Run design token static audit (mdsg)
+        run: skills/mise-design/scripts/mdsg --json audit run

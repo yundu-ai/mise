@@ -115,7 +115,7 @@ adb shell pm install -r /data/local/tmp/mise.apk
 
 - 安装引导：`adb install -r` 首次会依次弹出荣耀系统确认（「继续」→「知道了」→ 勾选风险确认 →「继续安装」，短时间窗口内二次安装可能追加屏内指纹验证），需人工在手机上操作。
 - 验证通过：引导 3 步（角色 / 人数 / 口味，标签选中与换行）、进入首页、四个底部 Tab（今天 / 买菜 / 菜谱 / 收录）切换、菜谱详情、开始做菜与 10 分钟计时（倒计时递减并跨进程恢复）、主题切换（Light ⇄ Dark）、新建菜谱（标题为空 → 系统软键盘输入英文 → 保存生成第 5 条菜谱，原内置菜谱未被覆盖）、强制停止冷启后引导状态与数据持久化、`mise.editor.*` 控件的无障碍节点 / 聚焦 / IME / 删除链路。
-- 编辑器控件：Android 壳未嵌入 Ironside Native View Island，`crates/features/src/views/editor.rs` 通过 `PlatformNative` 在 Android 上回退为引擎自绘的 6 类同形控件（iOS / 桌面仍走 `.native()`）。
+- 编辑器控件：Android 壳未嵌入 Ironside Native View Island，`crates/features/src/views/mod.rs` 通过 `PlatformNative` 在 Android 上回退为引擎自绘的 6 类同形控件（iOS / 桌面仍走 `.native()`）。
 - 自动化提示：`adb shell input text` 属硬件键盘注入；本轮已在 `IronsideActivity.dispatchKeyEvent()` 中接入 IME 激活时的工程按键（ASCII 字符 / DEL / ENTER / TAB / ESC），真机可直接输入标题；中文等软键盘输入仍可用 `adb shell input tap` 点软键盘（先切 QWERTY / 中文 9 键）或 ADBKeyboard。
 - 2026-12-29 第二轮修复后在真机复验通过：矢量图标（主题切换月/日、底部 4 个 Tab 图标、引导角色图标、做菜页退出 ✕ 与计时器时钟、编辑页日期/可见范围下拉箭头）均正常渲染，无 tofu 方框；系统返回键在菜谱详情、菜谱编辑页按应用内路径返回，菜谱库根页面按返回回桌面；`adb shell input text 'AdbTest123'` 成功写入聚焦的标题输入框。
 - 2026-12-29 第三轮修复：草稿页生成卡片的「重播」动作栏在真机上点击卡片不出现——根因是 `ActionRail` 根容器使用 `Position::Absolute` 叠在卡片 Stack 上，在移动壳的滚动裁剪容器内会漂到卡片边界之外（无障碍树可见 `action-0` 节点但画面被裁掉、触摸命中不到）。改为普通 Stack 子层填满卡片后，真实 `MobileApp` 视口回归测试与真机复验均通过：点击 Done 态卡片右下角出现圆形「重播」按钮，点击后重置回生成中状态。

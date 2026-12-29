@@ -1,6 +1,6 @@
-//! Warm editorial magazine color palette backed by `ironside_widget::theme` (`ThemePalette`,
-//! `ThemeTokens`, `ThemeMode::{Light, Dark, System}`, and reactive `THEME_SIGNAL`).
-//! Values stay strictly aligned with `assets/logo/README.md` and `docs/designs/DESIGN.md`.
+//! Soft-glass & refined warm-stone color palette backed by `ironside_widget::theme`
+//! (`ThemePalette`, `ThemeTokens`, `ThemeMode::{Light, Dark, System}`, and `THEME_SIGNAL`).
+//! Aligns with iOS 26 / macOS native material depth while preserving Mise's Terracotta identity.
 
 use ironside_core::style::Color;
 use ironside_widget::{
@@ -51,49 +51,49 @@ impl ThemeAppearance {
     }
 }
 
-/// Mise Light Mode tokens — crisp modern warm kitchen palette (60/30/10 hierarchy).
+/// Mise Light Mode tokens — refined warm-stone canvas + pure translucent glass surfaces.
 pub const fn mise_light_tokens() -> ThemeTokens {
     ThemeTokens {
-        surface_canvas: Color::rgb(0xF7, 0xF5, 0xF0),
+        surface_canvas: Color::rgb(0xF3, 0xF2, 0xEE),
         surface_panel: Color::rgb(0xFF, 0xFF, 0xFF),
-        surface_control: Color::rgb(0xEF, 0xEC, 0xE6),
+        surface_control: Color::rgb(0xE9, 0xE7, 0xE1),
         surface_popup: Color::rgb(0xFF, 0xFF, 0xFF),
-        text_primary: Color::rgb(0x1C, 0x19, 0x17),
-        text_muted: Color::rgb(0x6E, 0x68, 0x60),
-        text_title: Color::rgb(0x1C, 0x19, 0x17),
+        text_primary: Color::rgb(0x18, 0x17, 0x15),
+        text_muted: Color::rgb(0x6B, 0x68, 0x62),
+        text_title: Color::rgb(0x18, 0x17, 0x15),
         text_on_accent: Color::rgb(0xFF, 0xFF, 0xFF),
-        border_normal: Color::rgb(0xE8, 0xE3, 0xDA),
-        border_focus: Color::rgb(0xD9, 0x4E, 0x28),
-        accent_primary: Color::rgb(0xD9, 0x4E, 0x28),
-        accent_hover: Color::rgb(0xC2, 0x41, 0x1E),
-        accent_active: Color::rgb(0xA8, 0x35, 0x16),
-        status_success: Color::rgb(0x2F, 0x7D, 0x5B),
-        status_warning: Color::rgb(0xD9, 0x4E, 0x28),
+        border_normal: Color::rgba(0x18, 0x17, 0x15, 0x14),
+        border_focus: Color::rgb(0xD4, 0x52, 0x2E),
+        accent_primary: Color::rgb(0xD4, 0x52, 0x2E),
+        accent_hover: Color::rgb(0xBE, 0x45, 0x24),
+        accent_active: Color::rgb(0xA3, 0x39, 0x1C),
+        status_success: Color::rgb(0x3D, 0x7A, 0x5E),
+        status_warning: Color::rgb(0xD4, 0x52, 0x2E),
         status_danger: Color::rgb(0xC8, 0x3A, 0x2B),
-        disabled_bg: Color::rgb(0xE8, 0xE3, 0xDA),
+        disabled_bg: Color::rgb(0xE6, 0xE3, 0xDC),
     }
 }
 
-/// Mise Warm Charcoal Dark Mode tokens — OLED-friendly layered charcoal surfaces.
+/// Mise Warm Charcoal Dark Mode tokens — OLED-friendly layered warm-graphite + smoked glass.
 pub const fn mise_dark_tokens() -> ThemeTokens {
     ThemeTokens {
-        surface_canvas: Color::rgb(0x14, 0x13, 0x12),
-        surface_panel: Color::rgb(0x1F, 0x1D, 0x1B),
-        surface_control: Color::rgb(0x2B, 0x28, 0x25),
-        surface_popup: Color::rgb(0x24, 0x22, 0x1F),
-        text_primary: Color::rgb(0xF5, 0xF3, 0xEF),
-        text_muted: Color::rgb(0xA3, 0x9C, 0x93),
-        text_title: Color::rgb(0xF5, 0xF3, 0xEF),
+        surface_canvas: Color::rgb(0x11, 0x11, 0x10),
+        surface_panel: Color::rgb(0x1C, 0x1B, 0x19),
+        surface_control: Color::rgb(0x28, 0x26, 0x23),
+        surface_popup: Color::rgb(0x22, 0x21, 0x1F),
+        text_primary: Color::rgb(0xF5, 0xF4, 0xF0),
+        text_muted: Color::rgb(0x9E, 0x99, 0x91),
+        text_title: Color::rgb(0xF5, 0xF4, 0xF0),
         text_on_accent: Color::rgb(0xFF, 0xFF, 0xFF),
-        border_normal: Color::rgb(0x32, 0x2E, 0x2A),
-        border_focus: Color::rgb(0xEE, 0x6C, 0x45),
-        accent_primary: Color::rgb(0xEE, 0x6C, 0x45),
-        accent_hover: Color::rgb(0xF5, 0x7E, 0x5A),
-        accent_active: Color::rgb(0xD8, 0x59, 0x34),
+        border_normal: Color::rgba(0xFF, 0xFF, 0xFF, 0x16),
+        border_focus: Color::rgb(0xEB, 0x6D, 0x48),
+        accent_primary: Color::rgb(0xEB, 0x6D, 0x48),
+        accent_hover: Color::rgb(0xF2, 0x7F, 0x5D),
+        accent_active: Color::rgb(0xD6, 0x5B, 0x37),
         status_success: Color::rgb(0x52, 0xA8, 0x82),
-        status_warning: Color::rgb(0xEE, 0x6C, 0x45),
+        status_warning: Color::rgb(0xEB, 0x6D, 0x48),
         status_danger: Color::rgb(0xE0, 0x5A, 0x4D),
-        disabled_bg: Color::rgb(0x32, 0x2E, 0x2A),
+        disabled_bg: Color::rgb(0x2B, 0x29, 0x26),
     }
 }
 
@@ -103,7 +103,7 @@ pub const fn mise_theme_palette() -> ThemePalette {
 }
 
 /// Registers Mise's paired palette into `ironside_widget::theme` and syncs the active `ThemeMode`
-/// (`Light`, `Dark`, or `System`) so all built-in widgets share the exact same editorial colors.
+/// (`Light`, `Dark`, or `System`) so all built-in widgets share the exact same material tokens.
 pub fn sync_mise_theme(appearance: ThemeAppearance) {
     let desired_palette = mise_theme_palette();
     let desired_mode = appearance.to_theme_mode();
@@ -116,14 +116,27 @@ pub fn sync_mise_theme(appearance: ThemeAppearance) {
     }
 }
 
-/// Semantic editorial color view projected directly from `ironside_widget::ThemeTokens`.
+/// Semantic material color view projected directly from `ironside_widget::ThemeTokens`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EditorialPalette {
     pub canvas: Color,
     pub surface: Color,
     pub surface_muted: Color,
+    /// Native macOS-style warm-stone sidebar backdrop distinct from the primary canvas.
+    pub surface_sidebar: Color,
+    /// Translucent frosted glass surface for floating chrome, pills, and overlays.
+    pub surface_glass: Color,
+    /// Smoked dark glass surface for legibility over food photography.
+    pub surface_glass_dark: Color,
+    /// Subtle specular hairline rim for glass surfaces.
+    pub glass_border: Color,
+    /// Soft translucent terracotta wash for active states and subtle highlights.
+    pub accent_tint: Color,
     pub ink_primary: Color,
     pub ink_secondary: Color,
+    /// High-contrast white ink over dish photography & dark glass pills.
+    pub photo_ink: Color,
+    pub photo_ink_muted: Color,
     pub accent_terracotta: Color,
     pub accent_sage: Color,
     pub timer_tray_bg: Color,
@@ -134,17 +147,45 @@ pub struct EditorialPalette {
 
 impl EditorialPalette {
     pub const fn from_theme_tokens(tokens: ThemeTokens, is_dark: bool) -> Self {
-        let timer_tray_bg = if is_dark {
-            Color::rgb(0x36, 0x2D, 0x26)
+        let (
+            surface_sidebar,
+            surface_glass,
+            surface_glass_dark,
+            glass_border,
+            accent_tint,
+            timer_tray_bg,
+        ) = if is_dark {
+            (
+                Color::rgb(0x16, 0x15, 0x14),
+                Color::rgba(0x28, 0x26, 0x23, 0xCC),
+                Color::rgba(0x14, 0x13, 0x12, 0xB8),
+                Color::rgba(0xFF, 0xFF, 0xFF, 0x1C),
+                Color::rgba(0xEB, 0x6D, 0x48, 0x24),
+                Color::rgba(0x22, 0x20, 0x1E, 0xE6),
+            )
         } else {
-            Color::rgb(0x2B, 0x25, 0x20)
+            (
+                Color::rgb(0xEC, 0xEA, 0xE4),
+                Color::rgba(0xFF, 0xFF, 0xFF, 0xCC),
+                Color::rgba(0x18, 0x17, 0x15, 0x9E),
+                Color::rgba(0xFF, 0xFF, 0xFF, 0x99),
+                Color::rgba(0xD4, 0x52, 0x2E, 0x1A),
+                Color::rgba(0x1C, 0x1A, 0x18, 0xE8),
+            )
         };
         Self {
             canvas: tokens.surface_canvas,
             surface: tokens.surface_panel,
             surface_muted: tokens.surface_control,
+            surface_sidebar,
+            surface_glass,
+            surface_glass_dark,
+            glass_border,
+            accent_tint,
             ink_primary: tokens.text_primary,
             ink_secondary: tokens.text_muted,
+            photo_ink: Color::rgb(0xFF, 0xFF, 0xFF),
+            photo_ink_muted: Color::rgba(0xFF, 0xFF, 0xFF, 0xCC),
             accent_terracotta: tokens.accent_primary,
             accent_sage: tokens.status_success,
             timer_tray_bg,

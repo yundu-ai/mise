@@ -136,7 +136,7 @@ fn feature_views_render_native_form_and_persistent_timer_tray() {
     let _root = runtime.mount(TestFeatureHost::new(sig, true));
     let tree = runtime.widget_tree().expect("mounted widget tree");
 
-    assert_eq!(count_native_placeholders(tree), 6);
+    assert_eq!(count_native_placeholders(tree), 7);
     assert!(contains_text(tree, "Broil salmon 07:00"));
 
     sig.update(|s| {
@@ -157,7 +157,7 @@ fn adaptive_grid_and_master_detail_split_render_across_compact_and_wide_viewport
         (MiseScreen::Library, "姜葱捞面"),
         (MiseScreen::RecipeDetail, "食材清单"),
         (MiseScreen::Cooking, "退出"),
-        (MiseScreen::DraftReview, "mise/drafts/generation_card"),
+        (MiseScreen::DraftReview, "核对并编辑"),
     ] {
         let sig = Signal::new(demo::build_demo_viewport(
             390.0,
@@ -217,7 +217,8 @@ fn persistent_state_routes_all_mutations_through_runtime_and_survives_restart() 
 
         st.complete_onboarding();
         assert!(st.kitchen_profile.onboarding_completed);
-        assert!(!st.meal_plan.is_empty());
+        assert!(st.meal_plan.is_empty());
+        assert!(st.shopping_list.is_empty());
 
         st.edit_form.title = "Edited Persistent Starter Dish".into();
         st.save_edit_form();
@@ -233,7 +234,8 @@ fn persistent_state_routes_all_mutations_through_runtime_and_survives_restart() 
         let mut st =
             MiseUiState::open_persistent(&data_dir, 1040.0, ThemeAppearance::Light).unwrap();
         assert!(st.kitchen_profile.onboarding_completed);
-        assert!(!st.meal_plan.is_empty());
+        assert!(st.meal_plan.is_empty());
+        assert!(st.shopping_list.is_empty());
         let ids: Vec<_> = st.recipes.iter().map(|r| r.id).collect();
         assert_eq!(ids.len(), initial_count);
         assert!(
@@ -372,4 +374,23 @@ fn declarative_ui_plugin_slots_render_dispatch_gated_actions_and_clear_on_unload
         runtime.widget_tree().unwrap(),
         "mise/plugin_slot/library_sidebar_tab"
     ));
+}
+
+#[test]
+fn starter_pack_persistent_recipes_always_resolve_builtin_cover_images() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let state = MiseUiState::open_persistent(dir.path(), 390.0, ThemeAppearance::Light)
+        .expect("open persistent starter pack");
+    assert!(
+        !state.recipes.is_empty(),
+        "StarterPack should seed built-in recipes on first launch"
+    );
+    for recipe in &state.recipes {
+        assert!(
+            state.library_cover(recipe).is_some(),
+            "StarterPack recipe '{}' ({:?}) must resolve a bundled dish cover photo",
+            recipe.title,
+            recipe.origin
+        );
+    }
 }

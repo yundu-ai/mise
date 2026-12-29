@@ -47,11 +47,17 @@ pub fn default_data_dir() -> PathBuf {
 pub(crate) enum DataDirPlatform {
     Windows,
     Apple,
+    #[cfg(target_env = "ohos")]
+    Harmony,
     Unix,
 }
 
 impl DataDirPlatform {
     const fn current() -> Self {
+        #[cfg(target_env = "ohos")]
+        {
+            Self::Harmony
+        }
         #[cfg(target_os = "windows")]
         {
             Self::Windows
@@ -60,7 +66,12 @@ impl DataDirPlatform {
         {
             Self::Apple
         }
-        #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "ios")))]
+        #[cfg(not(any(
+            target_env = "ohos",
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios"
+        )))]
         {
             Self::Unix
         }
@@ -110,6 +121,8 @@ pub(crate) fn resolve_data_dir_for_platform(
                     .join("Mise");
             }
         }
+        #[cfg(target_env = "ohos")]
+        DataDirPlatform::Harmony => return PathBuf::from("/data/storage/el2/base/files/mise"),
         DataDirPlatform::Unix => {
             if let Some(home) = non_empty_env(&get_env, "HOME") {
                 return home.join(".local").join("share").join("mise");
@@ -154,11 +167,10 @@ pub fn open_persistent_kernel_with_locales(
     let media_dir = data_dir.join("media");
 
     let plugin_host = Arc::new(Mutex::new(MisePluginHost::new()));
-    let mut app = MiseKernelApp::open_with_media(&db_path, &media_dir)?
-        .with_plugin_bridge(Box::new(SharedPluginActionBridge::new(Arc::clone(
-            &plugin_host,
-        ))))
-        .with_ai_provider(Box::new(DeterministicMockAiProvider::default()));
+    let mut app = MiseKernelApp::open_with_media(&db_path, &media_dir)?.with_plugin_bridge(
+        Box::new(SharedPluginActionBridge::new(Arc::clone(&plugin_host))),
+    );
+    app.restore_inbox_drafts()?;
     let seeded = if options.seed_starter_pack {
         let pref = app
             .store()

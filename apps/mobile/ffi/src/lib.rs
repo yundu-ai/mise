@@ -9,8 +9,16 @@
 //! - `mise_mobile_dispatch_bridge_json(*const c_char)` + `mise_string_free(*mut c_char)` backing
 //!   Apple `AppIntents`, `CloudKitSyncTransport`, and cold-launch headless queries against SQLite.
 
+mod covers;
+mod host_actions;
+
 #[cfg(test)]
 mod tests;
+
+pub use host_actions::{
+    mise_mobile_deliver_picked_media, mise_mobile_handle_back, mise_mobile_platform_event,
+    mise_mobile_poll_host_action,
+};
 
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char};
@@ -23,7 +31,7 @@ use mise_core::{
     CookingTimerId, EntitlementTier, MiseError, NativeAdCard, NativeAdPlacement,
     PlatformCapabilities, ScheduledNotification,
 };
-use mise_features::{AnimClockState, MiseScreen, MiseUiState, ThemeAppearance};
+use mise_features::{MiseScreen, MiseUiState, ThemeAppearance};
 use mise_mobile_shell::MobileApp;
 use mise_runtime::{MiseRuntime, dispatch_bridge_json};
 
@@ -35,8 +43,9 @@ const MOBILE_PLACEHOLDER_WIDTH: f32 = 390.0;
 
 struct UiThreadHandles {
     state: Signal<MiseUiState>,
-    anim: Signal<AnimClockState>,
+
     timer_accum_ms: u64,
+    covers: covers::Loader,
 }
 
 thread_local! {
@@ -63,16 +72,25 @@ struct MobilePlatformCapabilities {
 }
 
 impl PlatformCapabilities for MobilePlatformCapabilities {
-    fn set_screen_keep_awake(&mut self, _enabled: bool) {}
+    fn set_screen_keep_awake(&mut self, enabled: bool) {
+        host_actions::enqueue_keep_awake(enabled);
+    }
 
     fn schedule_timer_notification(
         &mut self,
-        _notification: ScheduledNotification,
+        notification: ScheduledNotification,
     ) -> Result<(), MiseError> {
+        host_actions::enqueue_timer_schedule(
+            &notification.timer_id.0.to_string(),
+            &notification.title,
+            notification.fire_after_secs,
+        );
         Ok(())
     }
 
-    fn cancel_timer_notification(&mut self, _timer_id: CookingTimerId) {}
+    fn cancel_timer_notification(&mut self, timer_id: CookingTimerId) {
+        host_actions::enqueue_timer_cancel(&timer_id.0.to_string());
+    }
 
     fn entitlement_tier(&self) -> EntitlementTier {
         self.entitlement
@@ -89,12 +107,43 @@ impl PlatformCapabilities for MobilePlatformCapabilities {
     fn preferred_locales(&self) -> Vec<String> {
         current_os_preferred_locales()
     }
+
+    fn trigger_haptic(&mut self, style: &str) {
+        host_actions::enqueue_haptic(style);
+    }
+
+    fn export_to_reminders(&mut self, title: &str, items: &[String]) -> Result<(), MiseError> {
+        host_actions::enqueue(
+            serde_json::json!({"action":"reminders","title":title,"items":items}),
+        );
+        Ok(())
+    }
+    fn share_text(&mut self, text: &str) -> Result<(), MiseError> {
+        host_actions::enqueue(serde_json::json!({"action":"share","text":text}));
+        Ok(())
+    }
+    fn request_pairing(&mut self) -> bool {
+        host_actions::enqueue(serde_json::json!({"action":"scan"}));
+        true
+    }
+    fn request_pro_purchase(&mut self, product_id: &str) {
+        host_actions::enqueue_pro_purchase(product_id);
+    }
+
+    fn request_restore_purchases(&mut self) {
+        host_actions::enqueue_restore_purchases();
+    }
+
+    fn request_media_picker(&mut self, accept: &str) {
+        host_actions::enqueue_media_picker(accept);
+    }
 }
 
 fn runtime_slot() -> &'static Mutex<Option<MiseRuntime>> {
     SHARED_RUNTIME.get_or_init(|| Mutex::new(None))
 }
 
+#[cfg(test)]
 fn store_shared_runtime(rt: MiseRuntime) {
     if let Ok(mut guard) = runtime_slot().lock() {
         *guard = Some(rt);
@@ -108,8 +157,12 @@ fn get_or_open_shared_runtime() -> Option<MiseRuntime> {
     if let Some(rt) = guard.as_ref() {
         return Some(rt.clone());
     }
-    let (rt, _seeded) = MiseRuntime::open_default_persistent().ok()?;
-    rt.install_capabilities(Box::new(MobilePlatformCapabilities::default()));
+    let (rt, _seeded) = MiseRuntime::open_persistent_with_capabilities(
+        mise_runtime::default_data_dir(),
+        Default::default(),
+        Box::new(MobilePlatformCapabilities::default()),
+    )
+    .ok()?;
     *guard = Some(rt.clone());
     Some(rt)
 }
@@ -152,9 +205,46 @@ pub unsafe extern "C" fn mise_mobile_set_preferred_locales(locales_csv_utf8: *co
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn mise_mobile_register() {
+    #[cfg(target_env = "ohos")]
+    install_ohos_panic_hook();
     let _ = catch_unwind(|| {
         ironside_ui::mobile_bridge::register_default_mobile_app_factory(create_mise_controller);
         ironside_ui::mobile_bridge::register_mobile_app_factory("mise", create_mise_controller);
+    });
+}
+
+#[cfg(target_env = "ohos")]
+#[allow(unsafe_code)]
+fn install_ohos_panic_hook() {
+    #[link(name = "hilog_ndk.z")]
+    unsafe extern "C" {
+        fn OH_LOG_Print(
+            log_type: i32,
+            level: i32,
+            domain: u32,
+            tag: *const c_char,
+            fmt: *const c_char,
+            ...
+        ) -> i32;
+    }
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        std::panic::set_hook(Box::new(|info| {
+            let msg = format!("{info}");
+            if let Ok(c_msg) = CString::new(msg.replace('%', "%%")) {
+                // LOG_APP = 0, LOG_ERROR = 6
+                unsafe {
+                    OH_LOG_Print(
+                        0,
+                        6,
+                        0xD001,
+                        c"MISE_PANIC".as_ptr(),
+                        c"%{public}s".as_ptr(),
+                        c_msg.as_ptr(),
+                    );
+                }
+            }
+        }));
     });
 }
 
@@ -175,7 +265,95 @@ pub extern "C" fn mise_mobile_set_viewport_width(logical_width: f32) {
     });
 }
 
-/// Advances mobile `CookingTimer` countdowns and `DraftReview` preview animations by `dt_ms`.
+/// Pushes device-local safe-area vertical insets (logical points) into `MiseUiState` so
+/// edge-to-edge scrolling content starts clear of the status bar and clears the floating TabBar.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn mise_mobile_set_safe_area(top: f32, bottom: f32) {
+    let top = if top.is_finite() { top.max(0.0) } else { 0.0 };
+    let bottom = if bottom.is_finite() {
+        bottom.max(0.0)
+    } else {
+        0.0
+    };
+    let _ = catch_unwind(|| {
+        UI_HANDLES.with(|slot| {
+            if let Some(handles) = slot.borrow().as_ref() {
+                let snap = handles.state.get_untracked();
+                if (snap.safe_area_top - top).abs() >= 0.5
+                    || (snap.safe_area_bottom - bottom).abs() >= 0.5
+                {
+                    handles.state.update(|st| {
+                        st.safe_area_top = top;
+                        st.safe_area_bottom = bottom;
+                    });
+                }
+            }
+        });
+    });
+}
+
+/// Pushes the active primary tab index from the native iOS TabBar into `MiseUiState`.
+/// Mapping: `0=MealPlan`, `1=Shopping`, `2=Library`, `3=InboxSync`.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn mise_mobile_set_screen(tab_index: i32) {
+    let target = match tab_index {
+        0 => MiseScreen::MealPlan,
+        1 => MiseScreen::Shopping,
+        2 => MiseScreen::Library,
+        3 => MiseScreen::InboxSync,
+        _ => return,
+    };
+    let _ = catch_unwind(|| {
+        UI_HANDLES.with(|slot| {
+            if let Some(handles) = slot.borrow().as_ref() {
+                let current = handles.state.get_untracked().screen;
+                if current != target {
+                    handles.state.update(|st| st.screen = target);
+                }
+            }
+        });
+    });
+}
+
+/// Returns the active primary tab index (`0..=3`) for synchronizing the native iOS TabBar,
+/// or `-1` when the TabBar should stay hidden (e.g. `Cooking` focus mode or full-screen onboarding).
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn mise_mobile_active_tab() -> i32 {
+    catch_unwind(|| {
+        UI_HANDLES.with(|slot| {
+            let borrow = slot.borrow();
+            let Some(handles) = borrow.as_ref() else {
+                return -1;
+            };
+            let snap = handles.state.get_untracked();
+            if snap.needs_onboarding() && snap.screen == MiseScreen::MealPlan {
+                return -1;
+            }
+            match snap.screen {
+                MiseScreen::MealPlan => 0,
+                MiseScreen::Shopping => 1,
+                MiseScreen::Library | MiseScreen::RecipeDetail | MiseScreen::EditRecipe => 2,
+                MiseScreen::InboxSync | MiseScreen::DraftReview => 3,
+                MiseScreen::Cooking | MiseScreen::Paywall => -1,
+            }
+        })
+    })
+    .unwrap_or(-1)
+}
+
+fn accumulate_tick(accum: &mut u64, running: bool, elapsed: u64) -> Option<u64> {
+    if !running {
+        *accum = 0;
+        return None;
+    }
+    *accum = accum.saturating_add(elapsed);
+    (*accum >= 1000).then(|| std::mem::take(accum))
+}
+
+/// Advances mobile countdowns by the elapsed interval, including suspended time.
 /// Returns `true` when any UI signal changed and a redraw should be scheduled.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
@@ -186,71 +364,18 @@ pub extern "C" fn mise_mobile_tick(dt_ms: u64) -> bool {
             let Some(handles) = borrow.as_mut() else {
                 return false;
             };
-            let clamped = dt_ms.min(1_000);
-            let snap = handles.state.get_untracked();
-            let mut changed = false;
-
-            if snap.screen == MiseScreen::DraftReview {
-                handles.anim.update(|clock| clock.advance(clamped));
-                changed = true;
-            }
-
-            handles.timer_accum_ms = handles.timer_accum_ms.saturating_add(clamped);
-            if handles.timer_accum_ms >= 1_000
-                && snap.tray_timers.iter().any(|t| t.remaining_ms > 0)
-            {
-                let elapsed = handles.timer_accum_ms;
-                handles.timer_accum_ms = 0;
-                handles.state.update(|st| {
-                    changed |= st.tick_timers(elapsed);
-                });
+            let running = handles.state.with_untracked(|s| {
+                s.tray_timers
+                    .iter()
+                    .any(|t| t.status == mise_core::TimerStatus::Running)
+            });
+            let mut changed = host_actions::poll_pairing(handles.state);
+            if let Some(elapsed) = accumulate_tick(&mut handles.timer_accum_ms, running, dt_ms) {
+                handles
+                    .state
+                    .update(|st| changed |= st.tick_timers(elapsed));
             }
             changed
-        })
-    })
-    .unwrap_or(false)
-}
-
-/// Handles the host system back gesture (Android back button / predictive back).
-/// Returns `true` when the in-app screen stack already moved back (the caller should redraw);
-/// returns `false` when there is nowhere in-app to return to and the OS may leave the app.
-#[allow(unsafe_code)]
-#[unsafe(no_mangle)]
-pub extern "C" fn mise_mobile_handle_back() -> bool {
-    catch_unwind(|| {
-        UI_HANDLES.with(|slot| {
-            let borrow = slot.borrow();
-            let Some(handles) = borrow.as_ref() else {
-                return false;
-            };
-            let snap = handles.state.get_untracked();
-            if snap.needs_onboarding() {
-                return false;
-            }
-            let target = match snap.screen {
-                MiseScreen::RecipeDetail => Some(MiseScreen::Library),
-                MiseScreen::EditRecipe | MiseScreen::Cooking => {
-                    if snap.selected_recipe_id.is_some() {
-                        Some(MiseScreen::RecipeDetail)
-                    } else {
-                        Some(MiseScreen::Library)
-                    }
-                }
-                MiseScreen::DraftReview => Some(MiseScreen::InboxSync),
-                _ => None,
-            };
-            let Some(target) = target else {
-                return false;
-            };
-            handles.state.update(|st| {
-                if st.screen == MiseScreen::Cooking {
-                    if let Some(rt) = st.runtime.as_ref() {
-                        rt.set_screen_keep_awake(false);
-                    }
-                }
-                st.screen = target;
-            });
-            true
         })
     })
     .unwrap_or(false)
@@ -336,28 +461,23 @@ pub unsafe extern "C" fn mise_string_free(ptr: *mut c_char) {
 
 fn create_mise_controller() -> AppController {
     let mut controller = AppController::new();
+    controller.set_edge_to_edge_top(true);
     for tex in mise_features::decode_builtin_dish_textures() {
         controller.preload_rgba_texture(tex.id, tex.width, tex.height, tex.rgba);
     }
-    let app = MobileApp::open_default_persistent(MOBILE_PLACEHOLDER_WIDTH, ThemeAppearance::Light)
-        .unwrap_or_else(|err| {
-            eprintln!("mise-mobile-ffi: persistent store open failed ({err}); falling back");
-            MobileApp::with_demo_viewport(
-                MOBILE_PLACEHOLDER_WIDTH,
-                MiseScreen::MealPlan,
-                ThemeAppearance::Light,
-            )
-        });
-    if let Some(rt) = app.state_signal().get_untracked().runtime.clone() {
-        rt.install_capabilities(Box::new(MobilePlatformCapabilities::default()));
-        store_shared_runtime(rt);
-    }
-    app.state_signal().update(MiseUiState::sync_from_runtime);
+    let state = if let Some(rt) = get_or_open_shared_runtime() {
+        MiseUiState::from_runtime(rt, MOBILE_PLACEHOLDER_WIDTH, ThemeAppearance::Light)
+    } else {
+        MiseUiState::storage_error(MOBILE_PLACEHOLDER_WIDTH)
+    };
+    let app = MobileApp::new(Signal::new(state));
+    app.state_signal().update(|st| st.index_cover_widths());
     UI_HANDLES.with(|slot| {
         *slot.borrow_mut() = Some(UiThreadHandles {
             state: app.state_signal(),
-            anim: app.anim_signal(),
+
             timer_accum_ms: 0,
+            covers: covers::Loader::default(),
         });
     });
     controller.start(app);

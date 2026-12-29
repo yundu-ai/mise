@@ -1,19 +1,21 @@
-//! "今天" (MealPlan) screen — editorial "今晚吃什么" Hero photo card + weekly dinner schedule.
-//! Adapts from stacked phone layout (Compact) to balanced two-column layout on Desktop & iPad.
+//! "今天" (MealPlan) screen — immersive photographic "今晚吃什么" Hero card with bottom scrim
+//! overlay + borderless warm-stone weekly dinner schedule.
 
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
-use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Overflow, Style};
+use ironside_core::style::{
+    FlexAlign, FlexDirection, FlexLayout, LayoutMode, Overflow, Position, Style,
+};
 use ironside_reactivity::Signal;
-use mise_core::{MealSlot, Recipe, build_shopping_list};
-use mise_i18n::{FluentArgs, I18nContext};
+use mise_core::{MealSlot, Recipe};
+use mise_i18n::FluentArgs;
 
 use crate::adaptive::card_grid;
-use crate::controls::{PrimaryCta, TapBox, TapPill, card_border, hairline_bottom};
-use crate::media::cover_image_for_recipe;
+use crate::controls::{PrimaryCta, TapBox, TapPill, hairline_bottom, photo_glass_badge};
+use crate::icons::{MiseIcon, mise_icon_node};
 use crate::state::{MiseScreen, MiseUiState};
 use crate::theme::{
-    ControlSize, EditorialPalette, Elevation, LayoutMetrics, Radius, Space, Typography,
+    ControlSize, EditorialPalette, Elevation, LayoutMetrics, Material, Radius, Space, Typography,
 };
 
 pub fn meal_plan_view(
@@ -22,43 +24,45 @@ pub fn meal_plan_view(
     palette: EditorialPalette,
     layout: LayoutMetrics,
 ) -> WidgetNode {
-    let tonight_entry = snap.meal_plan.first();
-    let tonight_recipe: Option<&Recipe> = tonight_entry
-        .and_then(|e| snap.recipes.iter().find(|r| r.id == e.recipe_id))
-        .or_else(|| snap.recipes.first());
-
-    let weekly = weekly_grouped_list(sig, snap, palette);
-
-    let i18n = &snap.i18n;
-    let top_content = if let Some(recipe) = tonight_recipe {
-        let servings = tonight_entry
-            .map(|e| e.servings)
-            .unwrap_or_else(|| snap.kitchen_profile.default_servings());
-        let hero = tonight_hero_card(
-            sig,
-            recipe,
-            servings,
-            tonight_entry.is_some(),
-            i18n,
-            palette,
-        );
-        let cols = if layout.uses_split_detail { 2 } else { 1 };
-        card_grid(vec![hero, weekly], cols, layout.pane_gap)
+    let today = mise_runtime::local_day(0);
+    let mut dinners = mise_runtime::dinners_on(&snap.meal_plan, &today).peekable();
+    let mut cards = Vec::new();
+    if dinners.peek().is_none() {
+        if let Some(recipe) = snap.recipes.first() {
+            cards.push(tonight_hero_card(
+                sig,
+                recipe,
+                snap.kitchen_profile.default_servings(),
+                false,
+                snap,
+                palette,
+            ));
+        }
     } else {
+        for entry in dinners {
+            if let Some(recipe) = snap.recipes.iter().find(|r| r.id == entry.recipe_id) {
+                cards.push(tonight_hero_card(
+                    sig,
+                    recipe,
+                    entry.servings,
+                    true,
+                    snap,
+                    palette,
+                ));
+            }
+        }
+    }
+    let weekly = weekly_grouped_list(sig, snap, palette);
+    let i18n = &snap.i18n;
+    let top_content = if cards.is_empty() {
         weekly
+    } else {
+        let cols = if layout.uses_split_detail { 2 } else { 1 };
+        let tonight = card_grid(cards, 1, layout.pane_gap);
+        card_grid(vec![tonight, weekly], cols, layout.pane_gap)
     };
 
-    let planned_pairs: Vec<(Recipe, f64)> = snap
-        .meal_plan
-        .iter()
-        .filter_map(|e| {
-            snap.recipes
-                .iter()
-                .find(|r| r.id == e.recipe_id)
-                .map(|r| (r.clone(), e.servings))
-        })
-        .collect();
-    let item_count = build_shopping_list(&planned_pairs, &[], 0).len();
+    let item_count = snap.shopping_list.len();
     let shop_label = if item_count > 0 {
         i18n.t_count("meal-view-shopping", item_count as i64)
     } else {
@@ -73,10 +77,21 @@ pub fn meal_plan_view(
     let shopping_link = TapBox::node(
         move || {
             WidgetNode::container(vec![
-                WidgetNode::text(shop_label.clone())
-                    .with_style(Typography::CALLOUT_STRONG.with_color(palette.ink_primary)),
-                WidgetNode::text("›")
-                    .with_style(Typography::TITLE_MD.with_color(palette.ink_secondary)),
+                WidgetNode::container(vec![
+                    mise_icon_node(MiseIcon::Shopping, 18.0, palette.accent_terracotta),
+                    WidgetNode::text(shop_label.clone())
+                        .with_style(Typography::CALLOUT_STRONG.with_color(palette.ink_primary)),
+                ])
+                .with_style(Style {
+                    layout: Some(LayoutMode::Flex(FlexLayout {
+                        direction: FlexDirection::Row,
+                        cross_align: FlexAlign::Center,
+                        gap: Space::SM,
+                        ..FlexLayout::default()
+                    })),
+                    ..Style::empty()
+                }),
+                mise_icon_node(MiseIcon::ChevronRight, 18.0, palette.ink_secondary),
             ])
             .with_style(Style {
                 layout: Some(LayoutMode::Flex(FlexLayout {
@@ -91,8 +106,8 @@ pub fn meal_plan_view(
         },
         Style {
             background_color: Some(palette.surface),
-            border: Some(card_border(palette)),
-            corner_radius: Some(Radius::LG),
+            box_shadow: Some(Elevation::card(palette)),
+            corner_radius: Some(Radius::XL),
             padding: Some(Insets::all(Space::MD)),
             width_percent: Some(100.0),
             ..Style::empty()
@@ -117,10 +132,13 @@ fn tonight_hero_card(
     recipe: &Recipe,
     servings: f64,
     is_planned: bool,
-    i18n: &I18nContext,
+    snap: &MiseUiState,
     palette: EditorialPalette,
 ) -> WidgetNode {
-    let cover_id = cover_image_for_recipe(recipe);
+    let i18n = &snap.i18n;
+    let cover_id = snap
+        .library_cover(recipe)
+        .filter(|_| !snap.thumbnail_only(recipe));
     let recipe_id = recipe.id;
     let title = recipe.title.clone();
     let subtitle = recipe.subtitle.clone();
@@ -139,76 +157,123 @@ fn tonight_hero_card(
     };
     let mut meta_args = FluentArgs::new();
     meta_args.set("duration", duration_label);
-    meta_args.set("servings", servings.round().max(1.0) as i64);
-    let meta_text = i18n.t_args("meal-meta-line", &meta_args);
+    meta_args.set("servings", servings);
+    let mut meta_text = i18n.t_args("meal-meta-line", &meta_args);
+    if snap.illustrated(recipe) {
+        meta_text.push_str(&format!(" · {}", i18n.t("cover-generated")));
+    }
+    let pill_label = format!("{badge_text} · {meta_text}");
     let cta_label = i18n.t("meal-start-cooking");
 
     TapBox::node(
         move || {
-            let cover = WidgetNode::image_with_alt(cover_id, title.clone()).with_style(Style {
-                width_percent: Some(100.0),
-                height: Some(ControlSize::HERO_IMAGE_HEIGHT),
-                ..Style::empty()
-            });
-
-            let top_meta = WidgetNode::container(vec![
-                WidgetNode::container(vec![
-                    WidgetNode::text(badge_text.clone())
-                        .with_style(Typography::CAPTION.with_color(palette.accent_terracotta)),
-                ])
-                .with_style(Style {
-                    background_color: Some(palette.surface_muted),
-                    corner_radius: Some(Radius::XS),
-                    padding: Some(Insets::new(Space::XXS, Space::XS, Space::XXS, Space::XS)),
+            let mut layers = Vec::new();
+            if let Some(id) = cover_id {
+                let image = WidgetNode::image_with_alt(id, title.clone()).with_style(Style {
+                    width_percent: Some(100.0),
+                    aspect_ratio: Some(4.0 / 3.0),
                     ..Style::empty()
-                }),
-                WidgetNode::text(meta_text.clone())
-                    .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
-            ])
-            .with_style(Style {
-                layout: Some(LayoutMode::Flex(FlexLayout {
-                    direction: FlexDirection::Row,
-                    cross_align: FlexAlign::Center,
-                    gap: Space::XS,
-                    ..FlexLayout::default()
-                })),
-                ..Style::empty()
-            });
+                });
 
-            let mut body_children = vec![
-                top_meta,
-                WidgetNode::text(title.clone())
-                    .with_style(Typography::TITLE_LG.with_color(palette.ink_primary)),
-            ];
-            if let Some(sub) = &subtitle {
-                if !sub.trim().is_empty() {
-                    body_children.push(
-                        WidgetNode::text(sub.clone())
-                            .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
-                    );
+                let top_badge =
+                    WidgetNode::container(vec![photo_glass_badge(pill_label.clone(), palette)])
+                        .with_style(Style {
+                            position: Some(Position::Absolute),
+                            inset: Some(Insets {
+                                top: Some(Space::MD),
+                                right: Some(Space::MD),
+                                bottom: None,
+                                left: Some(Space::MD),
+                            }),
+                            z_index: Some(2),
+                            ..Style::empty()
+                        });
+
+                let mut overlay_text = vec![
+                    WidgetNode::text(title.clone())
+                        .with_style(Typography::TITLE_LG.with_color(palette.photo_ink)),
+                ];
+                if let Some(sub) = &subtitle {
+                    if !sub.trim().is_empty() {
+                        overlay_text.push(
+                            WidgetNode::text(sub.clone()).with_style(
+                                Typography::CALLOUT.with_color(palette.photo_ink_muted),
+                            ),
+                        );
+                    }
                 }
+                let bottom_scrim = WidgetNode::container(overlay_text).with_style(Style {
+                    position: Some(Position::Absolute),
+                    inset: Some(Insets {
+                        top: None,
+                        right: Some(0.0),
+                        bottom: Some(0.0),
+                        left: Some(0.0),
+                    }),
+                    z_index: Some(2),
+                    background_gradient: Some(Material::photo_bottom_scrim()),
+                    layout: Some(LayoutMode::Flex(FlexLayout {
+                        direction: FlexDirection::Column,
+                        cross_align: FlexAlign::Start,
+                        gap: Space::XXS,
+                        ..FlexLayout::default()
+                    })),
+                    padding: Some(Insets::new(Space::XL, Space::MD, Space::MD, Space::MD)),
+                    ..Style::empty()
+                });
+
+                layers.push(
+                    WidgetNode::container(vec![image, top_badge, bottom_scrim]).with_style(Style {
+                        position: Some(Position::Relative),
+                        width_percent: Some(100.0),
+                        aspect_ratio: Some(4.0 / 3.0),
+                        overflow: Some(Overflow::Clip),
+                        ..Style::empty()
+                    }),
+                );
+            } else {
+                let mut text_only = vec![
+                    WidgetNode::text(pill_label.clone())
+                        .with_style(Typography::CAPTION.with_color(palette.accent_terracotta)),
+                    WidgetNode::text(title.clone())
+                        .with_style(Typography::TITLE_LG.with_color(palette.ink_primary)),
+                ];
+                if let Some(sub) = &subtitle {
+                    if !sub.trim().is_empty() {
+                        text_only.push(
+                            WidgetNode::text(sub.clone())
+                                .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
+                        );
+                    }
+                }
+                layers.push(WidgetNode::container(text_only).with_style(Style {
+                    layout: Some(LayoutMode::Flex(FlexLayout {
+                        direction: FlexDirection::Column,
+                        cross_align: FlexAlign::Start,
+                        gap: Space::XXS,
+                        ..FlexLayout::default()
+                    })),
+                    padding: Some(Insets::new(Space::MD, Space::MD, 0.0, Space::MD)),
+                    width_percent: Some(100.0),
+                    ..Style::empty()
+                }));
             }
 
-            body_children.push(PrimaryCta::node(
-                cta_label.clone(),
-                palette.accent_terracotta,
-                palette.timer_tray_fg,
-                move || sig.update(|st| st.start_cooking(recipe_id, servings)),
-            ));
+            layers.push(
+                WidgetNode::container(vec![PrimaryCta::node(
+                    cta_label.clone(),
+                    palette.accent_terracotta,
+                    palette.timer_tray_fg,
+                    move || sig.update(|st| st.start_cooking(recipe_id, servings)),
+                )])
+                .with_style(Style {
+                    padding: Some(Insets::all(Space::MD)),
+                    width_percent: Some(100.0),
+                    ..Style::empty()
+                }),
+            );
 
-            let info_block = WidgetNode::container(body_children).with_style(Style {
-                layout: Some(LayoutMode::Flex(FlexLayout {
-                    direction: FlexDirection::Column,
-                    cross_align: FlexAlign::Start,
-                    gap: Space::SM,
-                    ..FlexLayout::default()
-                })),
-                padding: Some(Insets::all(Space::MD)),
-                width_percent: Some(100.0),
-                ..Style::empty()
-            });
-
-            WidgetNode::container(vec![cover, info_block]).with_style(Style {
+            WidgetNode::container(layers).with_style(Style {
                 layout: Some(LayoutMode::Flex(FlexLayout {
                     direction: FlexDirection::Column,
                     cross_align: FlexAlign::Stretch,
@@ -221,9 +286,9 @@ fn tonight_hero_card(
         },
         Style {
             background_color: Some(palette.surface),
-            border: Some(card_border(palette)),
             box_shadow: Some(Elevation::card(palette)),
-            corner_radius: Some(Radius::LG),
+            inset_shadow: Some(Material::glass_highlight(palette)),
+            corner_radius: Some(Radius::XL),
             overflow: Some(Overflow::Clip),
             width_percent: Some(100.0),
             ..Style::empty()
@@ -247,23 +312,14 @@ fn weekly_grouped_list(
     let section_header = WidgetNode::container(vec![
         WidgetNode::text(i18n.t("meal-weekly-heading"))
             .with_style(Typography::TITLE_SM.with_color(palette.ink_primary)),
-        TapPill::outlined(
+        TapPill::chip_outlined(
             i18n.t("meal-add-btn"),
-            palette.surface,
+            palette.surface_glass,
             palette.accent_terracotta,
-            palette.divider,
+            palette.glass_border,
             move || {
                 sig.update(|st| {
-                    if let Some(next_id) = st
-                        .recipes
-                        .get(st.meal_plan.len() % st.recipes.len().max(1))
-                        .map(|r| r.id)
-                    {
-                        let servings = st.kitchen_profile.default_servings();
-                        let day = 28 + (st.meal_plan.len() % 4);
-                        let date = format!("2026-12-{day:02}");
-                        st.add_meal_plan(&date, MealSlot::Dinner, next_id, servings);
-                    }
+                    st.screen = MiseScreen::Library;
                 });
             },
         ),
@@ -308,21 +364,22 @@ fn weekly_grouped_list(
                 let title_str = recipe
                     .map(|r| r.title.clone())
                     .unwrap_or_else(|| i18n.t("meal-untitled-recipe"));
-                let day_label = entry.date.get(5..).unwrap_or(entry.date.as_str());
+                let day_label = entry.date.as_str();
                 let slot_label = match entry.slot {
                     MealSlot::Breakfast => i18n.t("meal-slot-breakfast"),
                     MealSlot::Lunch => i18n.t("meal-slot-lunch"),
                     MealSlot::Dinner => i18n.t("meal-slot-dinner"),
                 };
                 let rid = entry.recipe_id;
+                let id = entry.id;
                 let servings = entry.servings;
                 let is_last = idx + 1 == count;
                 let mut row_args = FluentArgs::new();
                 row_args.set("date", day_label);
                 row_args.set("slot", slot_label);
-                row_args.set("servings", servings.round().max(1.0) as i64);
+                row_args.set("servings", servings);
                 let meta_str = i18n.t_args("meal-row-meta", &row_args);
-                let thumb_id = recipe.map(cover_image_for_recipe);
+                let thumb_id = recipe.and_then(|r| snap.library_cover(r));
 
                 TapBox::node(
                     move || {
@@ -349,8 +406,8 @@ fn weekly_grouped_list(
                                 WidgetNode::image_with_alt(img_id, title_str.clone()).with_style(
                                     Style {
                                         width: Some(ControlSize::THUMB_SIZE),
-                                        height: Some(ControlSize::THUMB_SIZE),
-                                        corner_radius: Some(Radius::SM),
+                                        height: Some(ControlSize::THUMB_SIZE * 0.75),
+                                        corner_radius: Some(Radius::MD),
                                         flex_shrink: Some(0.0),
                                         ..Style::empty()
                                     },
@@ -358,10 +415,11 @@ fn weekly_grouped_list(
                             );
                         }
                         row_items.push(text_col);
-                        row_items
-                            .push(WidgetNode::text("›").with_style(
-                                Typography::TITLE_MD.with_color(palette.ink_secondary),
-                            ));
+                        row_items.push(mise_icon_node(
+                            MiseIcon::ChevronRight,
+                            18.0,
+                            palette.ink_secondary,
+                        ));
 
                         WidgetNode::container(row_items).with_style(Style {
                             layout: Some(LayoutMode::Flex(FlexLayout {
@@ -383,6 +441,8 @@ fn weekly_grouped_list(
                     move || {
                         sig.update(|st| {
                             st.select_recipe(rid);
+                            st.editing_meal = Some(id);
+                            st.plan_open = true;
                             st.detail_servings = servings;
                             st.screen = MiseScreen::RecipeDetail;
                         });
@@ -400,8 +460,8 @@ fn weekly_grouped_list(
             ..FlexLayout::default()
         })),
         background_color: Some(palette.surface),
-        border: Some(card_border(palette)),
-        corner_radius: Some(Radius::LG),
+        box_shadow: Some(Elevation::card(palette)),
+        corner_radius: Some(Radius::XL),
         overflow: Some(Overflow::Clip),
         width_percent: Some(100.0),
         ..Style::empty()

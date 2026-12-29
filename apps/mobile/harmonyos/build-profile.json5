@@ -1,0 +1,54 @@
+{
+  "app": {
+    "signingConfigs": [
+      {
+        "name": "default",
+        "type": "HarmonyOS",
+        "material": {
+          "certpath": "/Users/cyrus/.ohos/config/default_harmonyos_TbMgrVocgAYYeaZUc0mwk1wZYed2w4JAvaBFchErxuc=.cer",
+          "keyAlias": "debugKey",
+          "keyPassword": "0000001BC3B9EE6F18A68C787315E11A5150FAA1C1FC5B27E7B2BE5694942397E92771B91B745C229ADEBE",
+          "profile": "/Users/cyrus/.ohos/config/default_harmonyos_TbMgrVocgAYYeaZUc0mwk1wZYed2w4JAvaBFchErxuc=.p7b",
+          "signAlg": "SHA256withECDSA",
+          "storeFile": "/Users/cyrus/.ohos/config/default_harmonyos_TbMgrVocgAYYeaZUc0mwk1wZYed2w4JAvaBFchErxuc=.p12",
+          "storePassword": "0000001BAEA430EF1F9CC636440218CB1B965FD4B39EED1166A3880C029BF0A99E416A9C577D016C14E7CC"
+        }
+      }
+    ],
+    "products": [
+      {
+        "name": "default",
+        "signingConfig": "default",
+        "compatibleSdkVersion": "5.0.0(12)",
+        "runtimeOS": "HarmonyOS",
+        "targetSdkVersion": ""
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug"
+      },
+      {
+        "name": "release"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ironside",
+      "srcPath": "./ironside"
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 //! Native `AppIntents` / Shortcuts queries & mutations backed by live SQLite `MiseRuntime`.
 
 use mise_core::{
-    AisleCategory, CookingTimer, CookingTimerId, InboxSourceKind, MealPlanEntry, MealSlot, Recipe,
-    RecipeId, ShoppingAmountEntry, ShoppingListItem, ShoppingListItemId, TimerStatus,
+    AisleCategory, CookingTimer, CookingTimerId, InboxSourceKind, MealPlanEntry, Recipe, RecipeId,
+    ShoppingAmountEntry, ShoppingListItem, ShoppingListItemId, TimerStatus,
 };
 use serde_json::{Value, json};
 
@@ -104,19 +104,9 @@ fn op_search_meal_plan(runtime: &MiseRuntime, params: &Value) -> Result<Value, S
 
 fn op_tonight_meal_plan(runtime: &MiseRuntime) -> Result<Value, String> {
     let snap = runtime.snapshot();
-    let dinners: Vec<&MealPlanEntry> = snap
-        .meal_plan
-        .iter()
-        .filter(|e| e.slot == MealSlot::Dinner)
-        .collect();
-    let chosen: Vec<&MealPlanEntry> = if dinners.is_empty() {
-        snap.meal_plan.iter().collect()
-    } else {
-        dinners
-    };
+    let today = crate::local_day(0);
     Ok(Value::Array(
-        chosen
-            .into_iter()
+        crate::dinners_on(&snap.meal_plan, &today)
             .map(|e| meal_plan_dto(e, &snap.recipes))
             .collect(),
     ))

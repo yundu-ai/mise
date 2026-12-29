@@ -111,6 +111,7 @@ pub struct MiseKernelApp {
     pub(crate) ai_provider: Option<Box<dyn AiProvider>>,
     pub(crate) hlc_clock: HlcClock,
     clock_ms: i64,
+    data_version: i64,
     pub(crate) active_search_text: Option<String>,
     pub(crate) active_collection_filter: Option<CollectionId>,
     pub(crate) sessions: BTreeMap<CookSessionId, CookSession>,
@@ -138,7 +139,14 @@ impl MiseKernelApp {
     ) -> Result<Self, MiseError> {
         let store = MiseStore::open(db_path)?;
         let media = MediaStore::open(media_dir)?;
-        Ok(Self::from_parts(store, media, None))
+        let mut app = Self::from_parts(store, media, None);
+        app.clock_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+        app.data_version = app.store.data_version()?;
+        app.hlc_clock = app.store.restore_clock(app.clock_ms)?;
+        Ok(app)
     }
 
     /// Opens an ephemeral in-memory SQLite store paired with a scoped temporary media directory.
@@ -161,6 +169,7 @@ impl MiseKernelApp {
             plugin_bridge: None,
             ai_provider: None,
             hlc_clock: HlcClock::new("local"),
+            data_version: 0,
             clock_ms: 1_700_000_000_000,
             active_search_text: None,
             active_collection_filter: None,
@@ -227,6 +236,23 @@ impl MiseKernelApp {
         &self.timers
     }
 
+    pub fn restore_inbox_drafts(&mut self) -> Result<(), MiseError> {
+        for item in self.store.list_inbox_items()? {
+            if let mise_core::InboxStatus::Parsed { draft_id } = item.status {
+                if let Some(data) = self
+                    .store
+                    .get_app_meta(&format!("draft/{draft_id}"))?
+                    .filter(|s| !s.is_empty())
+                {
+                    let draft: RecipeDraft = serde_json::from_str(&data)
+                        .map_err(|e| MiseError::Storage(e.to_string()))?;
+                    self.drafts.insert(draft_id, draft);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn drafts(&self) -> &BTreeMap<RecipeDraftId, RecipeDraft> {
         &self.drafts
     }
@@ -266,6 +292,19 @@ impl KernelApp for MiseKernelApp {
     }
 
     fn execute(&mut self, request: &ActionRequest) -> Result<Value, ActionError> {
+        if self._ephemeral_media_dir.is_none() && request.action != "mise.tick_timers" {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as i64;
+            // LAN transfer commits on another connection. Observe its timestamps before editing.
+            let version = self.store.data_version().map_err(map_err)?;
+            if version != self.data_version {
+                self.hlc_clock = self.store.restore_clock(now).map_err(map_err)?;
+                self.data_version = version;
+            }
+            self.hlc_clock.tick(now);
+        }
         actions::dispatch(self, request)
     }
 

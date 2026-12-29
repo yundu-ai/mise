@@ -1,49 +1,148 @@
 //! macOS / Desktop GPU native launcher for Mise (`cargo run -p mise-desktop`).
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+use ironside_reactivity::Effect;
 use ironside_ui::{DesktopEventProxy, HostExtensionHooks, WindowConfig, WinitHost};
 use mise_desktop::DesktopApp;
-use mise_features::{MiseScreen, ThemeAppearance, build_builtin_bitmap_registry};
+use mise_features::{ThemeAppearance, build_builtin_bitmap_registry};
+
+const TICK_IDLE: u8 = 0;
+const TICK_TIMER_1HZ: u8 = 1;
+const TICK_ANIM_60HZ: u8 = 2;
 
 enum HostTick {
     Frame(u64),
+    #[cfg(target_os = "macos")]
+    Platform(serde_json::Value),
+}
+
+struct TickerControl {
+    mode: AtomicU8,
+    shutdown: AtomicBool,
+    in_flight: AtomicBool,
+    gate: Mutex<()>,
+    wake: Condvar,
+}
+
+impl TickerControl {
+    fn new() -> Self {
+        Self {
+            mode: AtomicU8::new(TICK_IDLE),
+            shutdown: AtomicBool::new(false),
+            in_flight: AtomicBool::new(false),
+            gate: Mutex::new(()),
+            wake: Condvar::new(),
+        }
+    }
+
+    fn set_mode(&self, next: u8) {
+        let prev = self.mode.swap(next, Ordering::AcqRel);
+        if prev != next {
+            let _guard = self.gate.lock();
+            self.wake.notify_one();
+        }
+    }
+
+    fn stop(&self) {
+        self.shutdown.store(true, Ordering::Release);
+        let _guard = self.gate.lock();
+        self.wake.notify_all();
+    }
 }
 
 fn main() -> Result<(), ironside_ui::Error> {
     let app =
         DesktopApp::open_default_persistent(1200.0, ThemeAppearance::Light).unwrap_or_else(|err| {
-            eprintln!("mise-desktop: failed to open persistent SQLite store ({err}); falling back");
-            DesktopApp::with_demo_library()
+            eprintln!("mise-desktop: failed to open persistent SQLite store ({err})");
+            DesktopApp::new(ironside_reactivity::Signal::new(
+                mise_features::MiseUiState::storage_error(1200.0),
+            ))
         });
     let state_tick = app.state_signal();
     let fan_open_tick = app.fan_open_signal();
-    let anim_tick = app.anim_signal();
+
     let state_resize = app.state_signal();
 
-    let in_flight = Arc::new(AtomicBool::new(false));
-    let in_flight_bg = Arc::clone(&in_flight);
+    let ticker = Arc::new(TickerControl::new());
+    let ticker_effect = Arc::clone(&ticker);
+    let _tick_mode_effect = Effect::new(move || {
+        let is_fan_open = fan_open_tick.get();
+        let mode = state_tick.with(|st| {
+            let fan_animating = (is_fan_open && !st.action_fan_open)
+                || (!is_fan_open && st.action_fan_open)
+                || (is_fan_open && st.action_fan_progress < 1.0);
+            if fan_animating {
+                TICK_ANIM_60HZ
+            } else if st.tray_timers.iter().any(|t| t.remaining_ms > 0) {
+                TICK_TIMER_1HZ
+            } else {
+                TICK_IDLE
+            }
+        });
+        ticker_effect.set_mode(mode);
+    });
+
+    let ticker_bg = Arc::clone(&ticker);
+    let ticker_ev = Arc::clone(&ticker);
     let mut timer_accum_ms: u64 = 0;
 
+    let registry = build_builtin_bitmap_registry();
     let hooks = HostExtensionHooks {
-        bitmap_registry: Some(build_builtin_bitmap_registry()),
+        bitmap_registry: Some(registry.clone()),
         on_window_ready: Some(Box::new(
             move |_controller, proxy: DesktopEventProxy<HostTick>| {
-                let in_flight = Arc::clone(&in_flight_bg);
+                #[cfg(target_os = "macos")]
+                {
+                    let events = proxy.clone();
+                    mise_desktop::platform::connect(registry.clone(), move |event| {
+                        let _ = events.send_custom(HostTick::Platform(event));
+                    });
+                }
+                let ticker = Arc::clone(&ticker_bg);
                 std::thread::spawn(move || {
                     let mut last = Instant::now();
                     loop {
-                        std::thread::sleep(Duration::from_millis(16));
-                        if in_flight
+                        if ticker.shutdown.load(Ordering::Acquire) {
+                            break;
+                        }
+                        let mode = ticker.mode.load(Ordering::Acquire);
+                        if mode == TICK_IDLE {
+                            let Ok(guard) = ticker.gate.lock() else {
+                                break;
+                            };
+                            if ticker.mode.load(Ordering::Acquire) == TICK_IDLE
+                                && !ticker.shutdown.load(Ordering::Acquire)
+                            {
+                                drop(ticker.wake.wait(guard));
+                            }
+                            last = Instant::now();
+                            continue;
+                        }
+                        let interval = if mode == TICK_ANIM_60HZ {
+                            Duration::from_millis(16)
+                        } else {
+                            Duration::from_millis(250)
+                        };
+                        if let Ok(guard) = ticker.gate.lock() {
+                            drop(ticker.wake.wait_timeout(guard, interval));
+                        }
+                        if ticker.shutdown.load(Ordering::Acquire)
+                            || ticker.mode.load(Ordering::Acquire) == TICK_IDLE
+                        {
+                            continue;
+                        }
+                        if ticker
+                            .in_flight
                             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
                             .is_err()
                         {
                             continue;
                         }
                         let now = Instant::now();
-                        let dt_ms = now.duration_since(last).as_millis().min(100) as u64;
+                        let dt_ms = now.duration_since(last).as_millis() as u64;
                         last = now;
                         if proxy.send_custom(HostTick::Frame(dt_ms)).is_err() {
                             break;
@@ -53,23 +152,28 @@ fn main() -> Result<(), ironside_ui::Error> {
             },
         )),
         on_custom_event: Some(Box::new(move |ev, _controller, desktop_app| match ev {
+            #[cfg(target_os = "macos")]
+            HostTick::Platform(event) => {
+                state_tick.update(|st| st.platform_event(&event));
+                desktop_app.flush_external_updates()
+            }
             HostTick::Frame(dt_ms) => {
                 let mut needs_flush = false;
-                let snap = state_tick.get_untracked();
                 let is_fan_open = fan_open_tick.get_untracked();
+                let (fan_needs_update, has_active_timers) = state_tick.with_untracked(|st| {
+                    let fan_dirty = (is_fan_open && !st.action_fan_open)
+                        || (!is_fan_open && st.action_fan_open)
+                        || (is_fan_open && st.action_fan_progress < 1.0);
+                    let timers = st.tray_timers.iter().any(|t| t.remaining_ms > 0);
+                    (fan_dirty, timers)
+                });
 
-                if snap.screen == MiseScreen::DraftReview {
-                    anim_tick.update(|clock| clock.advance(dt_ms));
-                    needs_flush = true;
+                if has_active_timers {
+                    timer_accum_ms += dt_ms;
+                } else {
+                    timer_accum_ms = 0;
                 }
-
-                let fan_needs_update = (is_fan_open && !snap.action_fan_open)
-                    || (!is_fan_open && snap.action_fan_open)
-                    || (is_fan_open && snap.action_fan_progress < 1.0);
-
-                timer_accum_ms += dt_ms;
-                let timer_due =
-                    timer_accum_ms >= 1_000 && snap.tray_timers.iter().any(|t| t.remaining_ms > 0);
+                let timer_due = has_active_timers && timer_accum_ms >= 1_000;
                 let timer_dt = if timer_due {
                     let elapsed = timer_accum_ms;
                     timer_accum_ms = 0;
@@ -87,7 +191,7 @@ fn main() -> Result<(), ironside_ui::Error> {
                             st.action_fan_open = false;
                             st.action_fan_progress = 1.0;
                         } else if is_fan_open && st.action_fan_progress < 1.0 {
-                            let dt_secs = (dt_ms as f32 / 1_000.0).min(0.1);
+                            let dt_secs = (dt_ms.min(100) as f32 / 1_000.0).min(0.1);
                             st.action_fan_progress =
                                 (st.action_fan_progress + dt_secs * 4.5).min(1.0);
                         }
@@ -103,17 +207,24 @@ fn main() -> Result<(), ironside_ui::Error> {
                 } else {
                     false
                 };
-                in_flight.store(false, Ordering::Release);
+                ticker_ev.in_flight.store(false, Ordering::Release);
                 flushed
             }
         })),
         on_window_resized: Some(Box::new(move |_handle, size, _scale| {
-            state_resize.update(|st| {
-                st.viewport_width = size.width;
-            });
+            let changed =
+                state_resize.with_untracked(|st| (st.viewport_width - size.width).abs() >= 1.0);
+            if changed {
+                state_resize.update(|st| {
+                    st.viewport_width = size.width;
+                });
+            }
         })),
         ..HostExtensionHooks::default()
     };
 
-    WinitHost::run_with_extensions(WindowConfig::new("Mise", 1200, 780), app, None, hooks)
+    let result =
+        WinitHost::run_with_extensions(WindowConfig::new("Mise", 1200, 780), app, None, hooks);
+    ticker.stop();
+    result
 }

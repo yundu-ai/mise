@@ -162,6 +162,36 @@ impl MiseRuntime {
         }
     }
 
+    pub fn trigger_haptic(&self, style: &str) {
+        if let Ok(mut cap) = self.capabilities.lock() {
+            cap.trigger_haptic(style);
+        }
+    }
+
+    pub fn request_pairing(&self) -> bool {
+        self.capabilities
+            .lock()
+            .is_ok_and(|mut cap| cap.request_pairing())
+    }
+
+    pub fn request_pro_purchase(&self, product_id: &str) {
+        if let Ok(mut cap) = self.capabilities.lock() {
+            cap.request_pro_purchase(product_id);
+        }
+    }
+
+    pub fn request_restore_purchases(&self) {
+        if let Ok(mut cap) = self.capabilities.lock() {
+            cap.request_restore_purchases();
+        }
+    }
+
+    pub fn request_media_picker(&self, accept: &str) {
+        if let Ok(mut cap) = self.capabilities.lock() {
+            cap.request_media_picker(accept);
+        }
+    }
+
     pub fn fetch_native_ad(&self, placement: NativeAdPlacement) -> Option<NativeAdCard> {
         let i18n = self.i18n_context();
         let card = self
