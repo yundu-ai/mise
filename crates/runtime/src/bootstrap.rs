@@ -41,32 +41,96 @@ pub fn default_data_dir() -> PathBuf {
     resolve_data_dir(None)
 }
 
-/// Resolves the persistent store directory (`explicit` > `MISE_DATA_DIR` > platform AppSupport/XDG).
-pub fn resolve_data_dir(explicit: Option<&Path>) -> PathBuf {
+/// Target platform family used by [`resolve_data_dir_for_platform`].
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DataDirPlatform {
+    Windows,
+    Apple,
+    Unix,
+}
+
+impl DataDirPlatform {
+    const fn current() -> Self {
+        #[cfg(target_os = "windows")]
+        {
+            Self::Windows
+        }
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        {
+            Self::Apple
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "ios")))]
+        {
+            Self::Unix
+        }
+    }
+}
+
+fn non_empty_env(get_env: &impl Fn(&str) -> Option<String>, key: &str) -> Option<PathBuf> {
+    get_env(key).and_then(|value| {
+        let trimmed = value.trim();
+        (!trimmed.is_empty()).then(|| PathBuf::from(trimmed))
+    })
+}
+
+/// Pure helper resolving the persistent data directory for a specific platform family using an
+/// injectable environment lookup callback (keeps tests deterministic without mutating process env).
+pub(crate) fn resolve_data_dir_for_platform(
+    explicit: Option<&Path>,
+    platform: DataDirPlatform,
+    get_env: impl Fn(&str) -> Option<String>,
+) -> PathBuf {
     if let Some(path) = explicit {
         return path.to_path_buf();
     }
-    if let Ok(env_dir) = env::var("MISE_DATA_DIR") {
-        let trimmed = env_dir.trim();
-        if !trimmed.is_empty() {
-            return PathBuf::from(trimmed);
-        }
+    if let Some(env_dir) = non_empty_env(&get_env, "MISE_DATA_DIR") {
+        return env_dir;
     }
-    if let Ok(home) = env::var("HOME") {
-        let home_path = PathBuf::from(home);
-        #[cfg(any(target_os = "macos", target_os = "ios"))]
-        {
-            return home_path
-                .join("Library")
-                .join("Application Support")
-                .join("Mise");
+    match platform {
+        DataDirPlatform::Windows => {
+            if let Some(local_app_data) = non_empty_env(&get_env, "LOCALAPPDATA") {
+                return local_app_data.join("Mise");
+            }
+            if let Some(app_data) = non_empty_env(&get_env, "APPDATA") {
+                return app_data.join("Mise");
+            }
+            if let Some(user_profile) = non_empty_env(&get_env, "USERPROFILE") {
+                return user_profile.join("AppData").join("Local").join("Mise");
+            }
+            if let Some(home) = non_empty_env(&get_env, "HOME") {
+                return home.join("AppData").join("Local").join("Mise");
+            }
         }
-        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-        {
-            return home_path.join(".local").join("share").join("mise");
+        DataDirPlatform::Apple => {
+            if let Some(home) = non_empty_env(&get_env, "HOME") {
+                return home
+                    .join("Library")
+                    .join("Application Support")
+                    .join("Mise");
+            }
+        }
+        DataDirPlatform::Unix => {
+            if let Some(home) = non_empty_env(&get_env, "HOME") {
+                return home.join(".local").join("share").join("mise");
+            }
         }
     }
     PathBuf::from(".mise-data")
+}
+
+/// Pure helper resolving the persistent data directory for the active compilation target using an
+/// injectable environment lookup callback.
+pub(crate) fn resolve_data_dir_with_env(
+    explicit: Option<&Path>,
+    get_env: impl Fn(&str) -> Option<String>,
+) -> PathBuf {
+    resolve_data_dir_for_platform(explicit, DataDirPlatform::current(), get_env)
+}
+
+/// Resolves the persistent store directory (`explicit` > `MISE_DATA_DIR` > platform AppData/AppSupport/XDG).
+pub fn resolve_data_dir(explicit: Option<&Path>) -> PathBuf {
+    resolve_data_dir_with_env(explicit, |key| env::var(key).ok())
 }
 
 /// Opens a persistent SQLite `AgentKernel<MiseKernelApp>` + `MisePluginHost` in `data_dir`.

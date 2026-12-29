@@ -18,7 +18,7 @@ pub(super) fn workspace_toolbar(
 ) -> WidgetNode {
     let i18n = &snap.i18n;
     let mut left_items = vec![
-        WidgetNode::text(snap.screen.title(i18n))
+        WidgetNode::text(snap.screen_title())
             .with_style(Typography::TITLE_MD.with_color(palette.ink_primary)),
     ];
     if let Some(banner) = &snap.status_banner {

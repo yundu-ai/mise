@@ -1,4 +1,4 @@
-//! Windows / Linux desktop fallback `PlatformCapabilities` slice.
+//! Linux / other desktop fallback `PlatformCapabilities` slice.
 
 use mise_core::{
     CookingTimerId, EntitlementTier, MiseError, NativeAdCard, NativeAdPlacement,

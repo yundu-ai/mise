@@ -8,8 +8,8 @@
 
 - **产品定位**：面向 **C1（2–4 口双职工小家庭备餐主厨）→ A（认真下厨的品质生活者）→ B（极客 / AI 重度用户）** 演进的 Local-First 跨端原生食谱与厨房操作系统；1.0 聚焦 **macOS + iOS 双端联动** 的「`KitchenProfile` → `RecipeInbox` → `MealPlan` → `ShoppingList` → `CookSession`」每周高频闭环，**砍掉重运营中心化 UGC 社区与重度冰箱库存账本**，以去中心化 `.mise` 菜谱包分发替代。
 - **商业化与广告红线**：免费版永久可用（含类 X/Twitter 风格原生信息流广告，严格遵守 **`CookSession` 与开屏永远零广告、零弹窗/插屏、纯原生组件渲染** 三条铁律）；Mise Pro（年订阅为主 + 买断可选，支持 Apple Family Sharing）提供无广告、嵌入式 AI 微工具、智能周计划与同步增强。
-- **优先平台**：iOS / macOS，核心业务逻辑 100% 平台无关，后续可扩展 Windows / Linux / Android / HarmonyOS。
-- **零 WebView / DOM**：严格遵循 Ironside 纯原生渲染路线，编辑表单走 Ironside 统一 `.native()` 6 类原生控件，浏览、沉浸式做菜态与声明式插件 UI 槽位走 GPU 自绘。
+- **优先平台**：iOS / macOS，核心业务逻辑 100% 平台无关；Android 真机链路（荣耀 90 GT / MagicOS）已打通并通过核心闭环验证（见 `apps/mobile/android/README.md`），后续可扩展 Windows / Linux / HarmonyOS。
+- **零 WebView / DOM**：严格遵循 Ironside 纯原生渲染路线，编辑表单走 Ironside 统一 `.native()` 6 类原生控件（Android 壳暂未接入 Native View Island，由 `crates/features/src/views/editor.rs` 的 `PlatformNative` 回退为引擎自绘同形控件；iOS / 桌面仍走 `.native()`），浏览、沉浸式做菜态与声明式插件 UI 槽位走 GPU 自绘。
 - **文件组织红线**：全仓手写 `.rs` 生产文件严格 `<= 500` 行、零 `A/A.rs` 模块套娃、零 `#[path = "..."]`、子目录单测归位 `tests.rs`、回复全程使用简体中文。
 
 ---
@@ -28,8 +28,9 @@
 | `crates/features` (`mise-features`) | 纯共享跨端业务 UI 积木（零端壳、零 `winit`、零 C-ABI）：温暖编辑杂志风 Design Tokens（`theme/`）、内置菜谱摄影与统一 `BitmapTextureRegistry` 构造（`media.rs`）、共享多列网格与双栏 Master-Detail 自适应积木（`adaptive.rs`）、基于 `MiseRuntime` 单一真源投影的视图状态（`state/`）以及全套业务视图（引导/周计划/采购清单/菜谱库/详情/沉浸做菜/6 类 `.native()` 表单/草稿审阅/收件箱与扫码同步/3 个声明式插件槽位） |
 | `apps/desktop` (`mise-desktop`) | macOS / 桌面原生应用与工作台壳（左侧常驻 Sidebar + 顶部工作区工具栏 + 2–3 列菜谱摄影网格 + Master-Detail 双栏切换 + `WinitHost` 自动同步内置菜谱纹理 + 编译期 `platform/{macos,other}.rs` Platform Slice）：`cargo run -p mise-desktop` |
 | `apps/mobile/shell` (`mise-mobile-shell`) | 移动端触控优先纯 Rust UI 壳（iPhone `< 600pt` Large Title + 固定底部 4-Tab 栏；iPad 横屏 `>= 600pt` 顶部胶囊导航 + 复用共享双栏 Master-Detail，零 `winit`、零 C-ABI 符号） |
-| `apps/mobile/ffi` (`mise-mobile-ffi`) | 移动 `staticlib` C-ABI 桥接（零 `winit`/零 Web DOM），导出 Ironside 渲染桥 + `mise_mobile_register` / `mise_mobile_set_viewport_width` / `mise_mobile_tick` / `mise_mobile_set_entitlement` / `mise_mobile_dispatch_bridge_json` / `mise_string_free` |
+| `apps/mobile/ffi` (`mise-mobile-ffi`) | 移动 `staticlib` C-ABI 桥接（零 `winit`/零 Web DOM）：iOS 链入静态库，Android 将 `libmise_mobile_ffi.a` 与模板热路径 JNI 共同链接进 `libmise_jni.so`；导出 Ironside 渲染桥 + `mise_mobile_register` / `mise_mobile_set_viewport_width` / `mise_mobile_tick` / `mise_mobile_handle_back` / `mise_mobile_set_entitlement` / `mise_mobile_dispatch_bridge_json` / `mise_string_free` |
 | `apps/mobile/ios` & `platforms/apple/MiseAppleKit` | 极薄 iOS Xcode 启动壳（实时宽度回传适配 iPad 横屏/分屏、计时器步进、StoreKit 2 权益同步）+ 抽离为跨 iOS 16+ / macOS 13+ 本地 Swift Package 的 `MiseAppleKit`（`MiseAppleCapabilities`、`CloudKitSyncTransport`、`AppIntents` 与直连 SQLite 的真实 `MiseRustBridge`） |
+| `apps/mobile/android` | Android Gradle 多模块宿主（`:app` 可安装 APK `com.mise.app` + `:ironside-shell` 复用 Ironside Android shell 模板，产物 `libmise_jni.so`）：`MiseActivity` 改 `loadLibrary("mise_jni")`、数据目录 / 工厂注册 / viewport / 100ms tick / `onBackPressed → nativeMiseBack`；`IronsideActivity.dispatchKeyEvent` 接入 IME 激活时的硬件键注入（`adb shell input text`）；`mise_bridge_jni.c` 新增 JNI 包装；`build-android.ps1` 一键 `cargo ndk` + Gradle + 可选安装；已在荣耀 90 GT（Android 16 / MagicOS）真机完成引导、四 Tab、详情、做菜计时、新建菜谱、冷启持久化、图标矢量化、返回键、`adb input text` 验证 |
 | `apps/cli` (`mise-cli`) | 独立命令行工具（复用 `mise-runtime`，避开 `jdx/mise` 冲突）：`doctor`、`schema export`、`validate`、`pack`、`import`、`export`、`plugins list|run` 与标准 **MCP `2026-07-28`** 服务端 |
 | `tools/visual-audit` (`mise-visual-audit`) | 独立无头 2x Retina 视觉审计截图渲染器，同时覆盖 `DesktopApp`、`MobileApp`（iPhone + iPad 横屏）Light/Dark 12 组场景 |
 
@@ -68,23 +69,32 @@
   - 通过 `PlatformCapabilities::preferred_locales()`（桌面接 `sys-locale`，Apple 经 `mise_mobile_set_preferred_locales` 注入 `Locale.preferredLanguages`）与设备级本地 `app_meta["device_locale"]` 实现「手动覆盖 → OS 协商 → 兜底 `en-US`」，不写入 `KitchenProfile`、不触发 HLC-LWW 同步。
   - 交付双语原创 `.mise` v2 `StarterPack`（首次启动按协商语言播种，切语言零覆盖，重新导入按新语言转 `RecipeDraft`）、`ShoppingList` 动线/导出与计量单位解耦、`CookingTimer` 通知标题与原生广告标识本地化、内建 `MisePlugin` 3 槽位双语化、全量 `mise-ui`/桌面壳/移动壳/12 个业务视图 `.ftl` 迁移、`MiseAppleKit` `.xcstrings`（`en` / `zh-Hans`）以及 `tools/visual-audit` 19 组双语三端 2x Retina 审计截图。
 
+- **Android 端适配与真机验证（2026-12-29）**：
+  - 新增 `apps/mobile/android`（Gradle 8.9 / AGP 8.7.2 / Kotlin 2.0.21 / compileSdk 35 / minSdk 26 / NDK 27.2.12479018 / CMake 3.22.1），`build-android.ps1` 一键完成 `cargo ndk -t arm64-v8a build -p mise-mobile-ffi --release` + `:app:assembleDebug`（`libmise_jni.so` 同时链入静态 `libmise_mobile_ffi.a` 与模板 `ironside_control_jni_gen.c`）。
+  - 修复：`app` 清单改为 `Theme.Mise`（NoActionBar + `windowLightStatusBar` + 透明系统栏 + `#F7F5F0` 底色）消除顶部系统 ActionBar 与浅色内容下白字状态栏；`apps/mobile/shell/src/chrome.rs` 的「＋」新建前清空 `selected_recipe_id` 与 `edit_form.title/notes`，避免新建菜谱预填并覆盖当前选中菜谱（与桌面 `sidebar.rs` 行为对齐）；`crates/features/src/views/cooking.rs` 计时数字 `flex_shrink: Some(0.0)` 修复 366dp 窄屏下 "09:3/8" 折行；`crates/features/src/views/editor.rs` 新增 `PlatformNative` trait，Android 无 Native View Island 时回退引擎自绘 6 类控件（非 Android 仍 `.native()`）。
+  - 真机验收（荣耀 90 GT / MAG-AN00 / Android 16 / MagicOS，1200×2664 @524dpi）：安装与启动、引导 3 步（角色 / 人数 / 口味）、底部 4 Tab、菜谱详情与份量步进、做菜页 + 10 分钟计时递减与跨进程恢复、主题切换、新建菜谱（不预填 → 软键盘输入 → 保存第 5 条且原菜谱保留）、`am force-stop` 冷启后状态与数据持久化、编辑器控件无障碍节点 / 聚焦 / IME 删除链路均通过；已知限制为 tofu 符号字形（与 Ironside Android 模板一致）、系统返回键未接入应用内返回（无 back FFI）、荣耀安装需系统弹窗确认（可能追加指纹验证），详见 `apps/mobile/android/README.md`。
+  - 第二轮修复（同日）：新增 `crates/features/src/icons.rs`（`MiseIcon` / `icon_node`，用 Ironside `VectorGraphicData` 替代字体符号图标）并替换主题切换、底部 Tab、引导角色、做菜退出/计时器等符号；本地 `ironside` `crates/widget` 新增 `controls/chevron.rs` 供 select/date 下拉箭头绘制；`mise_mobile_handle_back()` + `MiseActivity.onBackPressed` 接通系统返回键；`IronsideActivity.dispatchKeyEvent` 接通 `adb shell input text`；`crates/features/src/views/drafts.rs` 的 `↻` 改为文字「重播」。`cargo test -p mise-features -p mise-mobile-ffi -p mise-mobile-shell -p mise-i18n`、`cargo clippy -p mise-features -p mise-mobile-shell -p mise-mobile-ffi --all-targets -- -D warnings`、`ironside-widget` `cargo check` 均通过。
+  - 真机复验（同机）：矢量图标（主题月/日、四个 Tab、做菜页退出 ✕ 与时钟、编辑页日期/可见范围箭头、草稿页对比度图标）渲染正常无 tofu；系统返回键在详情/编辑页回应用内、菜谱库根页面回桌面；`adb shell input text 'AdbTest123'` 写入标题成功。注意：`adb push` + `adb shell pm install -r` 实测同样会触发荣耀系统安装确认（继续 → 知道了 → 勾选风险确认 → 继续安装，有时追加屏内指纹验证），无法从命令行绕过。
+  - 编辑页标题修复：新增 `nav-edit-recipe-existing`（编辑菜谱 / Edit Recipe）与 `MiseUiState::screen_title()`，编辑已有菜谱时移动端大标题与桌面工具栏标题显示「编辑菜谱」，新建仍显示「新建菜谱」；真机复验通过。
+  - 草稿页「重播」动作栏修复（同日第三轮）：真机点 Done 态生成卡片不出现动作栏，同机无障碍树可见 `mise/drafts/generation_card/action-0`（「重播光晕」按钮）节点但 bounds 在卡片外、画面被裁掉。根因是 `crates/ui/src/surfaces/generation/rail.rs` 的 `ActionRail` 根容器使用 `Position::Absolute`，在移动壳 `MobileApp` 的滚动裁剪容器内漂出卡片边界导致既不可见也点不到；改为普通 Stack 子层填满卡片（去掉绝对定位），并在 `apps/mobile/shell/src/tests.rs` 新增真实 366pt `MobileApp` 视口回归测试 `mobile_draft_action_rail_opens_inside_the_card_on_tap`（点卡片 → 圆钮落在卡内 → 点「重播」收起动作栏重启生成），`crates/ui/src/surfaces/generation/tests.rs` 保留触摸 + 父组件重建不丢动作栏的回归测试。`cargo test -p mise-ui -p mise-features -p mise-mobile-shell` 全部通过；真机复验见 `apps/mobile/android/README.md`。
+
 - **后续待办（详见 `docs/specs/product-strategy-and-roadmap.md` 第 9 节）**：
   - 真机联调与 TestFlight 打包：在真机 Xcode 工程完成 CloudKit Private DB 实测、StoreKit 2 沙盒购买与 `MiseAppleCapabilities.swift` 通用原生能力回馈至 `ironside`。
-  - **延后路线图（V1.5 / V2.0+）**：跨 Apple ID 多人 `Household`（`CKShare`）、视频语音转写收录、其余四端（Win/Linux/Android/HarmonyOS）、去中心化 `.mise` 菜谱包索引、厨房免提交互（语音/Live Activity/Watch）。
+- **延后路线图（V1.5 / V2.0+）**：跨 Apple ID 多人 `Household`（`CKShare`）、视频语音转写收录、其余三端（Win/Linux/HarmonyOS）、去中心化 `.mise` 菜谱包索引、厨房免提交互（语音/Live Activity/Watch）。
 
 ---
 
 ## 4. 关键文档、公开入口与质量门禁
 
-- 术语表：[GLOSSARY.md](file:///Users/cyrus/codes/hubs/mise/GLOSSARY.md)
-- 架构决策：[docs/adr/](file:///Users/cyrus/codes/hubs/mise/docs/adr)（`0001`–`0011`）
-- 规格与战略：[产品战略与路线图](file:///Users/cyrus/codes/hubs/mise/docs/specs/product-strategy-and-roadmap.md) · [V1](file:///Users/cyrus/codes/hubs/mise/docs/specs/v1-mise-foundation.md) · [V2](file:///Users/cyrus/codes/hubs/mise/docs/specs/v2-recipe-contracts-plugins-and-agents.md) · [公开菜谱包规范](file:///Users/cyrus/codes/hubs/mise/docs/specs/recipe-bundle-public-spec.md)
+- 术语表：[GLOSSARY.md](GLOSSARY.md)
+- 架构决策：[docs/adr/](docs/adr/)（`0001`–`0011`）
+- 规格与战略：[产品战略与路线图](docs/specs/product-strategy-and-roadmap.md) · [V1](docs/specs/v1-mise-foundation.md) · [V2](docs/specs/v2-recipe-contracts-plugins-and-agents.md) · [公开菜谱包规范](docs/specs/recipe-bundle-public-spec.md)
 - 权威 JSON Schema（Draft 2020-12 单一真源）：`docs/schemas/recipe.schema.json`、`docs/schemas/bundle-manifest.v2.schema.json`（配套正反例位于 `docs/examples/contracts/`）
 - 公开 Skills（均已软链至 `.agents/skills` 与 `.claude/skills`）：
-  - UI 设计与视觉验收：[skills/mise-design/SKILL.md](file:///Users/cyrus/codes/hubs/mise/skills/mise-design/SKILL.md)（CLI：`skills/mise-design/scripts/mdsg --json check`）
-  - 菜谱包制作与 MCP `2026-07-28` 协作：[skills/mise-recipes/SKILL.md](file:///Users/cyrus/codes/hubs/mise/skills/mise-recipes/SKILL.md)（CLI：`mise-cli`）
-- 品牌标志「鲜 m」：[assets/logo/README.md](file:///Users/cyrus/codes/hubs/mise/assets/logo/README.md)
-- 设计规范：[DESIGN.md](file:///Users/cyrus/codes/hubs/mise/docs/designs/DESIGN.md)
+  - UI 设计与视觉验收：[skills/mise-design/SKILL.md](skills/mise-design/SKILL.md)（CLI：`skills/mise-design/scripts/mdsg --json check`）
+  - 菜谱包制作与 MCP `2026-07-28` 协作：[skills/mise-recipes/SKILL.md](skills/mise-recipes/SKILL.md)（CLI：`mise-cli`）
+- 品牌标志「鲜 m」：[assets/logo/README.md](assets/logo/README.md)
+- 设计规范：[DESIGN.md](docs/designs/DESIGN.md)
 - 质量门禁：
   ```bash
   cargo fmt -p mise-core -p mise-i18n -p mise-store -p mise-kernel -p mise-plugins -p mise-runtime -p mise-ui -p mise-features -p mise-cli -p mise-desktop -p mise-mobile-shell -p mise-mobile-ffi -p mise-visual-audit -- --check

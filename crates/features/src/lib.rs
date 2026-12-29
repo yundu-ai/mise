@@ -6,6 +6,7 @@
 pub mod adaptive;
 pub mod controls;
 pub mod demo;
+pub mod icons;
 pub mod media;
 pub mod state;
 #[cfg(test)]
@@ -20,6 +21,7 @@ pub use controls::{
     PrimaryCta, TapBox, TapPill, card_border, hairline_bottom, hairline_right, hairline_top,
     icon_circle_button,
 };
+pub use icons::{MiseIcon, icon_node};
 pub use media::{
     DecodedDishTexture, IMG_BEEF_RADISH, IMG_GINGER_NOODLES, IMG_MISO_SALMON, IMG_STEAMED_EGG,
     build_builtin_bitmap_registry, cover_image_for_recipe, decode_builtin_dish_textures,

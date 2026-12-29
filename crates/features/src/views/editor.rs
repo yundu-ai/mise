@@ -1,6 +1,11 @@
 //! Recipe edit form using Ironside's `FormSection` + `FormRow` grouped layout and
-//! 6 unified `.native()` OS controls:
+//! 6 unified OS controls:
 //! `TextInput`, `NumberInput`, `TextArea` (`TextInputMode::MultiLine`), `DatePicker`, `Select`, and `Switch`.
+//!
+//! On Android the Ironside shell has no Native View Island embedder for `.native()` controls yet:
+//! the engine only emits placeholder nodes for them, so the form would render blank and stay
+//! inert. Android therefore falls back to Ironside's engine-drawn controls (which also go through
+//! the shell's IME bridge); other platforms keep opting into OS-native controls.
 
 use ironside_core::component::{BuildContext, Component, WidgetNode};
 use ironside_core::native_control::{KeyboardKind, ReturnKeyKind};
@@ -17,6 +22,37 @@ use mise_core::Visibility;
 use crate::controls::TapPill;
 use crate::state::MiseUiState;
 use crate::theme::{ControlSize, EditorialPalette, LayoutMetrics, Space, Typography};
+
+#[cfg(not(target_os = "android"))]
+trait PlatformNative: Sized {
+    fn platform_native(self) -> Self;
+}
+
+#[cfg(not(target_os = "android"))]
+macro_rules! impl_platform_native {
+    ($($ty:ty),+ $(,)?) => {
+        $(
+            impl PlatformNative for $ty {
+                fn platform_native(self) -> Self {
+                    self.native()
+                }
+            }
+        )+
+    };
+}
+
+#[cfg(not(target_os = "android"))]
+impl_platform_native!(TextInput, NumberInput, DatePicker, Select, Switch);
+
+#[cfg(target_os = "android")]
+trait PlatformNative: Sized {
+    fn platform_native(self) -> Self {
+        self
+    }
+}
+
+#[cfg(target_os = "android")]
+impl<T> PlatformNative for T {}
 
 struct NativeRecipeEditor {
     sig: Signal<MiseUiState>,
@@ -86,7 +122,7 @@ impl Component for NativeRecipeEditor {
                         .semantic_key(SemanticKey::new("mise/editor/title").expect("valid key"))
                         .label(lbl_title.clone())
                         .on_change(move |val| sig.update(|s| s.edit_form.title = val.to_string()))
-                        .native(),
+                        .platform_native(),
                 )
             }))
             .row(FormRow::new(lbl_servings.clone(), move |_| {
@@ -97,7 +133,7 @@ impl Component for NativeRecipeEditor {
                         .semantic_key(SemanticKey::new("mise/editor/servings").expect("valid key"))
                         .label(lbl_servings.clone())
                         .on_change(move |val| sig.update(|s| s.edit_form.servings = val))
-                        .native(),
+                        .platform_native(),
                 )
             }))
             .row(FormRow::new(lbl_notes.clone(), move |_| {
@@ -110,7 +146,7 @@ impl Component for NativeRecipeEditor {
                         .semantic_key(SemanticKey::new("mise/editor/notes").expect("valid key"))
                         .label(lbl_notes.clone())
                         .on_change(move |val| sig.update(|s| s.edit_form.notes = val.to_string()))
-                        .native(),
+                        .platform_native(),
                 )
             }));
 
@@ -123,7 +159,7 @@ impl Component for NativeRecipeEditor {
                         .width(ControlSize::DATE_PICKER_WIDTH)
                         .semantic_key(SemanticKey::new("mise/editor/date").expect("valid key"))
                         .label(lbl_date.clone())
-                        .native(),
+                        .platform_native(),
                 )
             }))
             .row(FormRow::new(lbl_vis, move |_| {
@@ -143,7 +179,7 @@ impl Component for NativeRecipeEditor {
                             sig.update(|s| s.edit_form.visibility = vis);
                         }
                     })
-                    .native(),
+                    .platform_native(),
                 )
             }))
             .row(FormRow::new(lbl_awake, move |_| {
@@ -153,7 +189,7 @@ impl Component for NativeRecipeEditor {
                             SemanticKey::new("mise/editor/keep_awake").expect("valid key"),
                         )
                         .on_change(move |checked| sig.update(|s| s.edit_form.keep_awake = checked))
-                        .native(),
+                        .platform_native(),
                 )
             }));
 

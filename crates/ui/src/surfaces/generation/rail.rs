@@ -3,12 +3,12 @@
 use std::rc::Rc;
 
 use ironside_core::component::{
-    BuildContext, Component, Event, EventPropagation, PointerButton, PointerEventKind, WidgetNode,
-    WidgetSemantics,
+    BuildContext, Component, Event, EventPropagation, PointerButton, PointerEventKind, PointerType,
+    WidgetNode, WidgetSemantics,
 };
 use ironside_core::geometry::Insets;
 use ironside_core::semantic::{SemanticKey, SemanticRole};
-use ironside_core::style::{Color, FlexAlign, Position, Style};
+use ironside_core::style::{Color, FlexAlign, Style};
 use ironside_reactivity::Signal;
 
 use super::CardAction;
@@ -29,11 +29,15 @@ impl Component for ActionRail {
         let sig = shown;
         ctx.on_event(move |event| match event {
             Event::Pointer(p) => match p.kind {
-                PointerEventKind::Enter => {
+                PointerEventKind::Enter if p.pointer_type != PointerType::Touch => {
                     sig.set_if_changed(true);
                     EventPropagation::Continue
                 }
-                PointerEventKind::Leave | PointerEventKind::Cancel => {
+                // Touch has no hover: a finger leaving the card (or the rail appearing under it)
+                // must not dismiss a rail that a tap just toggled open.
+                PointerEventKind::Leave | PointerEventKind::Cancel
+                    if p.pointer_type != PointerType::Touch =>
+                {
                     sig.set_if_changed(false);
                     EventPropagation::Continue
                 }
@@ -61,8 +65,9 @@ impl Component for ActionRail {
             }));
         }
         WidgetNode::container(children).with_style(Style {
+            // Stay a regular Stack child that fills the card: absolutely positioned rail roots
+            // drift outside clipped scroll containers on the mobile shells.
             layout: row(FlexAlign::End, FlexAlign::End, 0.0),
-            position: Some(Position::Absolute),
             width: Some(self.width),
             height: Some(self.height),
             padding: Some(Insets::new(8.0, 4.0, 8.0, 4.0)),

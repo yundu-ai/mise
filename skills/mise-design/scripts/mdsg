@@ -471,7 +471,14 @@ def cmd_screenshots_render(
 
     ctx.info(f"running {' '.join(cargo_cmd)}")
     out_dir.mkdir(parents=True, exist_ok=True)
-    proc = subprocess.run(cargo_cmd, cwd=repo, capture_output=True, text=True)
+    proc = subprocess.run(
+        cargo_cmd,
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     if proc.returncode != 0:
         return ctx.emit_err(
             "screenshots render",
@@ -486,7 +493,7 @@ def cmd_screenshots_render(
         if line.startswith("backend: "):
             backend = line.removeprefix("backend: ").strip()
         elif line.startswith("rendered "):
-            m = re.match(r"rendered\s+(\S+)\s+\((\d+)x(\d+)\s+@([\d.]+)x\)", line.strip())
+            m = re.match(r"rendered\s+(.+?)\s+\((\d+)x(\d+)\s+@([\d.]+)x\)", line.strip())
             if m:
                 fp = pathlib.Path(m.group(1))
                 if not fp.is_absolute():
@@ -544,7 +551,14 @@ def cmd_raw_run(ctx: CliContext, cargo_args: list[str]) -> int:
         )
     full_cmd = ["cargo", *cargo_args]
     ctx.info(f"raw exec: {' '.join(full_cmd)}")
-    proc = subprocess.run(full_cmd, cwd=repo, capture_output=True, text=True)
+    proc = subprocess.run(
+        full_cmd,
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     data = {
         "command": full_cmd,
         "exit_code": proc.returncode,
@@ -616,7 +630,14 @@ def cmd_check(ctx: CliContext, out: str | None) -> int:
         "--offline",
     ]
     ctx.info(f"running {' '.join(test_cmd)}")
-    test_proc = subprocess.run(test_cmd, cwd=repo, capture_output=True, text=True)
+    test_proc = subprocess.run(
+        test_cmd,
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     if test_proc.returncode != 0:
         return ctx.emit_err(
             "check",
@@ -642,7 +663,14 @@ def cmd_check(ctx: CliContext, out: str | None) -> int:
         str(out_dir),
     ]
     ctx.info(f"running {' '.join(render_cmd)}")
-    render_proc = subprocess.run(render_cmd, cwd=repo, capture_output=True, text=True)
+    render_proc = subprocess.run(
+        render_cmd,
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     if render_proc.returncode != 0:
         return ctx.emit_err(
             "check",
@@ -657,7 +685,7 @@ def cmd_check(ctx: CliContext, out: str | None) -> int:
         if line.startswith("backend: "):
             backend = line.removeprefix("backend: ").strip()
         elif line.startswith("rendered "):
-            m = re.match(r"rendered\s+(\S+)\s+\((\d+)x(\d+)\s+@([\d.]+)x\)", line.strip())
+            m = re.match(r"rendered\s+(.+?)\s+\((\d+)x(\d+)\s+@([\d.]+)x\)", line.strip())
             if m:
                 fp = pathlib.Path(m.group(1))
                 if not fp.is_absolute():

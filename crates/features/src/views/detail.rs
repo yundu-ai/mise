@@ -264,7 +264,8 @@ fn build_detail(
                 let label = i18n.t_args("detail-step-timer-label", &label_args);
                 let mut btn_args = FluentArgs::new();
                 btn_args.set("mins", mins as i64);
-                step_body.push(TapPill::outlined(
+                step_body.push(TapPill::outlined_with_icon(
+                    crate::icons::MiseIcon::Clock,
                     i18n.t_args("detail-start-timer", &btn_args),
                     palette.surface_muted,
                     palette.accent_sage,

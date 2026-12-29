@@ -16,23 +16,50 @@ fn cli_bin() -> &'static str {
     env!("CARGO_BIN_EXE_mise-cli")
 }
 
+fn resolve_skill_link_doc(link_dir: &Path) -> Option<PathBuf> {
+    let direct = link_dir.join("SKILL.md");
+    if direct.is_file() {
+        return Some(direct);
+    }
+    // On Windows checkouts without `core.symlinks = true`, Git materializes directory symlinks
+    // as plain text files containing the relative symlink target path.
+    if link_dir.is_file() {
+        let target = fs::read_to_string(link_dir).ok()?;
+        let target = target.trim();
+        if !target.is_empty() {
+            let resolved = link_dir.parent()?.join(target).join("SKILL.md");
+            if resolved.is_file() {
+                return Some(resolved);
+            }
+        }
+    }
+    None
+}
+
 #[test]
 fn public_spec_doc_and_mise_skill_have_zero_drift_with_schemas_cli_and_examples() {
     let root = repo_root();
     let spec_path = root.join("docs/specs/recipe-bundle-public-spec.md");
     let skill_path = root.join("skills/mise-recipes/SKILL.md");
-    let agents_link = root.join(".agents/skills/mise-recipes/SKILL.md");
-    let claude_link = root.join(".claude/skills/mise-recipes/SKILL.md");
+    let agents_link = root.join(".agents/skills/mise-recipes");
+    let claude_link = root.join(".claude/skills/mise-recipes");
 
     let spec_text = fs::read_to_string(&spec_path).expect("public spec doc must exist");
     let skill_text = fs::read_to_string(&skill_path).expect("public Mise Skill must exist");
-    assert!(
-        agents_link.is_file(),
-        ".agents/skills/mise-recipes symlink must resolve"
+    let canonical_skill = skill_path.canonicalize().expect("canonical skill path");
+    let resolved_agents = resolve_skill_link_doc(&agents_link)
+        .expect(".agents/skills/mise-recipes symlink must resolve");
+    let resolved_claude = resolve_skill_link_doc(&claude_link)
+        .expect(".claude/skills/mise-recipes symlink must resolve");
+    assert_eq!(
+        resolved_agents.canonicalize().unwrap(),
+        canonical_skill,
+        ".agents/skills/mise-recipes must point to skills/mise-recipes/SKILL.md"
     );
-    assert!(
-        claude_link.is_file(),
-        ".claude/skills/mise-recipes symlink must resolve"
+    assert_eq!(
+        resolved_claude.canonicalize().unwrap(),
+        canonical_skill,
+        ".claude/skills/mise-recipes must point to skills/mise-recipes/SKILL.md"
     );
 
     // 1. Every referenced schema path exists, is referenced in both docs, and passes Draft 2020-12 meta-schema.

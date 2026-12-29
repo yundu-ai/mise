@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Full-screen edge-to-edge host: Mise draws its own top/bottom chrome. -->
+    <style name="Theme.Mise" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- Matches the Mise canvas background so cold start does not flash white. -->
+        <item name="android:windowBackground">@color/mise_bg</item>
+    </style>
+</resources>

@@ -77,12 +77,12 @@ detail-add-tonight = 加入今晚菜单
 detail-ingredients-heading = 食材清单
 detail-steps-heading = 烹饪步骤
 detail-step-timer-label = 第 { $step } 步 · { $title }
-detail-start-timer = ⏱ 启动 { $mins } 分钟计时
+detail-start-timer = 启动 { $mins } 分钟计时
 
 # CookSession
 cook-empty-title = 还没有正在做的菜
 cook-back-library = 返回菜谱库
-cook-exit = ✕ 退出
+cook-exit = 退出
 cook-step-progress = 第 { $current } / { $total } 步
 cook-step-ready = 准备完成，可以出锅装盘！
 cook-timer-running = 计时中 · { $label }

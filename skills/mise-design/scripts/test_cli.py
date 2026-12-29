@@ -6,22 +6,31 @@ import json
 import os
 import pathlib
 import subprocess
+import sys
+import tempfile
 import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parent / "mdsg"
 REPO_ROOT = SCRIPT.parents[3]
 
 
-def run_cli(*args: str, cwd: pathlib.Path | str = "/tmp", env: dict[str, str] | None = None):
+def run_cli(
+    *args: str,
+    cwd: pathlib.Path | str | None = None,
+    env: dict[str, str] | None = None,
+):
     merged_env = os.environ.copy()
     if env:
         merged_env.update(env)
+    work_dir = tempfile.gettempdir() if cwd is None else cwd
     return subprocess.run(
-        [str(SCRIPT), *args],
-        cwd=str(cwd),
+        [sys.executable, str(SCRIPT), *args],
+        cwd=str(work_dir),
         env=merged_env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
 
 

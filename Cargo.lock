@@ -1578,10 +1578,13 @@ dependencies = [
  "cosmic-text",
  "ironside-core",
  "ironside-engine",
+ "metal",
+ "objc",
  "pollster",
  "svgtypes",
  "tiny-skia",
  "wgpu",
+ "wgpu-hal",
 ]
 
 [[package]]

@@ -211,6 +211,51 @@ pub extern "C" fn mise_mobile_tick(dt_ms: u64) -> bool {
     .unwrap_or(false)
 }
 
+/// Handles the host system back gesture (Android back button / predictive back).
+/// Returns `true` when the in-app screen stack already moved back (the caller should redraw);
+/// returns `false` when there is nowhere in-app to return to and the OS may leave the app.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn mise_mobile_handle_back() -> bool {
+    catch_unwind(|| {
+        UI_HANDLES.with(|slot| {
+            let borrow = slot.borrow();
+            let Some(handles) = borrow.as_ref() else {
+                return false;
+            };
+            let snap = handles.state.get_untracked();
+            if snap.needs_onboarding() {
+                return false;
+            }
+            let target = match snap.screen {
+                MiseScreen::RecipeDetail => Some(MiseScreen::Library),
+                MiseScreen::EditRecipe | MiseScreen::Cooking => {
+                    if snap.selected_recipe_id.is_some() {
+                        Some(MiseScreen::RecipeDetail)
+                    } else {
+                        Some(MiseScreen::Library)
+                    }
+                }
+                MiseScreen::DraftReview => Some(MiseScreen::InboxSync),
+                _ => None,
+            };
+            let Some(target) = target else {
+                return false;
+            };
+            handles.state.update(|st| {
+                if st.screen == MiseScreen::Cooking {
+                    if let Some(rt) = st.runtime.as_ref() {
+                        rt.set_screen_keep_awake(false);
+                    }
+                }
+                st.screen = target;
+            });
+            true
+        })
+    })
+    .unwrap_or(false)
+}
+
 /// Pushes the verified native StoreKit 2 / billing entitlement tier into `MiseRuntime` and UI.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]

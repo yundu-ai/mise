@@ -2,8 +2,12 @@
 
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod other;
+#[cfg(test)]
+mod tests;
+#[cfg(target_os = "windows")]
+mod windows;
 
 use mise_core::PlatformCapabilities;
 
@@ -13,7 +17,11 @@ pub fn create_platform_capabilities() -> Box<dyn PlatformCapabilities> {
     {
         Box::new(macos::MacOsPlatformCapabilities::default())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        Box::new(windows::WindowsPlatformCapabilities::default())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         Box::new(other::FallbackDesktopCapabilities::default())
     }

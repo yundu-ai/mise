@@ -8,6 +8,7 @@ use mise_i18n::FluentArgs;
 use mise_plugins::UiSlotId;
 
 use crate::controls::{PrimaryCta, TapPill, card_border};
+use crate::icons::MiseIcon;
 use crate::state::{MiseScreen, MiseUiState};
 use crate::theme::{ControlSize, EditorialPalette, LayoutMetrics, Radius, Space, Typography};
 use crate::views::render_ui_slot_panel;
@@ -50,7 +51,8 @@ pub fn cook_session_view(
     prog_args.set("current", (idx + 1) as i64);
     prog_args.set("total", total as i64);
     let top_bar = WidgetNode::container(vec![
-        TapPill::outlined(
+        TapPill::outlined_with_icon(
+            MiseIcon::Close,
             i18n.t("cook-exit"),
             palette.surface,
             palette.ink_primary,
@@ -124,7 +126,8 @@ pub fn cook_session_view(
         let timer_label = i18n.t_args("detail-step-timer-label", &lbl_args);
         let mut btn_args = FluentArgs::new();
         btn_args.set("mins", mins as i64);
-        step_children.push(TapPill::cook_action(
+        step_children.push(TapPill::cook_action_with_icon(
+            MiseIcon::Clock,
             i18n.t_args("detail-start-timer", &btn_args),
             palette.accent_sage,
             palette.timer_tray_fg,
@@ -140,8 +143,10 @@ pub fn cook_session_view(
             WidgetNode::container(vec![
                 WidgetNode::text(i18n.t_one("cook-timer-running", "label", &timer.label))
                     .with_style(Typography::CALLOUT.with_color(palette.timer_tray_fg)),
-                WidgetNode::text(format!("{:02}:{:02}", rem / 60, rem % 60))
-                    .with_style(Typography::TITLE_MD.with_color(palette.timer_tray_fg)),
+                WidgetNode::text(format!("{:02}:{:02}", rem / 60, rem % 60)).with_style(Style {
+                    flex_shrink: Some(0.0),
+                    ..Typography::TITLE_MD.with_color(palette.timer_tray_fg)
+                }),
             ])
             .with_style(Style {
                 layout: Some(LayoutMode::Flex(FlexLayout {

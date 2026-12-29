@@ -12,6 +12,7 @@ use ironside_core::style::{
     LayoutMode, StateStyle, Style,
 };
 
+use crate::icons::{MiseIcon, icon_node};
 use crate::theme::{ControlSize, EditorialPalette, Motion, Radius, Space, Typography};
 
 /// Maximum logical pointer drift (in pt) allowed between pointer-down and pointer-up to still
@@ -148,6 +149,7 @@ impl PrimaryCta {
 /// Tactile pill button meeting Apple HIG 44pt minimum hit target (48pt in kitchen focus mode).
 pub struct TapPill {
     label: String,
+    icon: Option<MiseIcon>,
     bg: Color,
     fg: Color,
     border: Option<Color>,
@@ -164,6 +166,7 @@ impl TapPill {
     ) -> WidgetNode {
         WidgetNode::component(Self {
             label: label.into(),
+            icon: None,
             bg,
             fg,
             border: None,
@@ -181,6 +184,7 @@ impl TapPill {
     ) -> WidgetNode {
         WidgetNode::component(Self {
             label: label.into(),
+            icon: None,
             bg,
             fg,
             border: Some(border),
@@ -197,6 +201,46 @@ impl TapPill {
     ) -> WidgetNode {
         WidgetNode::component(Self {
             label: label.into(),
+            icon: None,
+            bg,
+            fg,
+            border: None,
+            min_height: ControlSize::COOK_ACTION_HEIGHT,
+            on_tap: Rc::new(on_tap),
+        })
+    }
+
+    /// Outlined pill with a vector icon leading the label (font-independent on every platform).
+    pub fn outlined_with_icon(
+        icon: MiseIcon,
+        label: impl Into<String>,
+        bg: Color,
+        fg: Color,
+        border: Color,
+        on_tap: impl Fn() + 'static,
+    ) -> WidgetNode {
+        WidgetNode::component(Self {
+            label: label.into(),
+            icon: Some(icon),
+            bg,
+            fg,
+            border: Some(border),
+            min_height: ControlSize::TOUCH_MIN_HEIGHT,
+            on_tap: Rc::new(on_tap),
+        })
+    }
+
+    /// Tall kitchen-mode action pill with a vector icon leading the label.
+    pub fn cook_action_with_icon(
+        icon: MiseIcon,
+        label: impl Into<String>,
+        bg: Color,
+        fg: Color,
+        on_tap: impl Fn() + 'static,
+    ) -> WidgetNode {
+        WidgetNode::component(Self {
+            label: label.into(),
+            icon: Some(icon),
             bg,
             fg,
             border: None,
@@ -214,16 +258,20 @@ impl Component for TapPill {
             color,
             style: BorderStyle::Solid,
         });
-        WidgetNode::container(vec![
+        let mut children = Vec::with_capacity(2);
+        if let Some(icon) = self.icon {
+            children.push(icon_node(icon, self.fg, 18.0));
+        }
+        children.push(
             WidgetNode::text(self.label.clone())
                 .with_style(Typography::CALLOUT_STRONG.with_color(self.fg)),
-        ])
-        .with_style(Style {
+        );
+        WidgetNode::container(children).with_style(Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
                 direction: FlexDirection::Row,
                 main_align: FlexAlign::Center,
                 cross_align: FlexAlign::Center,
-                gap: 0.0,
+                gap: if self.icon.is_some() { Space::XS } else { 0.0 },
             })),
             background_color: Some(self.bg),
             border,
@@ -252,16 +300,12 @@ impl Component for TapPill {
 
 /// Circular 44pt icon button shared by Desktop toolbar and Mobile Large Title header.
 pub fn icon_circle_button(
-    glyph: &str,
+    icon: MiseIcon,
     palette: EditorialPalette,
     on_tap: impl Fn() + 'static,
 ) -> WidgetNode {
-    let glyph = glyph.to_string();
     TapBox::node(
-        move || {
-            WidgetNode::text(glyph.clone())
-                .with_style(Typography::TITLE_SM.with_color(palette.ink_primary))
-        },
+        move || icon_node(icon, palette.ink_primary, 20.0),
         Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
                 direction: FlexDirection::Row,

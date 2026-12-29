@@ -10,8 +10,16 @@ use mise_core::CookingRole;
 use mise_i18n::I18nContext;
 
 use crate::controls::{PrimaryCta, TapBox, TapPill, card_border};
+use crate::icons::{MiseIcon, icon_node};
 use crate::state::MiseUiState;
 use crate::theme::{ControlSize, EditorialPalette, Radius, Space, Typography};
+
+/// Leading badge of an onboarding option card: a vector role icon or a numeric portion label.
+#[derive(Clone, Copy)]
+enum Badge {
+    Icon(MiseIcon),
+    Label(&'static str),
+}
 
 pub fn onboarding_screen(
     sig: Signal<MiseUiState>,
@@ -116,7 +124,7 @@ pub fn onboarding_screen(
     let options: Vec<WidgetNode> = match step {
         0 => vec![
             option_card(
-                "⌂",
+                Badge::Icon(MiseIcon::Home),
                 &i18n.t("onboarding-role-family-title"),
                 &i18n.t("onboarding-role-family-desc"),
                 cur_role == CookingRole::FamilyPlanner,
@@ -124,7 +132,7 @@ pub fn onboarding_screen(
                 move || sig.update(|st| st.kitchen_profile.role = CookingRole::FamilyPlanner),
             ),
             option_card(
-                "✦",
+                Badge::Icon(MiseIcon::Sparkle),
                 &i18n.t("onboarding-role-solo-title"),
                 &i18n.t("onboarding-role-solo-desc"),
                 cur_role == CookingRole::SoloCook,
@@ -132,7 +140,7 @@ pub fn onboarding_screen(
                 move || sig.update(|st| st.kitchen_profile.role = CookingRole::SoloCook),
             ),
             option_card(
-                "⌘",
+                Badge::Icon(MiseIcon::Terminal),
                 &i18n.t("onboarding-role-geek-title"),
                 &i18n.t("onboarding-role-geek-desc"),
                 cur_role == CookingRole::GeekBuilder,
@@ -147,7 +155,7 @@ pub fn onboarding_screen(
         ],
         1 => vec![
             option_card(
-                "1",
+                Badge::Label("1"),
                 &i18n.t("onboarding-size-1-title"),
                 &i18n.t("onboarding-size-1-desc"),
                 cur_size == 1,
@@ -155,7 +163,7 @@ pub fn onboarding_screen(
                 move || sig.update(|st| st.kitchen_profile.household_size = 1),
             ),
             option_card(
-                "2",
+                Badge::Label("2"),
                 &i18n.t("onboarding-size-2-title"),
                 &i18n.t("onboarding-size-2-desc"),
                 cur_size == 2,
@@ -163,7 +171,7 @@ pub fn onboarding_screen(
                 move || sig.update(|st| st.kitchen_profile.household_size = 2),
             ),
             option_card(
-                "4",
+                Badge::Label("4"),
                 &i18n.t("onboarding-size-4-title"),
                 &i18n.t("onboarding-size-4-desc"),
                 cur_size == 3 || cur_size == 4,
@@ -171,7 +179,7 @@ pub fn onboarding_screen(
                 move || sig.update(|st| st.kitchen_profile.household_size = 4),
             ),
             option_card(
-                "6",
+                Badge::Label("6"),
                 &i18n.t("onboarding-size-6-title"),
                 &i18n.t("onboarding-size-6-desc"),
                 cur_size >= 5,
@@ -243,14 +251,13 @@ pub fn onboarding_screen(
 }
 
 fn option_card(
-    badge: &str,
+    badge: Badge,
     title: &str,
     desc: &str,
     selected: bool,
     palette: EditorialPalette,
     on_tap: impl Fn() + 'static,
 ) -> WidgetNode {
-    let badge = badge.to_string();
     let title = title.to_string();
     let desc = desc.to_string();
     let border = if selected {
@@ -264,14 +271,18 @@ fn option_card(
     };
     TapBox::node(
         move || {
-            let icon_box = WidgetNode::container(vec![WidgetNode::text(badge.clone()).with_style(
-                Typography::TITLE_SM.with_color(if selected {
-                    palette.timer_tray_fg
-                } else {
-                    palette.ink_primary
-                }),
-            )])
-            .with_style(Style {
+            let badge_fg = if selected {
+                palette.timer_tray_fg
+            } else {
+                palette.ink_primary
+            };
+            let badge_node = match badge {
+                Badge::Icon(icon) => icon_node(icon, badge_fg, 22.0),
+                Badge::Label(text) => {
+                    WidgetNode::text(text).with_style(Typography::TITLE_SM.with_color(badge_fg))
+                }
+            };
+            let icon_box = WidgetNode::container(vec![badge_node]).with_style(Style {
                 layout: Some(LayoutMode::Flex(FlexLayout {
                     direction: FlexDirection::Row,
                     main_align: FlexAlign::Center,

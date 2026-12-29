@@ -9,6 +9,7 @@ nav-inbox = 收录
 nav-recipe-detail = 菜谱详情
 nav-cooking = 专注做菜
 nav-edit-recipe = 新建菜谱
+nav-edit-recipe-existing = 编辑菜谱
 nav-draft-review = 待确认草稿
 
 action-save = 保存

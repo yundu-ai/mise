@@ -247,6 +247,15 @@ impl Default for MiseUiState {
 }
 
 impl MiseUiState {
+    /// Localized header title for the active screen; editing an existing recipe is
+    /// distinguished from creating a new one.
+    pub fn screen_title(&self) -> String {
+        if self.screen == MiseScreen::EditRecipe && self.selected_recipe_id.is_some() {
+            return self.i18n.t("nav-edit-recipe-existing");
+        }
+        self.screen.title(&self.i18n)
+    }
+
     pub fn from_runtime(
         runtime: MiseRuntime,
         viewport_width: f32,

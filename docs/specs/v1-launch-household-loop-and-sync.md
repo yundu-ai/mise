@@ -149,7 +149,7 @@ Mise 已完成本地 SQLite 单一真源、份量缩放、沉浸式 **CookSessio
 
 ## Out of Scope
 
-以下事项明确不纳入本 1.0 规格范围，已统一登记在 [product-strategy-and-roadmap.md](file:///Users/cyrus/codes/hubs/mise/docs/specs/product-strategy-and-roadmap.md) 第 9 节《后续阶段延后路线图》中：
+以下事项明确不纳入本 1.0 规格范围，已统一登记在 [product-strategy-and-roadmap.md](product-strategy-and-roadmap.md) 第 9 节《后续阶段延后路线图》中：
 
 - **V1.5**：跨 Apple ID 实时多人家庭协作（`Household` + CloudKit `CKShare`）；短视频/长视频语音转写提取菜谱。
 - **V2.0**：Windows / Linux / Android / HarmonyOS 其余四端移植适配；去中心化 `.mise` 菜谱包索引/轻量集市；高阶厨房免提交互（语音翻页、隔空手势、iOS Live Activity 与 Apple Watch 联动）。

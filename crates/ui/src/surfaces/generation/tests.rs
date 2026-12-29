@@ -2,6 +2,11 @@ use super::{
     AURORA_PALETTE, GenerationCard, GenerationPhase, aurora_stops, aurora_vector, star_field,
     wrap_phase,
 };
+use crate::CardAction;
+use ironside_core::component::{BuildContext, Component, WidgetNode};
+use ironside_core::geometry::{Insets, Point, Size};
+use ironside_core::style::{LayoutMode, Style};
+use ironside_widget::UiTestHarness;
 
 #[test]
 fn phase_wraps_and_sanitises() {
@@ -77,4 +82,111 @@ fn ring_has_track_and_fill() {
     let vg = card(0.73).build_ring_data(44.0);
     assert_eq!(vg.primitives.len(), 2);
     assert_eq!(vg.description.as_deref(), Some("73%"));
+}
+
+struct DoneCardProbe;
+
+impl Component for DoneCardProbe {
+    fn build(&self, _ctx: &mut BuildContext) -> WidgetNode {
+        let card = GenerationCard::new(GenerationPhase::Done)
+            .size(240.0, 220.0)
+            .actions(vec![CardAction::new("重播", "replay", || {})])
+            .into_node();
+        WidgetNode::container(vec![card]).with_style(Style {
+            layout: Some(LayoutMode::Flex(Default::default())),
+            padding: Some(Insets::all(20.0)),
+            ..Style::empty()
+        })
+    }
+}
+
+#[test]
+fn done_card_tap_reveals_action_rail() {
+    let mut harness = UiTestHarness::mount(DoneCardProbe, Size::new(400.0, 400.0));
+    assert!(!harness.rendered_texts().iter().any(|t| t == "重播"));
+
+    // Card sits at (20, 20) with size 240x220; tap its centre, away from the rail's button corner.
+    let _ = harness.click_at(Point::new(140.0, 130.0));
+    harness.update();
+    assert!(
+        harness.rendered_texts().iter().any(|t| t == "重播"),
+        "expected tapping the done card to reveal its action rail"
+    );
+}
+
+struct RebuildProbe {
+    tick: ironside_reactivity::Signal<i32>,
+}
+
+impl Component for RebuildProbe {
+    fn build(&self, _ctx: &mut BuildContext) -> WidgetNode {
+        let _ = self.tick.get();
+        let card = GenerationCard::new(GenerationPhase::Done)
+            .size(240.0, 220.0)
+            .actions(vec![CardAction::new("重播", "replay", || {})])
+            .into_node();
+        WidgetNode::container(vec![card]).with_style(Style {
+            layout: Some(LayoutMode::Flex(Default::default())),
+            padding: Some(Insets::all(20.0)),
+            ..Style::empty()
+        })
+    }
+}
+
+#[test]
+fn done_card_touch_tap_survives_parent_rebuild() {
+    use ironside_core::component::{PointerButton, PointerEvent, PointerType};
+    use ironside_core::scene::DrawCall;
+    use ironside_engine::layout::{Constraints, LayoutTree, MonospaceTextMeasurer, SceneBuilder};
+    use ironside_engine::runtime::Runtime;
+
+    let tick = ironside_reactivity::Signal::new(0i32);
+    let mut runtime = Runtime::new();
+    let _root_id = runtime.mount(RebuildProbe { tick });
+    let viewport = Size::new(400.0, 400.0);
+    let measurer = MonospaceTextMeasurer::default();
+    let mut layout = LayoutTree::new();
+    let relayout = |runtime: &Runtime, layout: &mut LayoutTree| {
+        if let Some(tree) = runtime.widget_tree() {
+            layout.sync_widget_tree(tree);
+            layout.compute(Constraints::tight(viewport), &measurer);
+        }
+    };
+    let texts = |runtime: &Runtime, layout: &LayoutTree| -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(scene) = SceneBuilder::build_for_runtime(runtime, layout) {
+            for dc in scene.draw_calls {
+                if let DrawCall::Text { text, .. } = dc {
+                    out.push(text);
+                }
+            }
+        }
+        out
+    };
+    relayout(&runtime, &mut layout);
+    assert!(!texts(&runtime, &layout).iter().any(|t| t == "重播"));
+
+    let point = Point::new(140.0, 130.0);
+    let hit = runtime.hit_test_with_overlays(&layout, point);
+    let target = hit.expect("card is hit");
+    let mut down = PointerEvent::down(target, (point.x, point.y), PointerButton::Left);
+    down.pointer_type = PointerType::Touch;
+    runtime
+        .dispatch_pointer_with_layout(&layout, Some(target), down)
+        .expect("dispatch touch down");
+    runtime.update();
+    relayout(&runtime, &mut layout);
+    assert!(
+        texts(&runtime, &layout).iter().any(|t| t == "重播"),
+        "touch down on the done card should reveal the action rail"
+    );
+
+    // The mobile host ticks every 100 ms and rebuilds the parent preview component.
+    tick.set(1);
+    runtime.update();
+    relayout(&runtime, &mut layout);
+    assert!(
+        texts(&runtime, &layout).iter().any(|t| t == "重播"),
+        "action rail should stay open across a parent rebuild"
+    );
 }

@@ -102,7 +102,7 @@ impl Component for AnimatedDraftPreview {
             .aurora_phase(clock.clock_secs * 0.18)
             .stars(7, 20)
             .actions(vec![CardAction::new(
-                "↻",
+                "重播",
                 i18n.t("draft-replay-aurora"),
                 move || {
                     anim.update(|st| {

@@ -4,6 +4,7 @@ use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
 use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, FlexWrap, LayoutMode, Style};
 
+use crate::icons::{MiseIcon, icon_node};
 use crate::state::MiseUiState;
 use crate::theme::{EditorialPalette, Elevation, Radius, Space, Typography};
 
@@ -19,9 +20,23 @@ pub fn global_timer_tray(snap: &MiseUiState, palette: EditorialPalette) -> Widge
         .collect::<Vec<_>>()
         .join("  ·  ");
 
-    WidgetNode::container(vec![
-        WidgetNode::text(format!("⏱ {}", snap.i18n.t("tray-timer-running")))
+    let caption = WidgetNode::container(vec![
+        icon_node(MiseIcon::Clock, palette.timer_tray_fg, 15.0),
+        WidgetNode::text(snap.i18n.t("tray-timer-running"))
             .with_style(Typography::CAPTION.with_color(palette.timer_tray_fg)),
+    ])
+    .with_style(Style {
+        layout: Some(LayoutMode::Flex(FlexLayout {
+            direction: FlexDirection::Row,
+            cross_align: FlexAlign::Center,
+            gap: Space::XXS,
+            ..FlexLayout::default()
+        })),
+        ..Style::empty()
+    });
+
+    WidgetNode::container(vec![
+        caption,
         WidgetNode::text(summary)
             .with_style(Typography::CALLOUT_STRONG.with_color(palette.timer_tray_fg)),
     ])

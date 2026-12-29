@@ -10,8 +10,8 @@ use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Sty
 use ironside_reactivity::Signal;
 use ironside_widget::Divider;
 use mise_features::{
-    ControlSize, EditorialPalette, LayoutMetrics, MiseScreen, MiseUiState, Space, TapBox, TapPill,
-    ThemeAppearance, Typography, hairline_top, icon_circle_button,
+    ControlSize, EditorialPalette, LayoutMetrics, MiseIcon, MiseScreen, MiseUiState, Space, TapBox,
+    TapPill, ThemeAppearance, Typography, hairline_top, icon_circle_button, icon_node,
 };
 use mise_ui::inputs::{SegmentStyle, SegmentedPills};
 
@@ -26,9 +26,9 @@ pub(super) fn header_bar(
     }
 
     let theme_icon = match snap.appearance {
-        ThemeAppearance::Light => "☾",
-        ThemeAppearance::WarmCharcoalDark => "☀",
-        ThemeAppearance::System => "◐",
+        ThemeAppearance::Light => MiseIcon::Moon,
+        ThemeAppearance::WarmCharcoalDark => MiseIcon::Sun,
+        ThemeAppearance::System => MiseIcon::Contrast,
     };
 
     let mut trailing = vec![icon_circle_button(theme_icon, palette, move || {
@@ -39,13 +39,20 @@ pub(super) fn header_bar(
         snap.screen,
         MiseScreen::Library | MiseScreen::MealPlan | MiseScreen::RecipeDetail
     ) {
-        trailing.push(icon_circle_button("＋", palette, move || {
-            sig.update(|s| s.screen = MiseScreen::EditRecipe);
+        trailing.push(icon_circle_button(MiseIcon::Plus, palette, move || {
+            sig.update(|s| {
+                // The editor seeds its fields from the current selection, so "+" must detach the
+                // selected recipe first or saving would overwrite it instead of creating a new one.
+                s.selected_recipe_id = None;
+                s.edit_form.title.clear();
+                s.edit_form.notes.clear();
+                s.screen = MiseScreen::EditRecipe;
+            });
         }));
     }
 
     WidgetNode::container(vec![
-        WidgetNode::text(snap.screen.title(&snap.i18n))
+        WidgetNode::text(snap.screen_title())
             .with_style(Typography::DISPLAY.with_color(palette.ink_primary)),
         WidgetNode::container(trailing).with_style(Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
@@ -176,21 +183,21 @@ pub(super) fn bottom_tab_bar(
     palette: EditorialPalette,
 ) -> WidgetNode {
     let i18n = &snap.i18n;
-    let tabs: [(&str, String, MiseScreen, bool); 4] = [
+    let tabs: [(MiseIcon, String, MiseScreen, bool); 4] = [
         (
-            "◷",
+            MiseIcon::Clock,
             i18n.t("nav-today"),
             MiseScreen::MealPlan,
             snap.screen == MiseScreen::MealPlan,
         ),
         (
-            "☑",
+            MiseIcon::Basket,
             i18n.t("nav-shopping"),
             MiseScreen::Shopping,
             snap.screen == MiseScreen::Shopping,
         ),
         (
-            "▤",
+            MiseIcon::Book,
             i18n.t("nav-recipes"),
             MiseScreen::Library,
             matches!(
@@ -199,7 +206,7 @@ pub(super) fn bottom_tab_bar(
             ),
         ),
         (
-            "＋",
+            MiseIcon::Inbox,
             i18n.t("nav-inbox"),
             MiseScreen::InboxSync,
             matches!(snap.screen, MiseScreen::InboxSync | MiseScreen::DraftReview),
@@ -214,13 +221,11 @@ pub(super) fn bottom_tab_bar(
             } else {
                 palette.ink_secondary
             };
-            let icon = icon.to_string();
             let label = label.to_string();
             TapBox::node(
                 move || {
                     WidgetNode::container(vec![
-                        WidgetNode::text(icon.clone())
-                            .with_style(Typography::TITLE_MD.with_color(fg)),
+                        icon_node(icon, fg, 22.0),
                         WidgetNode::text(label.clone())
                             .with_style(Typography::CAPTION.with_color(fg)),
                     ])

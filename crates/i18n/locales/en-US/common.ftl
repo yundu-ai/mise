@@ -9,6 +9,7 @@ nav-inbox = Inbox
 nav-recipe-detail = Recipe Detail
 nav-cooking = Cook Mode
 nav-edit-recipe = New Recipe
+nav-edit-recipe-existing = Edit Recipe
 nav-draft-review = Draft Review
 
 action-save = Save

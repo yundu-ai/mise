@@ -97,12 +97,12 @@ detail-add-tonight = Add to Tonight
 detail-ingredients-heading = Ingredients
 detail-steps-heading = Steps
 detail-step-timer-label = Step { $step } · { $title }
-detail-start-timer = ⏱ Start { $mins } min timer
+detail-start-timer = Start { $mins } min timer
 
 # CookSession
 cook-empty-title = No active dish
 cook-back-library = Back to Library
-cook-exit = ✕ Exit
+cook-exit = Exit
 cook-step-progress = Step { $current } of { $total }
 cook-step-ready = Ready to plate and serve!
 cook-timer-running = Running · { $label }

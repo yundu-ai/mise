@@ -114,3 +114,62 @@ fn collect_cjk_texts(tree: &WidgetTree) -> Vec<String> {
     walk(tree, tree.root_id(), &mut out);
     out
 }
+
+#[test]
+fn mobile_draft_action_rail_opens_inside_the_card_on_tap() {
+    use ironside_core::geometry::{Point, Size};
+    use ironside_core::scene::DrawCall;
+    use ironside_widget::UiTestHarness;
+
+    let app = MobileApp::with_demo_viewport(366.0, MiseScreen::DraftReview, ThemeAppearance::Light);
+    let anim = app.anim_signal();
+    anim.update(|a| {
+        a.generation_done = true;
+        a.generation_progress = 1.0;
+        a.generation_reveal = 1.0;
+    });
+    let mut harness = UiTestHarness::mount(app, Size::new(366.0, 813.0));
+    assert!(!harness.rendered_texts().iter().any(|t| t == "重播"));
+
+    let _ = harness
+        .click_at(Point::new(136.0, 236.0))
+        .expect("tap on the done generation card");
+    harness.update();
+    assert!(
+        harness.rendered_texts().iter().any(|t| t == "重播"),
+        "tapping the done card inside the mobile scroll viewport should reveal its action rail"
+    );
+
+    let circle = harness
+        .scene()
+        .draw_calls
+        .iter()
+        .find_map(|dc| match dc {
+            DrawCall::Rectangle { rect, .. }
+                if (rect.width - 32.0).abs() < 0.5 && (rect.height - 32.0).abs() < 0.5 =>
+            {
+                Some(*rect)
+            }
+            _ => None,
+        })
+        .expect("replay button circle is drawn");
+    // On the 366pt mobile layout the generation card occupies ~x 16..256, y 125..347.
+    assert!(
+        circle.x >= 16.0
+            && circle.y >= 125.0
+            && circle.x + circle.width <= 256.0
+            && circle.y + circle.height <= 347.0,
+        "action rail drifted outside the generation card: {circle:?}"
+    );
+
+    let center = Point::new(
+        circle.x + circle.width / 2.0,
+        circle.y + circle.height / 2.0,
+    );
+    let _ = harness.click_at(center).expect("tap on the replay button");
+    harness.update();
+    assert!(
+        !harness.rendered_texts().iter().any(|t| t == "重播"),
+        "tapping replay should restart generation and collapse the rail"
+    );
+}

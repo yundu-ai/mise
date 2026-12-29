@@ -57,5 +57,10 @@ platforms/apple/**/.build/
 
 # Generated third-party .mise bundles & unlicensed external recipe datasets
 *.mise
-CookLikeHOC/
-external-datasets/
+/CookLikeHOC/
+/external-datasets/
+
+.verify/
+
+# Android
+.scratch/android-acceptance/
