@@ -24,6 +24,15 @@ pub fn paywall_view(
     palette: EditorialPalette,
     layout: LayoutMetrics,
 ) -> WidgetNode {
+    if !snap.commerce_preview() {
+        return TapPill::chip_outlined(
+            snap.i18n.t("paywall-close"),
+            palette.surface_glass,
+            palette.ink_secondary,
+            palette.glass_border,
+            move || sig.update(|st| st.screen = MiseScreen::Library),
+        );
+    }
     let i18n = &snap.i18n;
     let annual = snap.pro_billing_annual;
 

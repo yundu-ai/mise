@@ -1,79 +1,64 @@
-//! Dynamic-Island-inspired compact floating dark-glass `CookingTimer` pill shared across
-//! Desktop and Mobile shells.
+//! Each active timer is independently addressable, including on narrow screens.
 
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
-use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Style};
+use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Overflow, Style};
+use ironside_reactivity::Signal;
 
-use crate::icons::{MiseIcon, mise_icon_node};
+use crate::controls::TapPill;
 use crate::state::MiseUiState;
-use crate::theme::{EditorialPalette, Elevation, Material, Radius, Space, Typography};
+use crate::theme::{ControlSize, EditorialPalette, Space};
 
-/// Compact centered floating dark-glass timer pill displayed while any cooking timer is active.
-pub fn global_timer_tray(snap: &MiseUiState, palette: EditorialPalette) -> WidgetNode {
-    let summary = snap
+pub fn global_timer_tray(
+    sig: Signal<MiseUiState>,
+    snap: &MiseUiState,
+    palette: EditorialPalette,
+) -> WidgetNode {
+    let rows = snap
         .tray_timers
         .iter()
-        .map(|t| {
-            let secs = t.remaining_ms / 1_000;
-            format!("{} {:02}:{:02}", t.label, secs / 60, secs % 60)
+        .map(|timer| {
+            let id = timer.id;
+            let secs = timer.remaining_ms.div_ceil(1000);
+            let label = format!("{:02}:{:02} · {}", secs / 60, secs % 60, timer.label);
+            let open = TapPill::chip(
+                label,
+                palette.timer_tray_bg,
+                palette.timer_tray_fg,
+                move || sig.update(|st| st.open_timer(id)),
+            );
+            let close = TapPill::chip(
+                snap.i18n.t(if secs == 0 {
+                    "cook-timer-dismiss"
+                } else {
+                    "cook-timer-cancel"
+                }),
+                palette.surface_muted,
+                palette.ink_primary,
+                move || sig.update(|st| st.cancel_timer(id)),
+            );
+            WidgetNode::container(vec![open, close]).with_style(Style {
+                layout: Some(LayoutMode::Flex(FlexLayout {
+                    direction: FlexDirection::Row,
+                    cross_align: FlexAlign::Center,
+                    main_align: FlexAlign::Center,
+                    gap: Space::SM,
+                })),
+                flex_shrink: Some(0.0),
+                width_percent: Some(100.0),
+                ..Style::empty()
+            })
         })
-        .collect::<Vec<_>>()
-        .join(" · ");
-
-    let pulse_dot = WidgetNode::container(vec![]).with_style(Style {
-        background_color: Some(palette.accent_terracotta),
-        corner_radius: Some(Radius::PILL),
-        width: Some(Space::XS),
-        height: Some(Space::XS),
-        flex_shrink: Some(0.0),
-        ..Style::empty()
-    });
-
-    let leading = WidgetNode::container(vec![
-        pulse_dot,
-        mise_icon_node(MiseIcon::Timer, 15.0, palette.timer_tray_fg),
-        WidgetNode::text(snap.i18n.t("tray-timer-running"))
-            .with_style(Typography::CAPTION.with_color(palette.photo_ink_muted)),
-    ])
-    .with_style(Style {
+        .collect();
+    WidgetNode::container(rows).with_style(Style {
         layout: Some(LayoutMode::Flex(FlexLayout {
-            direction: FlexDirection::Row,
+            direction: FlexDirection::Column,
             cross_align: FlexAlign::Center,
             gap: Space::XS,
             ..FlexLayout::default()
         })),
-        ..Style::empty()
-    });
-
-    let pill = WidgetNode::container(vec![
-        leading,
-        WidgetNode::text(summary)
-            .with_style(Typography::CALLOUT_STRONG.with_color(palette.timer_tray_fg)),
-    ])
-    .with_style(Style {
-        layout: Some(LayoutMode::Flex(FlexLayout {
-            direction: FlexDirection::Row,
-            main_align: FlexAlign::SpaceBetween,
-            cross_align: FlexAlign::Center,
-            gap: Space::MD,
-        })),
-        background_color: Some(palette.timer_tray_bg),
-        border: Some(Material::glass_border(palette)),
-        backdrop_blur: Some(Material::BLUR_CHROME),
-        box_shadow: Some(Elevation::floating_tray(palette)),
-        corner_radius: Some(Radius::PILL),
-        padding: Some(Insets::new(Space::SM, Space::MD, Space::SM, Space::MD)),
-        ..Style::empty()
-    });
-
-    WidgetNode::container(vec![pill]).with_style(Style {
-        layout: Some(LayoutMode::Flex(FlexLayout {
-            direction: FlexDirection::Row,
-            main_align: FlexAlign::Center,
-            cross_align: FlexAlign::Center,
-            gap: 0.0,
-        })),
+        overflow_y: Some(Overflow::Auto),
+        max_height: Some(ControlSize::TOUCH_MIN_HEIGHT * 2.0 + Space::MD),
         padding: Some(Insets::new(Space::XXS, Space::MD, Space::XS, Space::MD)),
         width_percent: Some(100.0),
         flex_shrink: Some(0.0),

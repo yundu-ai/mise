@@ -129,7 +129,7 @@ impl Component for MobileApp {
         let uses_native_ios_tabbar = cfg!(target_os = "ios") && layout.is_compact();
         let is_fullscreen = matches!(snap.screen, MiseScreen::Cooking | MiseScreen::Paywall);
         if !snap.tray_timers.is_empty() && !is_fullscreen {
-            let mut tray = views::global_timer_tray(&snap, palette);
+            let mut tray = views::global_timer_tray(self.state, &snap, palette);
             if uses_native_ios_tabbar {
                 let bottom_safe = if snap.safe_area_bottom > 0.0 {
                     snap.safe_area_bottom

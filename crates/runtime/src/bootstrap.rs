@@ -170,7 +170,6 @@ pub fn open_persistent_kernel_with_locales(
     let mut app = MiseKernelApp::open_with_media(&db_path, &media_dir)?.with_plugin_bridge(
         Box::new(SharedPluginActionBridge::new(Arc::clone(&plugin_host))),
     );
-    app.restore_inbox_drafts()?;
     let seeded = if options.seed_starter_pack {
         let pref = app
             .store()

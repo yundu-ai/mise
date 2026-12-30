@@ -122,6 +122,11 @@ impl PlatformCapabilities for MobilePlatformCapabilities {
         host_actions::enqueue(serde_json::json!({"action":"share","text":text}));
         Ok(())
     }
+    fn request_cloud_sync(&mut self, batch: &str) -> bool {
+        host_actions::enqueue(serde_json::json!({"action":"cloud_sync","batch":batch}));
+        true
+    }
+
     fn request_pairing(&mut self) -> bool {
         host_actions::enqueue(serde_json::json!({"action":"scan"}));
         true
@@ -279,10 +284,10 @@ pub extern "C" fn mise_mobile_set_safe_area(top: f32, bottom: f32) {
     let _ = catch_unwind(|| {
         UI_HANDLES.with(|slot| {
             if let Some(handles) = slot.borrow().as_ref() {
-                let snap = handles.state.get_untracked();
-                if (snap.safe_area_top - top).abs() >= 0.5
-                    || (snap.safe_area_bottom - bottom).abs() >= 0.5
-                {
+                if handles.state.with_untracked(|snap| {
+                    (snap.safe_area_top - top).abs() >= 0.5
+                        || (snap.safe_area_bottom - bottom).abs() >= 0.5
+                }) {
                     handles.state.update(|st| {
                         st.safe_area_top = top;
                         st.safe_area_bottom = bottom;
@@ -308,7 +313,7 @@ pub extern "C" fn mise_mobile_set_screen(tab_index: i32) {
     let _ = catch_unwind(|| {
         UI_HANDLES.with(|slot| {
             if let Some(handles) = slot.borrow().as_ref() {
-                let current = handles.state.get_untracked().screen;
+                let current = handles.state.with_untracked(|s| s.screen);
                 if current != target {
                     handles.state.update(|st| st.screen = target);
                 }
@@ -328,17 +333,18 @@ pub extern "C" fn mise_mobile_active_tab() -> i32 {
             let Some(handles) = borrow.as_ref() else {
                 return -1;
             };
-            let snap = handles.state.get_untracked();
-            if snap.needs_onboarding() && snap.screen == MiseScreen::MealPlan {
-                return -1;
-            }
-            match snap.screen {
-                MiseScreen::MealPlan => 0,
-                MiseScreen::Shopping => 1,
-                MiseScreen::Library | MiseScreen::RecipeDetail | MiseScreen::EditRecipe => 2,
-                MiseScreen::InboxSync | MiseScreen::DraftReview => 3,
-                MiseScreen::Cooking | MiseScreen::Paywall => -1,
-            }
+            handles.state.with_untracked(|snap| {
+                if snap.needs_onboarding() && snap.screen == MiseScreen::MealPlan {
+                    return -1;
+                }
+                match snap.screen {
+                    MiseScreen::MealPlan => 0,
+                    MiseScreen::Shopping => 1,
+                    MiseScreen::Library | MiseScreen::RecipeDetail | MiseScreen::EditRecipe => 2,
+                    MiseScreen::InboxSync | MiseScreen::DraftReview => 3,
+                    MiseScreen::Cooking | MiseScreen::Paywall => -1,
+                }
+            })
         })
     })
     .unwrap_or(-1)

@@ -39,7 +39,7 @@ impl EditRecipeForm {
         }
     }
 
-    fn revise(&self, mut r: Recipe) -> Option<Recipe> {
+    pub(crate) fn preview(&self, mut r: Recipe) -> Option<Recipe> {
         let original = Self::from_recipe(&r, self.keep_awake);
         r.title = self.title.trim().to_owned();
         r.subtitle = (!self.notes.trim().is_empty()).then(|| self.notes.trim().to_owned());
@@ -105,16 +105,44 @@ impl EditRecipeForm {
             step.ingredient_ids
                 .retain(|id| r.ingredients.iter().any(|i| i.id == *id));
         }
-        (!r.ingredients.is_empty() && !r.steps.is_empty()).then_some(r)
+        Some(r)
     }
 }
 
 impl MiseUiState {
+    fn remember_review(&mut self) {
+        if let Some(id) = self.edit_form.draft {
+            self.draft_edits.insert(id, self.edit_form.clone());
+        }
+    }
+
+    pub(crate) fn update_editor(&mut self, change: impl FnOnce(&mut EditRecipeForm)) {
+        change(&mut self.edit_form);
+        self.remember_review();
+    }
+
+    pub fn pause_review(&mut self) {
+        self.remember_review();
+        self.screen = MiseScreen::DraftReview;
+    }
+
     pub fn review(&mut self, id: RecipeDraftId) {
+        self.remember_review();
         if let Some(d) = self.pending_drafts.iter().find(|d| d.id == id) {
-            self.edit_form =
-                EditRecipeForm::from_recipe(&d.proposed_recipe, self.edit_form.keep_awake);
-            self.edit_form.draft = Some(id);
+            self.edit_form = self.draft_edits.get(&id).cloned().unwrap_or_else(|| {
+                let mut form =
+                    EditRecipeForm::from_recipe(&d.proposed_recipe, self.edit_form.keep_awake);
+                if d.proposed_by == "recipe-inbox:manual"
+                    && self
+                        .sources
+                        .get(&id)
+                        .is_some_and(|s| s == &form.title && s.split_once("://").is_some())
+                {
+                    form.title.clear();
+                }
+                form.draft = Some(id);
+                form
+            });
             self.selected_recipe_id = d.target_recipe_id;
             self.status_banner = None;
             self.screen = MiseScreen::EditRecipe;
@@ -137,7 +165,10 @@ impl MiseUiState {
         } else {
             Recipe::new(&form.title, form.servings, 0).ok()
         };
-        let Some(recipe) = original.and_then(|r| form.revise(r)) else {
+        let Some(recipe) = original
+            .and_then(|r| form.preview(r))
+            .filter(|r| !r.ingredients.is_empty() && !r.steps.is_empty())
+        else {
             self.status_banner = Some(self.i18n.t("editor-check-content"));
             return;
         };
@@ -145,6 +176,7 @@ impl MiseUiState {
             self.status_banner = Some(self.i18n.t("status-demo-mode"));
             return;
         };
+        let draft = form.draft;
         let receipt = rt.save_editor(&recipe, self.selected_recipe_id.is_none(), form.draft);
         let rid = receipt
             .output
@@ -152,6 +184,9 @@ impl MiseUiState {
             .and_then(|v| v.pointer("/recipe/id"))
             .and_then(|v| serde_json::from_value(v.clone()).ok());
         if self.apply(receipt) {
+            if let Some(id) = draft {
+                self.draft_edits.remove(&id);
+            }
             if let Some(id) = rid {
                 self.select_recipe(id);
             }

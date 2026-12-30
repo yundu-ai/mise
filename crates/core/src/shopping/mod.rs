@@ -1,11 +1,17 @@
 //! Safe ingredient aggregation (`ShoppingList`), supermarket aisle grouping, pantry staple memory,
 //! and plain-text / Reminders export formatting (ADR-0008).
 
-use std::collections::{BTreeMap, BTreeSet};
+mod aggregate;
+#[cfg(test)]
+mod tests;
+pub use aggregate::{
+    build_shopping_list, build_shopping_list_with_aliases, suggested_purchase_name,
+};
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{MiseError, Recipe, ShoppingListItemId, scale_ingredients};
+use crate::{MiseError, ShoppingListItemId};
 
 /// Supermarket aisle category ordering a household grocery trip.
 #[derive(
@@ -139,6 +145,9 @@ pub struct ShoppingAmountEntry {
     pub note: Option<String>,
     #[serde(default)]
     pub source_recipes: Vec<String>,
+    /// Original ingredient names explicitly grouped into this purchase by the cook.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub merged_aliases: BTreeSet<String>,
 }
 
 impl ShoppingAmountEntry {
@@ -146,10 +155,13 @@ impl ShoppingAmountEntry {
     pub fn display_compact(&self) -> String {
         let mut parts = Vec::new();
         if let Some(q) = self.quantity {
-            let num = if (q - q.round()).abs() < 1e-6 {
-                format!("{}", q.round() as i64)
+            let num = if q > 0.0 && q < 0.000001 {
+                q.to_string()
             } else {
-                format!("{q:.1}")
+                format!("{q:.6}")
+                    .trim_end_matches('0')
+                    .trim_end_matches('.')
+                    .to_owned()
             };
             match self.unit.as_deref() {
                 Some(u) if !u.is_empty() => parts.push(format!("{num}{u}")),
@@ -190,120 +202,6 @@ pub fn normalize_ingredient_key(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
-/// Safely aggregates ingredients from planned `(Recipe, target_servings)` pairs.
-///
-/// Rules:
-/// - Compatible measurable units (`g`/`kg`, `ml`/`L`, or exact same unit) sum accurately.
-/// - Incompatible units or non-numeric notes ("少许", "适量") stay side-by-side under the same
-///   ingredient item with source recipe names preserved — never guessed into wrong numbers.
-pub fn build_shopping_list(
-    planned: &[(Recipe, f64)],
-    staples: &[String],
-    now_ms: i64,
-) -> Vec<ShoppingListItem> {
-    let staple_keys: BTreeSet<String> = staples
-        .iter()
-        .map(|s| normalize_ingredient_key(s))
-        .collect();
-
-    #[derive(Default)]
-    struct Bucket {
-        display_name: String,
-        // Key: (dimension_tag, unit_label, is_numeric)
-        numeric: BTreeMap<String, (f64, String, BTreeSet<String>)>,
-        non_numeric: BTreeMap<String, BTreeSet<String>>,
-    }
-
-    let mut buckets: BTreeMap<String, Bucket> = BTreeMap::new();
-
-    for (recipe, target_servings) in planned {
-        let Ok(scaled) =
-            scale_ingredients(&recipe.ingredients, recipe.base_servings, *target_servings)
-        else {
-            continue;
-        };
-        for line in scaled {
-            let key = normalize_ingredient_key(&line.name);
-            if key.is_empty() {
-                continue;
-            }
-            let bucket = buckets.entry(key).or_insert_with(|| Bucket {
-                display_name: line.name.trim().to_string(),
-                ..Default::default()
-            });
-
-            if let Some(qty) = line.scaled_quantity {
-                let raw_unit = line.unit.as_deref().unwrap_or("").trim();
-                let (merge_key, base_qty, canonical_unit) = canonicalize_unit(qty, raw_unit);
-                let entry = bucket
-                    .numeric
-                    .entry(merge_key)
-                    .or_insert_with(|| (0.0, canonical_unit.clone(), BTreeSet::new()));
-                entry.0 += base_qty;
-                entry.2.insert(recipe.title.clone());
-            } else {
-                let note_label = line
-                    .note
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or("")
-                    .to_string();
-                bucket
-                    .non_numeric
-                    .entry(note_label)
-                    .or_default()
-                    .insert(recipe.title.clone());
-            }
-        }
-    }
-
-    let mut items = Vec::with_capacity(buckets.len());
-    for (norm_key, bucket) in buckets {
-        let mut amounts = Vec::new();
-        for (_k, (sum, unit, sources)) in bucket.numeric {
-            let (display_qty, display_unit) = format_canonical_unit(sum, &unit);
-            amounts.push(ShoppingAmountEntry {
-                quantity: Some(display_qty),
-                unit: if display_unit.is_empty() {
-                    None
-                } else {
-                    Some(display_unit)
-                },
-                note: None,
-                source_recipes: sources.into_iter().collect(),
-            });
-        }
-        for (note, sources) in bucket.non_numeric {
-            amounts.push(ShoppingAmountEntry {
-                quantity: None,
-                unit: None,
-                note: (!note.is_empty()).then_some(note),
-                source_recipes: sources.into_iter().collect(),
-            });
-        }
-
-        let aisle = AisleCategory::infer_from_name(&bucket.display_name);
-        items.push(ShoppingListItem {
-            id: ShoppingListItemId::new(),
-            ingredient_name: bucket.display_name,
-            aisle,
-            amounts,
-            checked: false,
-            in_pantry: staple_keys.contains(&norm_key),
-            is_manual: false,
-            updated_at_ms: now_ms,
-        });
-    }
-
-    items.sort_by(|a, b| {
-        a.aisle
-            .cmp(&b.aisle)
-            .then_with(|| a.ingredient_name.cmp(&b.ingredient_name))
-    });
-    items
-}
-
 /// Formats active (unchecked, not in-pantry) items grouped by canonical English aisle name.
 ///
 /// User-facing UI and native exports should use `mise_runtime::format_shopping_list_text_l10n`.
@@ -325,7 +223,7 @@ pub fn format_shopping_list_text(items: &[ShoppingListItem]) -> String {
                 .map(|a| {
                     let s = a.display_compact();
                     if s.is_empty() {
-                        "to taste".to_string()
+                        "quantity unspecified".to_string()
                     } else {
                         s
                     }
@@ -352,7 +250,7 @@ pub fn shopping_list_reminder_items(items: &[ShoppingListItem]) -> Vec<String> {
                 .map(|a| {
                     let s = a.display_compact();
                     if s.is_empty() {
-                        "to taste".to_string()
+                        "quantity unspecified".to_string()
                     } else {
                         s
                     }
@@ -367,24 +265,4 @@ pub fn shopping_list_reminder_items(items: &[ShoppingListItem]) -> Vec<String> {
             )
         })
         .collect()
-}
-
-fn canonicalize_unit(qty: f64, unit: &str) -> (String, f64, String) {
-    match unit.to_lowercase().as_str() {
-        "g" | "克" | "gram" | "grams" => ("dim:mass".into(), qty, "g".into()),
-        "kg" | "千克" | "公斤" => ("dim:mass".into(), qty * 1000.0, "g".into()),
-        "ml" | "毫升" => ("dim:volume".into(), qty, "ml".into()),
-        "l" | "升" => ("dim:volume".into(), qty * 1000.0, "ml".into()),
-        other => (format!("unit:{other}"), qty, unit.to_string()),
-    }
-}
-
-fn format_canonical_unit(sum: f64, unit: &str) -> (f64, String) {
-    if unit == "g" && sum >= 1000.0 {
-        (sum / 1000.0, "kg".into())
-    } else if unit == "ml" && sum >= 1000.0 {
-        (sum / 1000.0, "L".into())
-    } else {
-        (sum, unit.to_string())
-    }
 }

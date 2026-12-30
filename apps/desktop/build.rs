@@ -21,7 +21,11 @@ fn main() {
         "-module-name",
         "MisePlatform",
     ]);
-    for file in ["MiseAppleCapabilities", "PlatformActions"] {
+    for file in [
+        "MiseAppleCapabilities",
+        "PlatformActions",
+        "../Sync/CloudKitSyncTransport",
+    ] {
         let path = format!("{dir}/{file}.swift");
         println!("cargo:rerun-if-changed={path}");
         compiler.arg(path);

@@ -117,5 +117,29 @@ pub fn scale_ingredients(
 }
 
 fn round_kitchen_qty(value: f64) -> f64 {
-    (value * 1000.0).round() / 1000.0
+    let rounded = (value * 1000.0).round() / 1000.0;
+    if rounded == 0.0 { value } else { rounded }
+}
+
+impl IngredientLine {
+    /// Explicit nonnumeric measures count as instructions. Preparation notes alone do not.
+    pub fn has_amount(&self) -> bool {
+        self.quantity.is_some() || self.note.as_deref().is_some_and(is_qualitative_amount)
+    }
+}
+
+pub fn is_qualitative_amount(note: &str) -> bool {
+    let text = note.trim().to_lowercase();
+    [
+        "适量",
+        "少许",
+        "酌量",
+        "按需",
+        "一撮",
+        "to taste",
+        "as needed",
+        "a pinch",
+    ]
+    .iter()
+    .any(|m| text.contains(m))
 }

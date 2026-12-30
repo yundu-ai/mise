@@ -175,54 +175,108 @@ pub fn inbox_and_sync_view(
     } else {
         WidgetNode::container(vec![])
     };
+    let allow_qr = mise_runtime::pairing::enabled();
+    let mut actions = Vec::new();
+    if allow_qr {
+        actions.push(TapPill::outlined(
+            i18n.t(if snap.pairing {
+                "pair-busy"
+            } else if cfg!(any(target_os = "ios", target_env = "ohos")) {
+                "pair-scan"
+            } else {
+                "sync-generate-qr"
+            }),
+            palette.surface_muted,
+            palette.ink_primary,
+            palette.divider,
+            move || {
+                sig.update(|st| {
+                    if st.pairing {
+                        return;
+                    }
+                    st.pairing = st.runtime.as_ref().is_some_and(|rt| rt.request_pairing());
+                    st.status_banner = Some(st.i18n.t(if st.pairing {
+                        "pair-busy"
+                    } else {
+                        "pair-failed"
+                    }));
+                });
+            },
+        ));
+    }
+    actions.extend([
+        TapPill::outlined(
+            i18n.t("sync-import-bundle"),
+            palette.surface,
+            palette.ink_primary,
+            palette.divider,
+            move || sig.update(|st| st.import_bundle(None)),
+        ),
+        TapPill::outlined(
+            i18n.t("sync-reload-starter"),
+            palette.surface,
+            palette.ink_secondary,
+            palette.divider,
+            move || sig.update(MiseUiState::reload_starter_pack),
+        ),
+    ]);
+    let mut description = i18n.t(if allow_qr {
+        "sync-card-desc"
+    } else {
+        "sync-local-desc"
+    });
+    if let Some(when) = snap.runtime.as_ref().and_then(|rt| rt.last_qr_transfer()) {
+        description.push('\n');
+        description.push_str(&i18n.t_one("pair-last", "time", &when));
+    }
+    if mise_runtime::MiseRuntime::cloud_enabled()
+        && let Some(rt) = snap.runtime.as_ref()
+    {
+        description.push('\n');
+        description.push_str(&i18n.t("cloud-desc"));
+        if let Some(count) = rt.pending_cloud_changes() {
+            description.push('\n');
+            description.push_str(&i18n.t_one("cloud-count", "count", &count.to_string()));
+        }
+        if let Some(when) = rt.last_cloud_sync() {
+            description.push('\n');
+            description.push_str(&i18n.t_one("cloud-last", "time", &when));
+        }
+        actions.push(TapPill::outlined(
+            i18n.t(if snap.cloud_pending.is_some() {
+                "cloud-busy"
+            } else {
+                "cloud-start"
+            }),
+            palette.surface_muted,
+            palette.ink_primary,
+            palette.divider,
+            move || {
+                sig.update(|st| {
+                    if st.cloud_pending.is_some() {
+                        return;
+                    }
+                    st.cloud_pending = st.runtime.as_ref().and_then(|rt| rt.request_cloud_sync());
+                    st.status_banner = Some(st.i18n.t(if st.cloud_pending.is_some() {
+                        "cloud-busy"
+                    } else {
+                        "cloud-failed"
+                    }));
+                })
+            },
+        ));
+    }
     let qr_card = WidgetNode::container(vec![
         code,
-        WidgetNode::text(i18n.t("sync-card-title"))
-            .with_style(Typography::TITLE_SM.with_color(palette.ink_primary)),
-        WidgetNode::text(i18n.t("sync-card-desc"))
+        WidgetNode::text(i18n.t(if allow_qr {
+            "sync-card-title"
+        } else {
+            "sync-local-title"
+        }))
+        .with_style(Typography::TITLE_SM.with_color(palette.ink_primary)),
+        WidgetNode::text(description)
             .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
-        WidgetNode::container(vec![
-            TapPill::outlined(
-                i18n.t(if snap.pairing {
-                    "pair-busy"
-                } else if cfg!(any(target_os = "ios", target_env = "ohos")) {
-                    "pair-scan"
-                } else {
-                    "sync-generate-qr"
-                }),
-                palette.surface_muted,
-                palette.ink_primary,
-                palette.divider,
-                move || {
-                    sig.update(|st| {
-                        if st.pairing {
-                            return;
-                        }
-                        st.pairing = st.runtime.as_ref().is_some_and(|rt| rt.request_pairing());
-                        st.status_banner = Some(st.i18n.t(if st.pairing {
-                            "pair-busy"
-                        } else {
-                            "pair-failed"
-                        }));
-                    });
-                },
-            ),
-            TapPill::outlined(
-                i18n.t("sync-import-bundle"),
-                palette.surface,
-                palette.ink_primary,
-                palette.divider,
-                move || sig.update(|st| st.import_bundle(None)),
-            ),
-            TapPill::outlined(
-                i18n.t("sync-reload-starter"),
-                palette.surface,
-                palette.ink_secondary,
-                palette.divider,
-                move || sig.update(MiseUiState::reload_starter_pack),
-            ),
-        ])
-        .with_style(Style {
+        WidgetNode::container(actions).with_style(Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
                 direction: FlexDirection::Row,
                 cross_align: FlexAlign::Center,

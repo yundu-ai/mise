@@ -48,7 +48,7 @@ pub(super) fn editorial_recipe_card(
 
     TapBox::node(
         move || {
-            if thumbnail {
+            if thumbnail || (cover_id.is_none() && !reserve_cover) {
                 let thumb = cover_id.map(|id| {
                     WidgetNode::image_with_alt(id, title.clone()).with_style(Style {
                         background_color: Some(palette.surface_muted),
@@ -121,8 +121,7 @@ pub(super) fn editorial_recipe_card(
                 });
             }
 
-            let has_cover = reserve_cover || cover_id.is_some();
-            let cover_block = has_cover.then(|| {
+            let cover_block = {
                 let image = cover_id
                     .map_or_else(
                         || WidgetNode::container(vec![]),
@@ -176,7 +175,7 @@ pub(super) fn editorial_recipe_card(
                     overflow: Some(Overflow::Clip),
                     ..Style::empty()
                 })
-            });
+            };
 
             let mut text_children = vec![
                 WidgetNode::text(title.clone())
@@ -190,13 +189,6 @@ pub(super) fn editorial_recipe_card(
                     );
                 }
             }
-            if !has_cover {
-                text_children.push(
-                    WidgetNode::text(meta.clone())
-                        .with_style(Typography::CAPTION.with_color(palette.ink_secondary)),
-                );
-            }
-
             let footer = WidgetNode::container(text_children).with_style(Style {
                 layout: Some(LayoutMode::Flex(FlexLayout {
                     direction: FlexDirection::Column,
@@ -209,18 +201,16 @@ pub(super) fn editorial_recipe_card(
                 ..Style::empty()
             });
 
-            WidgetNode::container(cover_block.into_iter().chain([footer]).collect()).with_style(
-                Style {
-                    layout: Some(LayoutMode::Flex(FlexLayout {
-                        direction: FlexDirection::Column,
-                        cross_align: FlexAlign::Stretch,
-                        gap: 0.0,
-                        ..FlexLayout::default()
-                    })),
-                    width_percent: Some(100.0),
-                    ..Style::empty()
-                },
-            )
+            WidgetNode::container(vec![cover_block, footer]).with_style(Style {
+                layout: Some(LayoutMode::Flex(FlexLayout {
+                    direction: FlexDirection::Column,
+                    cross_align: FlexAlign::Stretch,
+                    gap: 0.0,
+                    ..FlexLayout::default()
+                })),
+                width_percent: Some(100.0),
+                ..Style::empty()
+            })
         },
         Style {
             background_color: Some(palette.surface),

@@ -265,3 +265,57 @@ fn rapid_tab_changes_mount_only_the_current_text_control() {
         });
     }
 }
+
+#[test]
+fn unloaded_cover_still_offers_tonight_on_phone_and_tablet() {
+    for width in [390., 1024.] {
+        let app = MobileApp::with_demo_viewport(width, MiseScreen::Library, ThemeAppearance::Light);
+        app.state_signal().update(|s| {
+            s.recipes.truncate(1);
+            s.recipes[0].cover_media_id = Some(mise_core::MediaId::parse("a".repeat(64)).unwrap());
+            s.selected_collection_id = None;
+        });
+        let mut runtime = Runtime::new();
+        runtime.mount(app);
+        assert!(contains_text(runtime.widget_tree().unwrap(), "＋ 今晚"));
+    }
+}
+
+#[test]
+fn keyboard_and_reader_can_change_servings_and_keep_selection_across_split() {
+    use ironside_core::{
+        component::{Key, Modifiers},
+        semantic::SemanticRole,
+        types::WidgetId,
+    };
+    fn find(tree: &WidgetTree, id: WidgetId) -> Option<WidgetId> {
+        let w = tree.get(id)?;
+        if w.semantics().is_some_and(|s| {
+            s.role == SemanticRole::Button && s.label.as_deref() == Some("增加用餐人数")
+        }) {
+            return Some(id);
+        }
+        w.children().iter().find_map(|&child| find(tree, child))
+    }
+    let app = MobileApp::with_demo_viewport(599., MiseScreen::RecipeDetail, ThemeAppearance::Light);
+    let sig = app.state_signal();
+    let initial = sig.get_untracked();
+    let mut rt = Runtime::new();
+    rt.mount(app);
+    for width in [599., 600., 601., 599.] {
+        sig.update(|s| s.viewport_width = width);
+        rt.update();
+        let tree = rt.widget_tree().unwrap();
+        let id = find(tree, tree.root_id()).expect("named servings control");
+        let target = rt.nearest_focusable(id).expect("keyboard focus");
+        rt.set_focus(Some(target)).unwrap();
+        rt.dispatch_keyboard(Key::Enter, Modifiers::default())
+            .unwrap();
+        rt.update();
+    }
+    let after = sig.get_untracked();
+    assert_eq!(after.selected_recipe_id, initial.selected_recipe_id);
+    assert_eq!(after.detail_servings, initial.detail_servings + 4.);
+    assert_eq!(after.active_cook_step, initial.active_cook_step);
+    assert_eq!(after.tray_timers, initial.tray_timers);
+}

@@ -55,3 +55,7 @@ desktop-view-split = 双栏视图
 desktop-edit-recipe = 编辑菜谱
 mobile-nav-drafts = 草稿
 mobile-back = ‹ 返回
+
+servings-increase = 增加用餐人数
+servings-decrease = 减少用餐人数
+action-theme = 切换主题

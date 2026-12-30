@@ -145,3 +145,43 @@ fn desktop_edit_recipe_exposes_seven_native_controls_in_top_to_bottom_order_and_
         }
     }
 }
+
+#[test]
+fn wide_library_pages_and_searches_beyond_the_first_batch() {
+    let app = DesktopApp::with_demo_library();
+    let state = app.state_signal();
+    state.update(|s| {
+        let sample = s.recipes[0].clone();
+        s.recipes = (0..24)
+            .map(|i| {
+                let mut recipe = sample.clone();
+                recipe.id = mise_core::RecipeId::new();
+                recipe.title = format!("Dinner {i:02}");
+                if i == 23 {
+                    recipe.ingredients[0].name = "coriander".into();
+                }
+                recipe
+            })
+            .collect();
+    });
+    let mut runtime = Runtime::new();
+    runtime.mount(app);
+    let tree = runtime.widget_tree().unwrap();
+    assert!(contains_text(tree, "Dinner 09"));
+    assert!(!contains_text(tree, "Dinner 23"));
+    assert!(contains_text(tree, "查看更多菜谱"));
+    state.update(|s| s.set_search_query("CORIANDER"));
+    runtime.update();
+    let tree = runtime.widget_tree().unwrap();
+    assert!(contains_text(tree, "Dinner 23"));
+    assert!(!contains_text(tree, "Dinner 09"));
+    state.update(|s| {
+        s.set_search_query("");
+        s.library_limit = 30;
+    });
+    runtime.update();
+    let tree = runtime.widget_tree().unwrap();
+    for i in 0..24 {
+        assert!(contains_text(tree, &format!("Dinner {i:02}")));
+    }
+}

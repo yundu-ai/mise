@@ -224,19 +224,16 @@ fn build_detail(
         .iter()
         .enumerate()
         .map(|(idx, item)| {
-            let amount = match (item.scaled_quantity, item.unit.as_deref()) {
-                (Some(q), Some(u)) if (q.fract()).abs() < 0.05 => format!("{q:.0}{u}"),
-                (Some(q), Some(u)) => format!("{q:.1}{u}"),
-                (Some(q), None) => format!("{q:.0}"),
-                (None, _) => i18n.t("detail-unspecified"),
-            };
+            let amount = mise_runtime::format_ingredient_amount(
+                item.scaled_quantity,
+                item.unit.as_deref(),
+                item.note.as_deref(),
+                i18n,
+            );
             let is_last = idx + 1 == ing_count;
             WidgetNode::container(vec![
-                WidgetNode::text(match &item.note {
-                    Some(note) if !note.is_empty() => format!("{}（{}）", item.name, note),
-                    _ => item.name.clone(),
-                })
-                .with_style(Typography::BODY.with_color(palette.ink_primary)),
+                WidgetNode::text(item.name.clone())
+                    .with_style(Typography::BODY.with_color(palette.ink_primary)),
                 WidgetNode::text(amount)
                     .with_style(Typography::CALLOUT_STRONG.with_color(palette.ink_secondary)),
             ])
@@ -270,17 +267,19 @@ fn build_detail(
         ..Style::empty()
     });
 
-    let ingredients_column = WidgetNode::container(vec![ingredients_header, ingredients_group])
-        .with_style(Style {
-            layout: Some(LayoutMode::Flex(FlexLayout {
-                direction: FlexDirection::Column,
-                cross_align: FlexAlign::Stretch,
-                gap: Space::SM,
-                ..FlexLayout::default()
-            })),
-            width_percent: Some(100.0),
-            ..Style::empty()
-        });
+    let mut ingredient_sections = vec![ingredients_header];
+    ingredient_sections.extend(super::drafts::review_notices(recipe, snap, palette));
+    ingredient_sections.push(ingredients_group);
+    let ingredients_column = WidgetNode::container(ingredient_sections).with_style(Style {
+        layout: Some(LayoutMode::Flex(FlexLayout {
+            direction: FlexDirection::Column,
+            cross_align: FlexAlign::Stretch,
+            gap: Space::SM,
+            ..FlexLayout::default()
+        })),
+        width_percent: Some(100.0),
+        ..Style::empty()
+    });
 
     let step_cards: Vec<WidgetNode> = recipe
         .steps
@@ -324,7 +323,15 @@ fn build_detail(
                     palette.accent_sage,
                     palette.glass_border,
                     move || {
-                        sig.update(|st| st.start_step_timer(&label, secs));
+                        sig.update(|st| {
+                            if let Some(id) = st.selected_recipe_id {
+                                st.start_cooking(id, st.detail_servings);
+                                if st.screen == crate::MiseScreen::Cooking {
+                                    st.active_cook_step = idx;
+                                    st.start_step_timer(&label, secs);
+                                }
+                            }
+                        });
                     },
                 ));
             }
@@ -436,6 +443,12 @@ fn build_detail(
         page_sections.push(WidgetNode::component(plan::Schedule { sig, palette }));
     }
     page_sections.push(body_section);
+    if let Some(raw) = &snap.recipe_source {
+        page_sections.push(
+            WidgetNode::text(format!("{}\n{}", i18n.t("draft-source"), raw))
+                .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
+        );
+    }
     if snap.developer_mode_visible()
         && let Some(footer_slot) = render_ui_slot_panel(
             UiSlotId::RecipeDetailFooter,

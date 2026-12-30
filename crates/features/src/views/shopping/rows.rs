@@ -1,183 +1,28 @@
-//! "买菜" (ShoppingList) screen — borderless warm-stone aisle-grouped checklist with vector
-//! checkmarks, merged quantities, frosted Reminders export, and responsive 1-2 column grid.
-
+use crate::controls::{TapBox, TapPill, hairline_bottom};
+use crate::icons::{MiseIcon, mise_icon_node};
+use crate::state::MiseUiState;
+use crate::theme::{ControlSize, EditorialPalette, Elevation, Radius, Space, Typography};
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
 use ironside_core::style::{
     Border, BorderStyle, FlexAlign, FlexDirection, FlexLayout, LayoutMode, Overflow, Style,
 };
 use ironside_reactivity::Signal;
-use mise_core::{
-    AdScreenContext, AisleCategory, NativeAdCard, NativeAdPlacement, NativeAdPolicy, Recipe,
-    ShoppingAmountEntry, ShoppingListItem, build_shopping_list,
-};
-use mise_i18n::{FluentArgs, I18nContext};
-use mise_runtime::{aisle_label, format_amount_compact, localize_native_ad_card};
+use mise_core::{AisleCategory, ShoppingAmountEntry, ShoppingListItem, suggested_purchase_name};
+use mise_i18n::I18nContext;
+use mise_runtime::{aisle_label, format_amount_compact};
+use std::collections::BTreeSet;
+use std::rc::Rc;
 
-use crate::adaptive::card_grid;
-use crate::controls::{TapBox, TapPill, hairline_bottom};
-use crate::icons::{MiseIcon, mise_icon_node};
-use crate::state::{MiseScreen, MiseUiState};
-use crate::theme::{
-    ControlSize, EditorialPalette, Elevation, LayoutMetrics, Radius, Space, Typography,
-};
-use crate::views::native_ad_card;
-
-pub fn shopping_list_view(
+pub(super) fn aisle_grouped_section(
     sig: Signal<MiseUiState>,
-    snap: &MiseUiState,
-    palette: EditorialPalette,
-    layout: LayoutMetrics,
-) -> WidgetNode {
-    let items: Vec<ShoppingListItem> = if snap.runtime.is_some() || !snap.shopping_list.is_empty() {
-        snap.shopping_list.clone()
-    } else {
-        let planned_pairs: Vec<(Recipe, f64)> = snap
-            .meal_plan
-            .iter()
-            .filter_map(|e| {
-                snap.recipes
-                    .iter()
-                    .find(|r| r.id == e.recipe_id)
-                    .map(|r| (r.clone(), e.servings))
-            })
-            .collect();
-        build_shopping_list(&planned_pairs, &[], 0)
-    };
-    let checked_count = items.iter().filter(|i| i.checked).count();
-    let remaining = items.len().saturating_sub(checked_count);
-
-    let mut summary_args = FluentArgs::new();
-    summary_args.set("remaining", remaining as i64);
-    summary_args.set("checked", checked_count as i64);
-    let mut header = vec![
-        WidgetNode::text(snap.i18n.t_args("shopping-summary", &summary_args))
-            .with_style(Typography::CALLOUT_STRONG.with_color(palette.ink_secondary)),
-    ];
-    if remaining > 0 && !cfg!(target_env = "ohos") {
-        header.push(TapPill::chip_outlined(
-            snap.i18n.t(if snap.export_pending {
-                "export-pending"
-            } else {
-                "shopping-export-btn"
-            }),
-            palette.surface_glass,
-            palette.accent_terracotta,
-            palette.glass_border,
-            move || {
-                sig.update(MiseUiState::export_reminders);
-            },
-        ));
-    }
-    let summary_row = WidgetNode::container(header).with_style(Style {
-        layout: Some(LayoutMode::Flex(FlexLayout {
-            direction: FlexDirection::Row,
-            main_align: FlexAlign::SpaceBetween,
-            cross_align: FlexAlign::Center,
-            gap: Space::SM,
-        })),
-        width_percent: Some(100.0),
-        ..Style::empty()
-    });
-
-    let mut sections = vec![summary_row];
-    if remaining > 0 {
-        sections.push(TapPill::chip_outlined(
-            snap.i18n.t("shopping-share"),
-            palette.surface_glass,
-            palette.accent_terracotta,
-            palette.glass_border,
-            move || {
-                sig.update(|s| {
-                    if !s
-                        .runtime
-                        .as_ref()
-                        .is_some_and(|rt| rt.share_shopping_list())
-                    {
-                        s.status_banner = Some(s.i18n.t("export-failed"));
-                    }
-                })
-            },
-        ));
-    }
-
-    if items.is_empty() {
-        sections.push(
-            WidgetNode::container(vec![
-                WidgetNode::text(snap.i18n.t("shopping-empty-title"))
-                    .with_style(Typography::TITLE_SM.with_color(palette.ink_primary)),
-                WidgetNode::text(snap.i18n.t("shopping-empty-desc"))
-                    .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
-                TapPill::chip(
-                    snap.i18n.t("shopping-empty-cta"),
-                    palette.accent_terracotta,
-                    palette.timer_tray_fg,
-                    move || sig.update(|st| st.screen = MiseScreen::MealPlan),
-                ),
-            ])
-            .with_style(Style {
-                layout: Some(LayoutMode::Flex(FlexLayout {
-                    direction: FlexDirection::Column,
-                    cross_align: FlexAlign::Start,
-                    gap: Space::SM,
-                    ..FlexLayout::default()
-                })),
-                background_color: Some(palette.surface),
-                box_shadow: Some(Elevation::card(palette)),
-                corner_radius: Some(Radius::XL),
-                padding: Some(Insets::all(Space::LG)),
-                width_percent: Some(100.0),
-                ..Style::empty()
-            }),
-        );
-    } else {
-        let mut aisle_cards = Vec::new();
-        for aisle in AisleCategory::ALL {
-            let group: Vec<_> = items.iter().filter(|i| i.aisle == aisle).collect();
-            if !group.is_empty() {
-                aisle_cards.push(aisle_grouped_section(
-                    sig, &items, aisle, &group, &snap.i18n, palette,
-                ));
-            }
-        }
-        let cols = if layout.uses_split_detail { 2 } else { 1 };
-        sections.push(card_grid(aisle_cards, cols, layout.pane_gap));
-    }
-
-    if snap.runtime.is_none()
-        && NativeAdPolicy::should_render_ad(
-            snap.entitlement,
-            AdScreenContext::ShoppingList,
-            NativeAdPlacement::ShoppingListFooter,
-        )
-    {
-        let card = localize_native_ad_card(
-            NativeAdCard::sponsored_sample(NativeAdPlacement::ShoppingListFooter),
-            &snap.i18n,
-        );
-        sections.push(native_ad_card(&card, sig, &snap.i18n, palette));
-    }
-
-    WidgetNode::container(sections).with_style(Style {
-        layout: Some(LayoutMode::Flex(FlexLayout {
-            direction: FlexDirection::Column,
-            cross_align: FlexAlign::Stretch,
-            gap: layout.section_gap,
-            ..FlexLayout::default()
-        })),
-        width_percent: Some(100.0),
-        ..Style::empty()
-    })
-}
-
-fn aisle_grouped_section(
-    sig: Signal<MiseUiState>,
-    all_items: &[ShoppingListItem],
+    fallback: Option<Rc<Vec<ShoppingListItem>>>,
     aisle: AisleCategory,
     group: &[&ShoppingListItem],
-    i18n: &I18nContext,
+    snap: &MiseUiState,
     palette: EditorialPalette,
 ) -> WidgetNode {
+    let i18n = &snap.i18n;
     let header = WidgetNode::container(vec![
         WidgetNode::text(aisle_label(aisle, i18n))
             .with_style(Typography::CAPTION.with_color(palette.ink_secondary)),
@@ -193,14 +38,25 @@ fn aisle_grouped_section(
         .enumerate()
         .map(|(idx, item)| {
             let item_id = item.id;
-            let display_name = item.ingredient_name.clone();
-            let checked = item.checked;
+            let display_name = if item.in_pantry {
+                format!(
+                    "{} · {}",
+                    item.ingredient_name,
+                    i18n.t("shopping-pantry-badge")
+                )
+            } else {
+                item.ingredient_name.clone()
+            };
+            let in_pantry = item.in_pantry;
+            let name = item.ingredient_name.clone();
+            let checked = item.checked || in_pantry;
             let amount_text = format_amounts(&item.amounts, i18n);
             let sources = collect_sources(&item.amounts, i18n);
             let is_last = idx + 1 == count;
-            let fallback_list = all_items.to_vec();
+            let fallback_list = fallback.clone();
 
-            TapBox::node(
+            let row = TapBox::checkbox(
+                checked,
                 move || {
                     let circle_children = if checked {
                         vec![mise_icon_node(MiseIcon::Check, 14.0, palette.timer_tray_fg)]
@@ -297,13 +153,26 @@ fn aisle_grouped_section(
                 },
                 move || {
                     sig.update(|st| {
-                        if st.shopping_list.is_empty() {
-                            st.shopping_list = fallback_list.clone();
+                        if let Some(list) = &fallback_list
+                            && st.shopping_list.is_empty()
+                        {
+                            st.shopping_list = (**list).clone();
                         }
-                        st.toggle_shopping_item(item_id, !checked);
+                        if in_pantry {
+                            st.set_pantry_staple(&name, false, true);
+                        } else if let Some(current) =
+                            st.shopping_list.iter().find(|i| i.id == item_id)
+                        {
+                            st.toggle_shopping_item(item_id, !current.checked);
+                        }
                     });
                 },
-            )
+            );
+            if snap.shopping_options && !item.is_manual {
+                options(row, item, sig, snap, palette)
+            } else {
+                row
+            }
         })
         .collect();
 
@@ -345,7 +214,7 @@ fn format_amounts(entries: &[ShoppingAmountEntry], i18n: &I18nContext) -> String
 fn collect_sources(entries: &[ShoppingAmountEntry], i18n: &I18nContext) -> String {
     let mut names = Vec::new();
     for entry in entries {
-        for src in &entry.source_recipes {
+        for src in entry.merged_aliases.iter().chain(&entry.source_recipes) {
             if !names.contains(src) {
                 names.push(src.clone());
             }
@@ -353,4 +222,77 @@ fn collect_sources(entries: &[ShoppingAmountEntry], i18n: &I18nContext) -> Strin
     }
     let sep = if i18n.is_zh() { "、" } else { ", " };
     names.join(sep)
+}
+
+fn options(
+    row: WidgetNode,
+    item: &ShoppingListItem,
+    sig: Signal<MiseUiState>,
+    snap: &MiseUiState,
+    palette: EditorialPalette,
+) -> WidgetNode {
+    let mut nodes = vec![row];
+    let i18n = &snap.i18n;
+    let pantry = item.in_pantry;
+    let name = item.ingredient_name.clone();
+    if pantry {
+        let name = name.clone();
+        nodes.push(TapPill::chip(
+            i18n.t("shopping-restore"),
+            palette.surface_muted,
+            palette.ink_primary,
+            move || sig.update(|s| s.set_pantry_staple(&name, false, true)),
+        ));
+    }
+    nodes.push(TapPill::chip(
+        i18n.t(if pantry {
+            "shopping-unmark"
+        } else {
+            "shopping-mark"
+        }),
+        palette.surface_muted,
+        palette.ink_primary,
+        move || sig.update(|s| s.set_pantry_staple(&name, !pantry, false)),
+    ));
+    if !item.checked
+        && !pantry
+        && let Some(target) = suggested_purchase_name(&item.ingredient_name)
+        && !snap.shopping_list.iter().any(|other| {
+            !other.is_manual
+                && other.ingredient_name == target
+                && (other.checked || other.in_pantry)
+        })
+    {
+        let name = item.ingredient_name.clone();
+        nodes.push(TapPill::chip(
+            i18n.t_one("shopping-merge-as", "name", target),
+            palette.surface_muted,
+            palette.accent_terracotta,
+            move || sig.update(|s| s.set_shopping_alias(&name, true)),
+        ));
+    }
+    for name in item
+        .amounts
+        .iter()
+        .flat_map(|a| a.merged_aliases.iter().cloned())
+        .collect::<BTreeSet<_>>()
+    {
+        nodes.push(TapPill::chip(
+            i18n.t_one("shopping-unmerge", "name", &name),
+            palette.surface_muted,
+            palette.accent_terracotta,
+            move || sig.update(|s| s.set_shopping_alias(&name, false)),
+        ));
+    }
+    WidgetNode::container(nodes).with_style(Style {
+        layout: Some(LayoutMode::Flex(FlexLayout {
+            direction: FlexDirection::Column,
+            cross_align: FlexAlign::Stretch,
+            gap: Space::XS,
+            ..FlexLayout::default()
+        })),
+        padding: Some(Insets::all(Space::XS)),
+        width_percent: Some(100.0),
+        ..Style::empty()
+    })
 }

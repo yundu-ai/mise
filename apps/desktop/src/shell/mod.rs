@@ -102,7 +102,21 @@ impl DesktopApp {
 }
 
 impl Component for DesktopApp {
-    fn build(&self, _ctx: &mut BuildContext) -> WidgetNode {
+    fn build(&self, ctx: &mut BuildContext) -> WidgetNode {
+        use ironside_core::component::{Event, EventPropagation, Key};
+        let state = self.state;
+        ctx.on_event(move |event| {
+            if let Event::Keyboard(key) = event {
+                if key.key == Key::Escape {
+                    let mut handled = false;
+                    state.update(|s| handled = s.handle_back());
+                    if handled {
+                        return EventPropagation::Stop;
+                    }
+                }
+            }
+            EventPropagation::Continue
+        });
         let snap = self.state.get();
         if snap.storage_failed {
             return WidgetNode::text(snap.i18n.t("store-read-error"));
@@ -226,7 +240,7 @@ impl Component for DesktopApp {
             scroll_viewport,
         ];
         if !snap.tray_timers.is_empty() {
-            workspace_layers.push(views::global_timer_tray(&snap, palette));
+            workspace_layers.push(views::global_timer_tray(self.state, &snap, palette));
         }
 
         let main_workspace = WidgetNode::container(workspace_layers).with_style(Style {

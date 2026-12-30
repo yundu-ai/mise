@@ -118,6 +118,7 @@ pub(super) fn desktop_sidebar(
             palette,
             move || {
                 sig.update(|st| {
+                    st.library_limit = MiseUiState::LIBRARY_BATCH;
                     st.selected_collection_id = None;
                     st.screen = MiseScreen::Library;
                 });
@@ -133,6 +134,7 @@ pub(super) fn desktop_sidebar(
                 palette,
                 move || {
                     sig.update(|st| {
+                        st.library_limit = MiseUiState::LIBRARY_BATCH;
                         st.selected_collection_id = Some(cid);
                         st.screen = MiseScreen::Library;
                     });
@@ -167,7 +169,9 @@ pub(super) fn desktop_sidebar(
         ..Style::empty()
     });
 
-    let pro_card = pro_sidebar_card(sig, snap, palette);
+    let pro_card = snap
+        .commerce_preview()
+        .then(|| pro_sidebar_card(sig, snap, palette));
 
     let theme_icon = match snap.appearance {
         ThemeAppearance::Light => MiseIcon::Moon,
@@ -208,17 +212,18 @@ pub(super) fn desktop_sidebar(
         ..Style::empty()
     });
 
-    let footer = WidgetNode::container(vec![pro_card, utility_bar]).with_style(Style {
-        layout: Some(LayoutMode::Flex(FlexLayout {
-            direction: FlexDirection::Column,
-            cross_align: FlexAlign::Stretch,
-            gap: Space::SM,
-            ..FlexLayout::default()
-        })),
-        width_percent: Some(100.0),
-        flex_shrink: Some(0.0),
-        ..Style::empty()
-    });
+    let footer = WidgetNode::container(pro_card.into_iter().chain([utility_bar]).collect())
+        .with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Column,
+                cross_align: FlexAlign::Stretch,
+                gap: Space::SM,
+                ..FlexLayout::default()
+            })),
+            width_percent: Some(100.0),
+            flex_shrink: Some(0.0),
+            ..Style::empty()
+        });
 
     WidgetNode::container(vec![upper_scroll, footer])
         .with_style(Style {

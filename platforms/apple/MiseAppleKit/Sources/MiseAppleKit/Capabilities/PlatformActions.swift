@@ -63,6 +63,23 @@ public final class PlatformActions {
 
     public func handle(_ request: [String: Any]) {
         switch request["action"] as? String {
+        case "cloud_sync":
+            Task {
+                guard let raw = request["batch"] as? String,
+                      let batch = try? JSONDecoder().decode(CloudBatch.self, from: Data(raw.utf8)),
+                      let identifier = Bundle.main.object(forInfoDictionaryKey: "MiseCloudContainer") as? String,
+                      identifier.hasPrefix("iCloud.") else {
+                    send(["event": "cloud-sync", "ok": false])
+                    return
+                }
+                do {
+                    let transport = CloudKitSyncTransport(containerIdentifier: identifier)
+                    let receipt = try await transport.exchange(batch)
+                    emit(String(decoding: try JSONEncoder().encode(receipt), as: UTF8.self))
+                } catch {
+                    send(["event": "cloud-sync", "ok": false])
+                }
+            }
         case "catalog":
             if observer == nil {
                 observer = Task { [weak self] in
@@ -97,7 +114,14 @@ public final class PlatformActions {
                   !items.isEmpty else { send(["event": "reminders", "ok": false]); return }
             capabilities.exportShoppingListToReminders(listTitle: title, items: items) { result in
                 DispatchQueue.main.async {
-                    self.send(["event": "reminders", "ok": (try? result.get()) == items.count])
+                    switch result {
+                    case .success(let count):
+                        self.send(["event": "reminders", "ok": count == items.count])
+                    case .failure(let error):
+                        let failure = error as NSError
+                        let denied = failure.domain == "com.mise.reminders" && failure.code == 1
+                        self.send(["event": "reminders", "ok": false, "denied": denied])
+                    }
                 }
             }
         case "keep_awake":
@@ -114,7 +138,8 @@ public final class PlatformActions {
         case "share":
             if let text = request["text"] as? String {
                 NSPasteboard.general.clearContents()
-                if NSPasteboard.general.setString(text, forType: .string) { send(["event": "copied"]) }
+                let copied = NSPasteboard.general.setString(text, forType: .string)
+                send(["event": copied ? "copied" : "share-error"])
             }
         #endif
         default: break

@@ -65,19 +65,31 @@ public final class MiseAppleCapabilities {
             let center = UNUserNotificationCenter.current()
             let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) == true
             guard self.pendingAuthorizations[timerId] == token else { return }
-            self.pendingAuthorizations.removeValue(forKey: timerId)
+            defer {
+                if self.pendingAuthorizations[timerId] == token {
+                    self.pendingAuthorizations.removeValue(forKey: timerId)
+                }
+            }
             guard granted else { onFailure(); return }
             let remaining = ContinuousClock.now.duration(to: deadline).components
             let seconds = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
             guard seconds > 0 else { return }
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false)
             let request = UNNotificationRequest(identifier: "mise.timer.\(timerId)", content: content, trigger: trigger)
-            do { try await center.add(request) } catch { onFailure() }
+            do {
+                try await center.add(request)
+                if self.pendingAuthorizations[timerId] == nil {
+                    center.removePendingNotificationRequests(withIdentifiers: [request.identifier])
+                }
+            } catch {
+                if self.pendingAuthorizations[timerId] == token { onFailure() }
+            }
         }
     }
 
     @MainActor public func cancelTimerNotification(timerId: String) {
         pendingAuthorizations.removeValue(forKey: timerId)
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["mise.timer.\(timerId)"])
         UNUserNotificationCenter.current().removePendingNotificationRequests(
             withIdentifiers: ["mise.timer.\(timerId)"]
         )

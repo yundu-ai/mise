@@ -103,17 +103,13 @@ pub fn library_feed(
     if visible.is_empty() {
         sections.push(empty_library_card(sig, &snap.i18n, palette));
     } else {
-        let show_ad = snap.runtime.is_none()
+        let show_ad = snap.commerce_preview()
             && NativeAdPolicy::should_render_ad(
                 snap.entitlement,
                 AdScreenContext::Library,
                 NativeAdPlacement::RecipeFeed,
             );
-        let limit = if layout.is_compact() {
-            snap.library_limit
-        } else {
-            visible.len()
-        };
+        let limit = snap.library_limit;
         let cards: Vec<WidgetNode> = visible
             .iter()
             .take(limit)
@@ -198,12 +194,21 @@ pub fn library_master_detail_view(
     if visible.is_empty() {
         master_children.push(empty_library_card(sig, &snap.i18n, palette));
     } else {
-        for recipe in &visible {
+        for recipe in visible.iter().take(snap.library_limit) {
             let selected = snap.selected_recipe_id == Some(recipe.id);
             master_children.push(compact_master_row(
                 sig, recipe, selected, &snap.i18n, palette,
             ));
         }
+    }
+
+    if visible.len() > snap.library_limit {
+        master_children.push(filter_chip(
+            snap.i18n.t("library-more"),
+            false,
+            palette,
+            move || sig.update(|st| st.library_limit += MiseUiState::LIBRARY_BATCH),
+        ));
     }
 
     if snap.developer_mode_visible() {

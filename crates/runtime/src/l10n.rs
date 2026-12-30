@@ -19,11 +19,47 @@ pub fn aisle_label(aisle: AisleCategory, i18n: &I18nContext) -> String {
 
 /// Formats one shopping amount entry in the active locale without converting measurement units.
 pub fn format_amount_compact(entry: &ShoppingAmountEntry, i18n: &I18nContext) -> String {
-    let raw = entry.display_compact();
-    if raw.is_empty() {
-        i18n.t("shopping-note-to-taste")
+    format_ingredient_amount(
+        entry.quantity,
+        entry.unit.as_deref(),
+        entry.note.as_deref(),
+        i18n,
+    )
+}
+
+/// Ingredient lines and shopping amounts share precision, units and missing-value handling.
+pub fn format_ingredient_amount(
+    quantity: Option<f64>,
+    unit: Option<&str>,
+    note: Option<&str>,
+    i18n: &I18nContext,
+) -> String {
+    let note = note.unwrap_or_default().trim();
+    let amount = match quantity {
+        Some(q) => {
+            let number = if q > 0.0 && q < 0.000001 {
+                q.to_string()
+            } else {
+                mise_i18n::format_decimal(q, 6, i18n.locale())
+            };
+            format!("{number}{}", unit.unwrap_or_default())
+        }
+        None if mise_core::ingredient::is_qualitative_amount(note) => return note.to_string(),
+        None => i18n.t("ingredient-unknown-quantity"),
+    };
+    if note.is_empty() {
+        amount
     } else {
-        raw
+        format!("{amount} · {note}")
+    }
+}
+
+fn export_amount(entry: &ShoppingAmountEntry, i18n: &I18nContext) -> String {
+    let amount = format_amount_compact(entry, i18n);
+    if entry.source_recipes.is_empty() {
+        amount
+    } else {
+        format!("{} · {}", amount, entry.source_recipes.join(" / "))
     }
 }
 
@@ -44,7 +80,7 @@ pub fn format_shopping_list_text_l10n(items: &[ShoppingListItem], i18n: &I18nCon
             let amount_str = item
                 .amounts
                 .iter()
-                .map(|a| format_amount_compact(a, i18n))
+                .map(|a| export_amount(a, i18n))
                 .collect::<Vec<_>>()
                 .join(" + ");
             let mut args = FluentArgs::new();
@@ -69,7 +105,7 @@ pub fn shopping_list_reminder_items_l10n(
             let amount_str = item
                 .amounts
                 .iter()
-                .map(|a| format_amount_compact(a, i18n))
+                .map(|a| export_amount(a, i18n))
                 .collect::<Vec<_>>()
                 .join(" + ");
             let mut args = FluentArgs::new();

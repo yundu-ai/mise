@@ -42,7 +42,7 @@ impl Component for TestFeatureHost {
         );
         let mut children = vec![body];
         if !snap.tray_timers.is_empty() && snap.screen != MiseScreen::Cooking {
-            children.push(views::global_timer_tray(&snap, palette));
+            children.push(views::global_timer_tray(self.state, &snap, palette));
         }
         WidgetNode::container(children)
     }
@@ -137,7 +137,7 @@ fn feature_views_render_native_form_and_persistent_timer_tray() {
     let tree = runtime.widget_tree().expect("mounted widget tree");
 
     assert_eq!(count_native_placeholders(tree), 7);
-    assert!(contains_text(tree, "Broil salmon 07:00"));
+    assert!(contains_text(tree, "07:00 · Broil salmon"));
 
     sig.update(|s| {
         s.appearance = ThemeAppearance::WarmCharcoalDark;
@@ -394,3 +394,5 @@ fn starter_pack_persistent_recipes_always_resolve_builtin_cover_images() {
         );
     }
 }
+
+mod household;

@@ -6,7 +6,7 @@ use mise_i18n::I18nContext;
 
 use crate::controls::{TapBox, card_border};
 use crate::state::MiseUiState;
-use crate::theme::{EditorialPalette, Radius, Space, Typography};
+use crate::theme::{ControlSize, EditorialPalette, Radius, Space, Typography};
 
 pub(super) fn compact_servings_stepper(
     sig: Signal<MiseUiState>,
@@ -14,10 +14,10 @@ pub(super) fn compact_servings_stepper(
     i18n: &I18nContext,
     palette: EditorialPalette,
 ) -> WidgetNode {
-    let minus = stepper_btn("−", palette, move || {
+    let minus = stepper_btn(i18n.t("servings-decrease"), "−", palette, move || {
         sig.update(|st| st.detail_servings = (st.detail_servings - 1.0).max(0.5));
     });
-    let plus = stepper_btn("＋", palette, move || {
+    let plus = stepper_btn(i18n.t("servings-increase"), "＋", palette, move || {
         sig.update(|st| st.detail_servings = (st.detail_servings + 1.0).min(48.0));
     });
     let mut args = mise_i18n::FluentArgs::new();
@@ -40,9 +40,15 @@ pub(super) fn compact_servings_stepper(
     })
 }
 
-fn stepper_btn(label: &str, palette: EditorialPalette, on_tap: impl Fn() + 'static) -> WidgetNode {
+fn stepper_btn(
+    accessible: String,
+    label: &str,
+    palette: EditorialPalette,
+    on_tap: impl Fn() + 'static,
+) -> WidgetNode {
     let label = label.to_string();
-    TapBox::node(
+    TapBox::labeled(
+        accessible,
         move || {
             WidgetNode::text(label.clone())
                 .with_style(Typography::TITLE_SM.with_color(palette.ink_primary))
@@ -56,8 +62,8 @@ fn stepper_btn(label: &str, palette: EditorialPalette, on_tap: impl Fn() + 'stat
             })),
             background_color: Some(palette.surface_muted),
             corner_radius: Some(Radius::PILL),
-            width: Some(Space::XL),
-            height: Some(Space::XL),
+            width: Some(ControlSize::TOUCH_MIN_HEIGHT),
+            height: Some(ControlSize::TOUCH_MIN_HEIGHT),
             ..Style::empty()
         },
         on_tap,

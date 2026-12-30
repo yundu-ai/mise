@@ -14,6 +14,18 @@ impl MiseUiState {
         s
     }
 
+    pub fn share_copy(&mut self) {
+        let requested = self
+            .runtime
+            .as_ref()
+            .is_some_and(|rt| rt.share_shopping_list());
+        self.status_banner = Some(self.i18n.t(if requested {
+            "share-pending"
+        } else {
+            "share-error"
+        }));
+    }
+
     pub fn export_reminders(&mut self) {
         if self.export_pending {
             return;
@@ -28,11 +40,93 @@ impl MiseUiState {
         }
     }
 
+    pub fn exit_cooking(&mut self) {
+        if let Some(rt) = self.runtime.clone() {
+            if let Some(id) = self.cooking_id
+                && !self
+                    .tray_timers
+                    .iter()
+                    .any(|timer| timer.session_id == Some(id))
+                && !self.apply(rt.close_cooking(id, true))
+            {
+                return;
+            }
+            rt.set_screen_keep_awake(false);
+        }
+        self.cooking_id = None;
+        self.screen = MiseScreen::RecipeDetail;
+    }
+
+    pub fn open_timer(&mut self, id: mise_core::CookingTimerId) {
+        let Some(timer) = self.tray_timers.iter().find(|t| t.id == id) else {
+            return;
+        };
+        let Some(session) = self
+            .active_sessions
+            .iter()
+            .find(|s| Some(s.id) == timer.session_id)
+            .cloned()
+        else {
+            return;
+        };
+        let step = timer.step_id;
+        if !self.recipes.iter().any(|r| r.id == session.recipe_id) {
+            return;
+        }
+        if let Some(rt) = self.runtime.clone() {
+            if !self.apply(rt.switch_cooking(session.id)) {
+                return;
+            }
+            rt.set_screen_keep_awake(self.edit_form.keep_awake);
+        }
+        self.select_recipe(session.recipe_id);
+        self.cooking_id = Some(session.id);
+        self.detail_servings = session.target_servings;
+        self.active_cook_step = self
+            .selected_recipe()
+            .and_then(|r| r.steps.iter().position(|s| Some(s.id) == step))
+            .unwrap_or(0);
+        self.screen = MiseScreen::Cooking;
+    }
+
+    pub fn cancel_timer(&mut self, id: mise_core::CookingTimerId) {
+        if let Some(rt) = self.runtime.clone() {
+            if !rt.control_timer(id, "cancel", None).applied {
+                self.status_banner = Some(self.i18n.t("write-failed-retry"));
+                return;
+            }
+            self.tray_timers = rt.visible_timers();
+        } else {
+            self.tray_timers.retain(|t| t.id != id);
+        }
+    }
+
     pub fn platform_event(&mut self, event: &Value) {
         let key = match event["event"].as_str() {
+            Some("timer-open") => {
+                if let Ok(id) = serde_json::from_value(event["timer_id"].clone()) {
+                    self.open_timer(id);
+                }
+                return;
+            }
             Some("pair-code") => {
                 self.qr = event["image"].as_u64().map(ironside_core::scene::ImageId);
                 "pair-wait"
+            }
+            Some("cloud-sync") => {
+                let Some(seq) = self.cloud_pending.take() else {
+                    return;
+                };
+                if self
+                    .runtime
+                    .as_ref()
+                    .is_some_and(|rt| rt.finish_cloud_sync(seq, event))
+                {
+                    self.sync_from_runtime();
+                    "cloud-done"
+                } else {
+                    "cloud-failed"
+                }
             }
             Some("paired") => {
                 self.qr = None;
@@ -83,12 +177,16 @@ impl MiseUiState {
             }
             Some("reminders") => {
                 self.export_pending = false;
-                if event["ok"] == true {
+                if event["denied"] == true {
+                    "export-denied"
+                } else if event["ok"] == true {
                     "export-done"
                 } else {
                     "export-failed"
                 }
             }
+            Some("share-cancelled") => "share-cancelled",
+            Some("share-handed-off") => "share-handed-off",
             Some("share-error") => "share-error",
             Some("copied") => "share-copied",
             Some("notification-error") => "notification-error",

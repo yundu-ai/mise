@@ -233,6 +233,12 @@ impl MiseStore {
         Ok(())
     }
 
+    pub fn sync_outbox_count(&self) -> Result<usize, MiseError> {
+        self.conn()
+            .query_row("SELECT COUNT(*) FROM sync_outbox", [], |row| row.get(0))
+            .map_err(storage_err)
+    }
+
     /// Peeks pending local outbox deltas (`(seq, SyncFieldOp)`) for external async transports
     /// (e.g. Swift `CloudKitSyncTransport`) without clearing them until acknowledged.
     pub fn peek_sync_outbox(&self) -> Result<Vec<(i64, SyncFieldOp)>, MiseError> {

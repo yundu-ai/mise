@@ -20,6 +20,7 @@ interface MiseNativeBridge extends IronsideNativeModule {
   miseSetViewportWidth(logicalWidth: number): number;
   misePoll(): string;
   miseEvent(raw: string): number;
+  miseBack(): number;
   miseTick(dtMs: number): number;
   miseSetPreferredLocales(localesCsv: string): number;
 }
@@ -91,6 +92,7 @@ interface IronsidePreviewViewport {
 
 @Component
 export struct IronsidePage {
+  registerBack?: (handler: () => boolean) => void;
   private xComponentController: XComponentController = new XComponentController();
   private imeController: inputMethod.InputMethodController = inputMethod.getController();
   private osCapabilities: IronsideOsCapabilitiesBridge = new IronsideOsCapabilitiesBridge();
@@ -148,6 +150,11 @@ export struct IronsidePage {
     this.createAppWithFallback();
     this.applySafeAreaFromStorage();
     this.syncColorScheme();
+    this.registerBack?.((): boolean => {
+      if (!this.alive || ironsideNative.miseBack() !== 1) return false;
+      this.syncAndRenderWithBridges();
+      return true;
+    });
     this.startMiseTickLoop();
     this.registerImeListeners();
     // N-API bridge delivers worker wakeups via `napi_call_threadsafe_function(..., napi_tsfn_nonblocking)`.
@@ -179,6 +186,7 @@ export struct IronsidePage {
   }
 
   aboutToDisappear(): void {
+    this.registerBack?.((): boolean => false);
     this.alive = false;
     this.previewDisconnectHandler?.();
     this.stopAnimationTickLoop();

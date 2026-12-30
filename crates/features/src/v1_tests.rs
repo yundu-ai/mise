@@ -92,3 +92,59 @@ fn inbox_capture_validates_empty_and_submits_draft() {
     assert_eq!(state.screen, MiseScreen::DraftReview);
     assert!(state.inbox_draft_input.is_empty());
 }
+
+#[test]
+fn persistent_kitchen_never_offers_promotions_or_checkout() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state =
+        MiseUiState::open_persistent(dir.path(), 390., crate::ThemeAppearance::Light).unwrap();
+    let mut bridge = NoopPlatformBridge {
+        enable_sample_ads: true,
+        ..Default::default()
+    };
+    for screen in MiseScreen::ALL
+        .into_iter()
+        .filter(|s| *s != MiseScreen::Paywall)
+    {
+        state.navigate(screen, &mut bridge);
+        for placement in [
+            NativeAdPlacement::RecipeFeed,
+            NativeAdPlacement::ShoppingListFooter,
+            NativeAdPlacement::CookLogTimeline,
+            NativeAdPlacement::AiQuotaExhausted,
+        ] {
+            assert!(state.visible_native_ad(placement, &bridge).is_none());
+        }
+        state.navigate(MiseScreen::Paywall, &mut bridge);
+        assert_eq!(state.screen, screen);
+    }
+}
+
+#[test]
+fn library_search_and_selection_do_not_require_loading_unrelated_steps() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state =
+        MiseUiState::open_persistent(dir.path(), 390., crate::ThemeAppearance::Light).unwrap();
+    let all = state.runtime.as_ref().unwrap().snapshot().recipes;
+    let last = all.last().unwrap();
+    assert!(!last.steps.is_empty());
+    let query = last.ingredients[0].name.to_lowercase();
+    state.set_search_query(&query);
+    assert!(state.library_recipes().iter().any(|r| r.id == last.id));
+    assert!(
+        state
+            .recipes
+            .iter()
+            .filter(|r| r.id != state.selected_recipe_id.unwrap())
+            .all(|r| r.steps.is_empty())
+    );
+    state.select_recipe(last.id);
+    assert_eq!(state.selected_recipe(), Some(last));
+    assert!(!state.edit_form.steps.is_empty());
+    state.sync_from_runtime();
+    assert_eq!(state.selected_recipe(), Some(last));
+    state.set_search_query("no-match-2449");
+    assert!(state.library_recipes().is_empty());
+    state.set_search_query("");
+    assert_eq!(state.library_recipes().len(), all.len());
+}

@@ -4,17 +4,14 @@ use std::env;
 
 use ironside_core::agent::DispatchOutcome;
 use mise_core::{
-    CookSessionId, CookStepId, CookingTimer, CookingTimerId, InboxSourceKind, KitchenProfile,
-    MealSlot, RecipeDraftId, RecipeId, ScheduledNotification, ShoppingListItemId, Visibility,
+    InboxSourceKind, KitchenProfile, MealSlot, RecipeDraftId, RecipeId, ShoppingListItemId,
+    Visibility,
 };
 use mise_i18n::FluentArgs;
 use serde_json::{Value, json};
 
 use super::{CommandReceipt, MiseRuntime};
-use crate::l10n::{
-    format_shopping_list_text_l10n, format_timer_notification_title,
-    shopping_list_reminder_items_l10n,
-};
+use crate::l10n::{format_shopping_list_text_l10n, shopping_list_reminder_items_l10n};
 
 impl MiseRuntime {
     pub fn save_kitchen_profile(&self, profile: &KitchenProfile) -> CommandReceipt {
@@ -156,6 +153,32 @@ impl MiseRuntime {
         )
     }
 
+    pub fn shopping_items(&self) -> Result<Vec<mise_core::ShoppingListItem>, String> {
+        self.kernel
+            .lock()
+            .map_err(|e| e.to_string())?
+            .app()
+            .store()
+            .list_shopping_items()
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn set_shopping_alias(&self, name: &str, merge: bool) -> CommandReceipt {
+        self.dispatch_silent(
+            "mise.set_shopping_alias",
+            json!({"ingredient_name":name,"merge":merge}),
+            "Shopping alias",
+        )
+    }
+
+    pub fn set_pantry_staple(&self, name: &str, in_pantry: bool, once: bool) -> CommandReceipt {
+        self.dispatch_silent(
+            "mise.mark_pantry_staple",
+            json!({"ingredient_name":name,"in_pantry":in_pantry,"once":once}),
+            "Pantry staple",
+        )
+    }
+
     pub fn generate_shopping_list(&self) -> CommandReceipt {
         self.dispatch_silent("mise.generate_shopping_list", json!({}), "Shopping list")
     }
@@ -173,8 +196,10 @@ impl MiseRuntime {
     }
 
     pub fn share_shopping_list(&self) -> bool {
-        let text =
-            format_shopping_list_text_l10n(&self.snapshot().shopping_list, &self.i18n_context());
+        let Ok(items) = self.shopping_items() else {
+            return false;
+        };
+        let text = format_shopping_list_text_l10n(&items, &self.i18n_context());
         !text.trim().is_empty()
             && self
                 .capabilities
@@ -184,7 +209,9 @@ impl MiseRuntime {
 
     pub fn export_shopping_list_to_reminders(&self, list_title: &str) -> CommandReceipt {
         let i18n = self.i18n_context();
-        let items = self.snapshot().shopping_list;
+        let Ok(items) = self.shopping_items() else {
+            return CommandReceipt::failed(i18n.t("export-failed"));
+        };
         let text = format_shopping_list_text_l10n(&items, &i18n);
         let reminders = shopping_list_reminder_items_l10n(&items, &i18n);
         let effective_title = if list_title.trim().is_empty() {
@@ -204,122 +231,6 @@ impl MiseRuntime {
         args.set("count", text.chars().count() as i64);
         let out = json!({ "text": text, "reminders": reminders });
         CommandReceipt::applied(i18n.t_args("shopping-export-ready", &args), Some(out))
-    }
-
-    pub fn start_cook_session(
-        &self,
-        recipe_id: RecipeId,
-        target_servings: f64,
-        keep_awake: bool,
-    ) -> CommandReceipt {
-        let receipt = self.dispatch_silent(
-            "mise.start_cook_session",
-            json!({
-                "recipe_id": recipe_id.to_string(),
-                "target_servings": target_servings.max(0.5),
-            }),
-            "Start cooking",
-        );
-        if receipt.applied {
-            self.set_screen_keep_awake(keep_awake);
-        }
-        receipt
-    }
-
-    pub fn finish_cooking(&self, id: CookSessionId) -> CommandReceipt {
-        let receipt = self.dispatch_silent(
-            "mise.finish_cook_session",
-            json!({"session_id":id}),
-            "Finish cooking",
-        );
-        if receipt.applied {
-            self.set_screen_keep_awake(false);
-        }
-        receipt
-    }
-    pub fn visible_timers(&self) -> Vec<CookingTimer> {
-        self.kernel
-            .lock()
-            .map(|k| {
-                k.app()
-                    .timers()
-                    .values()
-                    .filter(|t| t.is_visible_in_tray())
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    pub fn start_timer(
-        &self,
-        label: &str,
-        duration_secs: u32,
-        session_id: Option<CookSessionId>,
-        step_id: Option<CookStepId>,
-    ) -> CommandReceipt {
-        let params = json!({
-            "label": label,
-            "duration_secs": duration_secs.max(1),
-            "session_id": session_id.map(|id| id.to_string()),
-            "step_id": step_id.map(|id| id.to_string()),
-        });
-        let receipt = self.dispatch_silent("mise.start_timer", params, "Timer start");
-        if let Some(timer) = receipt
-            .output
-            .as_ref()
-            .and_then(|o| o.get("timer"))
-            .and_then(|v| serde_json::from_value::<CookingTimer>(v.clone()).ok())
-        {
-            let i18n = self.i18n_context();
-            let title = format_timer_notification_title(&timer.label, &i18n);
-            if let Ok(mut cap) = self.capabilities.lock() {
-                let _ = cap.schedule_timer_notification(ScheduledNotification {
-                    timer_id: timer.id,
-                    title,
-                    fire_after_secs: timer.remaining_ms / 1_000,
-                });
-            }
-        }
-        receipt
-    }
-
-    pub fn control_timer(
-        &self,
-        timer_id: CookingTimerId,
-        command: &str,
-        delta_secs: Option<i64>,
-    ) -> CommandReceipt {
-        let mut params = json!({ "timer_id": timer_id.to_string(), "command": command });
-        if let Some(delta) = delta_secs {
-            params["delta_secs"] = json!(delta);
-        }
-        let receipt = self.dispatch_silent("mise.control_timer", params, "Timer control");
-        if receipt.applied && matches!(command, "pause" | "cancel") {
-            if let Ok(mut cap) = self.capabilities.lock() {
-                cap.cancel_timer_notification(timer_id);
-            }
-        }
-        receipt
-    }
-
-    /// Advances active kernel timers by `elapsed_ms`. Returns `true` when any visible timer changed.
-    pub fn tick_timers(&self, elapsed_ms: u64) -> bool {
-        if elapsed_ms == 0 {
-            return false;
-        }
-        let has_running = self
-            .kernel
-            .lock()
-            .ok()
-            .is_some_and(|k| k.app().timers().values().any(|t| t.remaining_ms > 0));
-        if !has_running {
-            return false;
-        }
-        matches!(
-            self.dispatch_human("mise.tick_timers", json!({ "elapsed_ms": elapsed_ms })),
-            Ok(DispatchOutcome::Applied(_))
-        )
     }
 
     pub fn accept_draft(&self, draft_id: RecipeDraftId) -> CommandReceipt {
@@ -445,7 +356,12 @@ impl MiseRuntime {
         }
     }
 
-    fn dispatch_silent(&self, action: &str, params: Value, label: &str) -> CommandReceipt {
+    pub(super) fn dispatch_silent(
+        &self,
+        action: &str,
+        params: Value,
+        label: &str,
+    ) -> CommandReceipt {
         match self.dispatch_human(action, params) {
             Ok(DispatchOutcome::Applied(out)) => CommandReceipt::silent(Some(out.output)),
             Ok(other) => CommandReceipt::failed(format!("{label} deferred: {other:?}")),

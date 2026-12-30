@@ -136,7 +136,17 @@ fn handle_submit(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
 
     // Fallback path: delegate unstructured text / OCR to pluggable AiProvider -> RecipeDraft.
     let profile = app.kitchen_profile();
-    if app.ai_provider.is_none() {
+    let first = raw_payload.trim();
+    let bare_url = !first.contains(char::is_whitespace)
+        && ["https://", "http://"].iter().any(|scheme| {
+            first
+                .get(..scheme.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(scheme))
+        });
+    if bare_url && item.source_url.is_none() {
+        item.source_url = Some(first.to_owned());
+    }
+    if app.ai_provider.is_none() || bare_url {
         let title = raw_payload
             .lines()
             .map(str::trim)
@@ -287,11 +297,19 @@ fn stage(
     item: &mut RecipeInboxItem,
     draft: &RecipeDraft,
 ) -> Result<(), ActionError> {
-    item.status = InboxStatus::Parsed { draft_id: draft.id };
+    item.status = if draft.proposed_by == "recipe-inbox:manual" {
+        InboxStatus::SourceSaved { draft_id: draft.id }
+    } else {
+        InboxStatus::Parsed { draft_id: draft.id }
+    };
     let data = serde_json::to_string(draft).map_err(|e| super::invalid(e.to_string()))?;
     app.store
         .atomic(|| {
             app.store.upsert_inbox_item(item)?;
+            app.store.set_app_meta(
+                &format!("inbox-source/{}", draft.proposed_recipe.id),
+                &item.id.to_string(),
+            )?;
             app.store
                 .set_app_meta(&format!("draft/{}", draft.id), &data)
         })

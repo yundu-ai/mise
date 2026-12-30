@@ -60,7 +60,6 @@ static EVENTS: OnceLock<Box<dyn Fn(Value) + Send + Sync>> = OnceLock::new();
 pub fn connect(registry: BitmapTextureRegistry, callback: impl Fn(Value) + Send + Sync + 'static) {
     let _ = TEXTURES.set(registry);
     let _ = EVENTS.set(Box::new(callback));
-    send(json!({"action":"catalog"}));
 }
 
 #[allow(unsafe_code)]
@@ -110,6 +109,14 @@ impl PlatformCapabilities for MacOsPlatformCapabilities {
     fn cancel_timer_notification(&mut self, id: CookingTimerId) {
         send(json!({"action":"timer_cancel","timer_id":id}));
     }
+    fn request_cloud_sync(&mut self, batch: &str) -> bool {
+        if EVENTS.get().is_none() {
+            return false;
+        }
+        send(json!({"action":"cloud_sync","batch":batch}));
+        true
+    }
+
     fn request_pairing(&mut self) -> bool {
         if EVENTS.get().is_none() {
             return false;

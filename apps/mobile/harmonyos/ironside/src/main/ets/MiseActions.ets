@@ -20,6 +20,7 @@ export async function dispatchMiseAction(context: common.UIAbilityContext, raw: 
           utd: uniformTypeDescriptor.UniformDataType.PLAIN_TEXT, content: request.text
         });
         await new systemShare.ShareController(data).show(context, {});
+        emit('{"event":"share-handed-off"}');
         break;
       }
       case 'scan': {

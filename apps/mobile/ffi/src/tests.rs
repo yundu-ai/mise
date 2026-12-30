@@ -62,3 +62,33 @@ fn idle_ticks_never_count_against_the_first_timer_and_background_elapsed_is_kept
     assert_eq!(super::accumulate_tick(&mut ms, true, 250), Some(1000));
     assert_eq!(super::accumulate_tick(&mut ms, true, 61000), Some(61000));
 }
+
+#[test]
+fn back_before_onboarding_preserves_draft_and_search_across_tabs() {
+    use crate::{UI_HANDLES, UiThreadHandles, host_actions::mise_mobile_handle_back};
+    use mise_features::{MiseScreen, MiseUiState, ThemeAppearance};
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = MiseUiState::open_persistent(dir.path(), 390., ThemeAppearance::Light).unwrap();
+    s.set_search_query("米饭");
+    s.submit_inbox_capture("青菜\n盐少许");
+    let draft = s.pending_drafts[0].id;
+    s.review(draft);
+    s.edit_form.steps = "分两次翻炒".into();
+    let state = ironside_reactivity::Signal::new(s);
+    UI_HANDLES.with(|slot| {
+        slot.replace(Some(UiThreadHandles {
+            state,
+            timer_accum_ms: 0,
+            covers: Default::default(),
+        }))
+    });
+    assert!(mise_mobile_handle_back());
+    assert_eq!(state.get_untracked().screen, MiseScreen::DraftReview);
+    assert!(mise_mobile_handle_back());
+    assert_eq!(state.get_untracked().screen, MiseScreen::InboxSync);
+    assert!(!mise_mobile_handle_back());
+    state.update(|s| s.review(draft));
+    assert_eq!(state.get_untracked().edit_form.steps, "分两次翻炒");
+    assert_eq!(state.get_untracked().search_query, "米饭");
+    UI_HANDLES.with(|slot| slot.take());
+}

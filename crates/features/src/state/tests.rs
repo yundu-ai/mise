@@ -202,3 +202,163 @@ fn native_requests_wait_for_real_results() {
     s.platform_event(&json!({"event":"entitlement","pro":false}));
     assert!(!s.entitlement.is_pro());
 }
+
+#[test]
+fn sharing_a_copy_preserves_sources_and_waits_for_system_confirmation() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let recipe = s.recipes[0].clone();
+    assert!(s.add_meal_plan(&local_day(0), MealSlot::Dinner, recipe.id, 2.));
+    let items = s.shopping_list.clone();
+    let text = mise_runtime::format_shopping_list_text_l10n(&items, &s.i18n);
+    assert!(text.contains(&recipe.title));
+    let reminders = mise_runtime::shopping_list_reminder_items_l10n(&items, &s.i18n);
+    assert!(reminders.iter().all(|line| line.contains(&recipe.title)));
+    for key in ["share-cancelled", "share-error", "share-handed-off"] {
+        s.platform_event(&json!({"event":key}));
+        assert_eq!(s.status_banner, Some(s.i18n.t(key)));
+        assert_eq!(open(&dir).shopping_list, items);
+    }
+}
+
+#[test]
+fn timer_response_returns_to_its_step_and_only_completion_logs_a_meal() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let first = s
+        .runtime
+        .as_ref()
+        .unwrap()
+        .snapshot()
+        .recipes
+        .into_iter()
+        .find(|r| r.steps.len() > 1)
+        .unwrap();
+    let second = s.recipes.iter().find(|r| r.id != first.id).unwrap().id;
+    let logs = || {
+        open(&dir)
+            .runtime
+            .unwrap()
+            .kernel_handle()
+            .lock()
+            .unwrap()
+            .app()
+            .store()
+            .list_cook_logs(first.id)
+            .unwrap()
+    };
+    s.start_cooking(first.id, 3.);
+    s.active_cook_step = 1;
+    s.start_step_timer("A", 15);
+    let timer = s.tray_timers[0].clone();
+    assert_eq!(timer.step_id, Some(first.steps[1].id));
+    s.start_cooking(second, 2.);
+    s.start_step_timer("B", 40);
+    assert!(logs().is_empty());
+    s.tick_timers(16000);
+    s.platform_event(&json!({"event":"timer-open","timer_id":timer.id}));
+    assert_eq!(s.cooking_id, timer.session_id);
+    assert_eq!(s.selected_recipe_id, Some(first.id));
+    assert_eq!(s.detail_servings, 3.);
+    assert_eq!(s.active_cook_step, 1);
+    assert!(logs().is_empty());
+    s.finish_cooking();
+    s.finish_cooking();
+    assert_eq!(logs().len(), 1);
+    assert_eq!(s.tray_timers.len(), 1);
+    assert_eq!(s.tray_timers[0].label, "B");
+}
+
+#[test]
+fn leaving_cooking_does_not_log_and_cancel_keeps_the_other_timer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let id = s.recipes[0].id;
+    s.start_cooking(id, 2.);
+    s.exit_cooking();
+    assert!(s.active_sessions.is_empty());
+    assert!(
+        open(&dir)
+            .runtime
+            .unwrap()
+            .kernel_handle()
+            .lock()
+            .unwrap()
+            .app()
+            .store()
+            .list_cook_logs(id)
+            .unwrap()
+            .is_empty()
+    );
+    s.start_cooking(id, 2.);
+    s.start_step_timer("A", 60);
+    let a = s.tray_timers[0].id;
+    s.start_step_timer("B", 120);
+    s.cancel_timer(a);
+    assert_eq!(s.tray_timers.len(), 1);
+    s.platform_event(&json!({"event":"notification-error"}));
+    assert_eq!(s.status_banner, Some(s.i18n.t("notification-error")));
+    s.tick_timers(61000);
+    assert_eq!(s.tray_timers[0].remaining_ms, 59000);
+    s.exit_cooking();
+    s.open_timer(s.tray_timers[0].id);
+    assert_eq!(s.screen, MiseScreen::Cooking);
+}
+
+#[test]
+fn offline_shopping_recovers_from_a_failed_write_and_keeps_other_checks() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    assert!(s.add_meal_plan(&local_day(0), MealSlot::Dinner, s.recipes[0].id, 2.));
+    let first = s.shopping_list[0].id;
+    let next = s.shopping_list[1].id;
+    s.toggle_shopping_item(first, true);
+    s.toggle_shopping_item(mise_core::ShoppingListItemId::new(), true);
+    assert!(s.status_banner.is_some());
+    s.toggle_shopping_item(next, true);
+    assert_eq!(s.status_banner, None);
+    s.toggle_shopping_item(next, false);
+    drop(s);
+    let s = open(&dir);
+    assert_eq!(s.shopping_list.iter().filter(|i| i.checked).count(), 1);
+    assert!(s.shopping_list.iter().any(|i| i.id == first && i.checked));
+    assert!(s.shopping_list.iter().any(|i| i.id == next && !i.checked));
+}
+
+#[test]
+fn shopping_can_undo_and_restock_without_editing_the_recipe() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    s.selected_recipe_id = None;
+    s.edit_form = EditRecipeForm {
+        title: "炒饭".into(),
+        ingredients: "葱花 | 10 g\n小葱 | 20 g\n盐 | 少许".into(),
+        steps: "炒饭".into(),
+        ..Default::default()
+    };
+    s.save_edit_form();
+    let recipe = s.selected_recipe_id.unwrap();
+    assert!(s.add_meal_plan(&local_day(0), MealSlot::Dinner, recipe, 2.));
+    s.set_shopping_alias("葱花", true);
+    assert_eq!(s.shopping_list.len(), 2);
+    s.set_shopping_alias("葱花", false);
+    assert_eq!(s.shopping_list.len(), 3);
+    s.set_pantry_staple("盐", true, false);
+    assert!(
+        s.shopping_list
+            .iter()
+            .any(|i| i.ingredient_name == "盐" && i.in_pantry)
+    );
+    s.set_pantry_staple("盐", false, true);
+    assert!(s.shopping_list.iter().all(|i| !i.in_pantry));
+    let first = s.shopping_list[0].id;
+    let second = s.shopping_list[1].id;
+    s.toggle_shopping_item(first, true);
+    s.toggle_shopping_item(second, true);
+    s.undo_shopping_check();
+    let mut s = open(&dir);
+    assert_eq!(s.shopping_list.iter().filter(|i| i.checked).count(), 1);
+    assert!(s.shopping_list.iter().any(|i| i.id == first && i.checked));
+    s.select_recipe(recipe);
+    assert_eq!(s.selected_recipe().unwrap().ingredients[0].name, "葱花");
+}

@@ -43,8 +43,18 @@ impl InboxSourceKind {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum InboxStatus {
     Pending,
+    SourceSaved { draft_id: RecipeDraftId },
     Parsed { draft_id: RecipeDraftId },
     Failed { reason: String },
+}
+
+impl InboxStatus {
+    pub fn draft_id(&self) -> Option<RecipeDraftId> {
+        match self {
+            Self::Parsed { draft_id } | Self::SourceSaved { draft_id } => Some(*draft_id),
+            Self::Failed { .. } | Self::Pending => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,7 +124,7 @@ pub fn extract_json_ld_recipe_from_html(input: &str) -> Option<String> {
     if trimmed.starts_with('{') && trimmed.contains("\"@type\"") && trimmed.contains("Recipe") {
         return Some(trimmed.to_string());
     }
-    let lower = input.to_lowercase();
+    let lower = input.to_ascii_lowercase();
     let mut search_from = 0usize;
     while let Some(rel_start) = lower[search_from..].find("application/ld+json") {
         let tag_pos = search_from + rel_start;

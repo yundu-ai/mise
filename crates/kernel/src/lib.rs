@@ -111,7 +111,7 @@ pub struct MiseKernelApp {
     pub(crate) ai_provider: Option<Box<dyn AiProvider>>,
     pub(crate) hlc_clock: HlcClock,
     clock_ms: i64,
-    data_version: i64,
+    data_version: std::cell::Cell<i64>,
     pub(crate) active_search_text: Option<String>,
     pub(crate) active_collection_filter: Option<CollectionId>,
     pub(crate) sessions: BTreeMap<CookSessionId, CookSession>,
@@ -144,8 +144,9 @@ impl MiseKernelApp {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as i64;
-        app.data_version = app.store.data_version()?;
+        app.data_version.set(app.store.data_version()?);
         app.hlc_clock = app.store.restore_clock(app.clock_ms)?;
+        app.restore_inbox_drafts()?;
         Ok(app)
     }
 
@@ -169,7 +170,7 @@ impl MiseKernelApp {
             plugin_bridge: None,
             ai_provider: None,
             hlc_clock: HlcClock::new("local"),
-            data_version: 0,
+            data_version: std::cell::Cell::new(0),
             clock_ms: 1_700_000_000_000,
             active_search_text: None,
             active_collection_filter: None,
@@ -238,7 +239,7 @@ impl MiseKernelApp {
 
     pub fn restore_inbox_drafts(&mut self) -> Result<(), MiseError> {
         for item in self.store.list_inbox_items()? {
-            if let mise_core::InboxStatus::Parsed { draft_id } = item.status {
+            if let Some(draft_id) = item.status.draft_id() {
                 if let Some(data) = self
                     .store
                     .get_app_meta(&format!("draft/{draft_id}"))?
@@ -262,6 +263,11 @@ impl MiseKernelApp {
         self.store
             .get_kitchen_profile_or_default()
             .unwrap_or_default()
+    }
+
+    /// SQLite data_version only changes on *other* connections. A cloud pull uses this one.
+    pub fn observe_remote_commit(&self) {
+        self.data_version.set(-1);
     }
 
     pub(crate) fn next_timestamp_ms(&mut self) -> i64 {
@@ -299,9 +305,9 @@ impl KernelApp for MiseKernelApp {
                 .as_millis() as i64;
             // LAN transfer commits on another connection. Observe its timestamps before editing.
             let version = self.store.data_version().map_err(map_err)?;
-            if version != self.data_version {
+            if version != self.data_version.get() {
                 self.hlc_clock = self.store.restore_clock(now).map_err(map_err)?;
-                self.data_version = version;
+                self.data_version.set(version);
             }
             self.hlc_clock.tick(now);
         }

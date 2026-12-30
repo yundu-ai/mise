@@ -1,10 +1,13 @@
 //! Typed `ShoppingList` aggregation, pantry staple memory, and export actions.
 
+mod generation;
+use generation::handle_alias;
+pub(super) use generation::rebuild;
+
 use ironside_core::agent::{ActionDescriptor, ActionError, ActionRequest, ActionRisk};
 use mise_core::{
     AisleCategory, PantryStaple, ShoppingAmountEntry, ShoppingListItem, ShoppingListItemId,
-    build_shopping_list, format_shopping_list_text, normalize_ingredient_key,
-    shopping_list_reminder_items,
+    format_shopping_list_text, normalize_ingredient_key, shopping_list_reminder_items,
 };
 use serde_json::{Value, json};
 
@@ -68,9 +71,23 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
             object_schema(
                 json!({
                     "ingredient_name": { "type": "string" },
-                    "in_pantry": { "type": "boolean" }
+                    "in_pantry": { "type": "boolean" },
+                    "once": { "type": "boolean" }
                 }),
                 &["ingredient_name", "in_pantry"],
+            ),
+        ),
+        ActionDescriptor::new(
+            "mise.set_shopping_alias",
+            "Confirm or undo a shopping suggestion",
+            "Use a suggested purchase name for this ingredient on the current shopping list",
+            ActionRisk::Write,
+            object_schema(
+                json!({
+                    "ingredient_name":{"type":"string"},
+                    "merge":{"type":"boolean"}
+                }),
+                &["ingredient_name", "merge"],
             ),
         ),
         ActionDescriptor::new(
@@ -93,6 +110,7 @@ pub(super) fn try_dispatch(
         "mise.toggle_shopping_item" => Some(handle_toggle(app, &request.params)),
         "mise.add_manual_shopping_item" => Some(handle_add_manual(app, &request.params)),
         "mise.mark_pantry_staple" => Some(handle_mark_staple(app, &request.params)),
+        "mise.set_shopping_alias" => Some(handle_alias(app, &request.params)),
         "mise.export_shopping_list" => Some(handle_export(app)),
         _ => None,
     }
@@ -111,69 +129,6 @@ fn handle_generate(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Act
     app.store
         .atomic(|| rebuild(&app.store, &mut app.hlc_clock, now, start, end))
         .map_err(map_err)
-}
-
-pub(super) fn rebuild(
-    store: &mise_store::MiseStore,
-    clock: &mut mise_core::HlcClock,
-    now: i64,
-    start: Option<&str>,
-    end: Option<&str>,
-) -> Result<Value, mise_core::MiseError> {
-    let entries = store.list_meal_plan_range(start, end)?;
-    let mut planned = Vec::with_capacity(entries.len());
-    for entry in entries {
-        if let Some(recipe) = store.get_recipe(entry.recipe_id)? {
-            planned.push((recipe, entry.servings));
-        }
-    }
-    let staple_names: Vec<String> = store
-        .list_pantry_staples()?
-        .into_iter()
-        .map(|s| s.ingredient_name)
-        .collect();
-
-    let mut generated = build_shopping_list(&planned, &staple_names, now);
-
-    let generated_count = generated.len();
-    let existing = store.list_shopping_items()?;
-    for old in existing.into_iter().filter(|i| !i.is_manual) {
-        if let Some(idx) = generated.iter().position(|item| {
-            item.ingredient_name == old.ingredient_name
-                && item.amounts == old.amounts
-                && item.in_pantry == old.in_pantry
-                && item.aisle == old.aisle
-        }) {
-            generated.swap_remove(idx);
-            continue;
-        }
-        // A renamed dish or a smaller portion does not invalidate an existing purchase.
-        if let Some(item) = generated
-            .iter_mut()
-            .find(|i| i.ingredient_name == old.ingredient_name)
-        {
-            item.id = old.id;
-            item.checked = old.checked
-                && item.amounts.len() == old.amounts.len()
-                && item.amounts.iter().zip(&old.amounts).all(|(new, prev)| {
-                    new.unit == prev.unit
-                        && new.note == prev.note
-                        && match (new.quantity, prev.quantity) {
-                            (Some(a), Some(b)) => a <= b,
-                            (None, None) => true,
-                            _ => false,
-                        }
-                });
-            continue;
-        }
-        store.record_shopping_item_tombstone(old.id, clock, now)?;
-    }
-    for item in &generated {
-        store.record_shopping_item_upsert(item, clock, now)?;
-    }
-
-    let all = store.list_shopping_items()?;
-    Ok(json!({ "generated_count": generated_count, "items": all }))
 }
 
 fn handle_toggle(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
@@ -224,6 +179,7 @@ fn handle_add_manual(app: &mut MiseKernelApp, params: &Value) -> Result<Value, A
             unit: None,
             note,
             source_recipes: Vec::new(),
+            merged_aliases: Default::default(),
         }],
         checked: false,
         in_pantry: false,
@@ -245,33 +201,44 @@ fn handle_mark_staple(app: &mut MiseKernelApp, params: &Value) -> Result<Value, 
         .get("in_pantry")
         .and_then(Value::as_bool)
         .ok_or_else(|| invalid("missing boolean `in_pantry`"))?;
+    let once = params["once"].as_bool().unwrap_or(false);
+    if once && in_pantry {
+        return Err(invalid("once can only restore an item for purchase"));
+    }
     let now = app.next_timestamp_ms();
-    if in_pantry {
-        let staple = PantryStaple {
-            ingredient_name: name.to_string(),
-            updated_at_ms: now,
-        };
-        app.store
-            .record_pantry_staple_upsert(&staple, &mut app.hlc_clock, now)
-            .map_err(map_err)?;
-    } else {
-        app.store
-            .record_pantry_staple_tombstone(name, &mut app.hlc_clock, now)
-            .map_err(map_err)?;
-    }
-
-    // Reflect change immediately on matching current shopping list items.
-    let target_key = normalize_ingredient_key(name);
-    for mut item in app.store.list_shopping_items().map_err(map_err)? {
-        if normalize_ingredient_key(&item.ingredient_name) == target_key {
-            item.in_pantry = in_pantry;
-            item.updated_at_ms = now;
-            app.store
-                .record_shopping_item_upsert(&item, &mut app.hlc_clock, now)
-                .map_err(map_err)?;
-        }
-    }
-    Ok(json!({ "ingredient_name": name, "in_pantry": in_pantry }))
+    let key = normalize_ingredient_key(name);
+    app.store
+        .atomic(|| {
+            if in_pantry {
+                let staple = PantryStaple {
+                    ingredient_name: name.to_owned(),
+                    updated_at_ms: now,
+                };
+                app.store
+                    .record_pantry_staple_upsert(&staple, &mut app.hlc_clock, now)?;
+            } else if !once {
+                app.store
+                    .record_pantry_staple_tombstone(name, &mut app.hlc_clock, now)?;
+            }
+            for mut item in app.store.list_shopping_items()? {
+                if item.is_manual || normalize_ingredient_key(&item.ingredient_name) != key {
+                    continue;
+                }
+                if once {
+                    if !item.in_pantry {
+                        continue;
+                    }
+                    item.checked = false;
+                }
+                item.in_pantry = in_pantry;
+                item.updated_at_ms = now;
+                app.store
+                    .record_shopping_item_upsert(&item, &mut app.hlc_clock, now)?;
+            }
+            Ok(())
+        })
+        .map_err(map_err)?;
+    Ok(json!({"ingredient_name":name,"in_pantry":in_pantry}))
 }
 
 fn handle_export(app: &MiseKernelApp) -> Result<Value, ActionError> {

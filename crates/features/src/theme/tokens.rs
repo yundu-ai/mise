@@ -54,7 +54,10 @@ impl TypeStyle {
     pub fn with_color(self, color: Color) -> Style {
         Style {
             color: Some(color),
-            font_size: Some(self.font_size),
+            font_size: Some(
+                ironside_widget::current_accessibility_preferences()
+                    .scale_font_size(self.font_size, None),
+            ),
             line_height: Some(self.line_height_ratio()),
             font_weight: Some(self.font_weight),
             letter_spacing: self.letter_spacing,

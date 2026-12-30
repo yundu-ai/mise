@@ -55,3 +55,7 @@ desktop-view-split = Split View
 desktop-edit-recipe = Edit Recipe
 mobile-nav-drafts = Drafts
 mobile-back = ‹ Back
+
+servings-increase = Increase servings
+servings-decrease = Decrease servings
+action-theme = Change theme

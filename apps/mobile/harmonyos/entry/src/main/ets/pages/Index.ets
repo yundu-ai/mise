@@ -6,9 +6,15 @@ import { IronsidePage } from '@ironside/shell';
 @Entry
 @Component
 struct Index {
+  private handleBack: () => boolean = (): boolean => false;
+
+  onBackPress(): boolean {
+    return this.handleBack();
+  }
+
   build() {
     Column() {
-      IronsidePage()
+      IronsidePage({ registerBack: (handler: () => boolean) => { this.handleBack = handler; } })
     }
     .width('100%')
     .height('100%')

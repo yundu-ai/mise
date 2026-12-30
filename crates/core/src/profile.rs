@@ -143,3 +143,46 @@ fn normalize_tag_list(items: Vec<String>) -> Vec<String> {
     }
     out
 }
+
+impl KitchenProfile {
+    /// Surface possible matches across both languages. Absence of a match is not a safety claim.
+    pub fn flags_ingredient(&self, name: &str) -> bool {
+        let name = name.to_lowercase();
+        self.dietary_tags.iter().any(|tag| {
+            let tag = tag.trim().to_lowercase();
+            let terms: &[&str] = match tag.as_str() {
+                "花生过敏" | "peanut allergy" => &["花生", "peanut", "groundnut"],
+                "海鲜过敏" | "shellfish allergy" => &[
+                    "虾",
+                    "蟹",
+                    "贝",
+                    "蚝",
+                    "蛤",
+                    "鱼",
+                    "海鲜",
+                    "shrimp",
+                    "prawn",
+                    "crab",
+                    "oyster",
+                    "mussel",
+                    "clam",
+                    "scallop",
+                    "lobster",
+                    "shellfish",
+                    "fish",
+                    "salmon",
+                ],
+                "孩子不吃辣" | "kid-friendly" | "不吃辣" => {
+                    &["辣", "chili", "chilli", "cayenne"]
+                }
+                other => &[other
+                    .trim_end_matches("过敏")
+                    .trim_end_matches(" allergy")
+                    .trim_start_matches("不吃")],
+            };
+            terms
+                .iter()
+                .any(|term| !term.is_empty() && name.contains(term))
+        })
+    }
+}

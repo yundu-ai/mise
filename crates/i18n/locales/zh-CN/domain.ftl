@@ -42,3 +42,5 @@ status-bundle-imported = 菜谱包导入完成：新增 { $imported }，更新 {
 status-bundle-path-missing = 请先填写本地 .mise 菜谱包路径（或设置 MISE_IMPORT_BUNDLE）。
 status-recipe-title-empty = 菜谱标题不能为空。
 status-plugin-no-runtime = 当前未挂载运行时，无法执行插件动作。
+
+ingredient-unknown-quantity = 用量待补

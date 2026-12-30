@@ -22,5 +22,6 @@ let package = Package(
                 .process("Resources"),
             ]
         ),
+        .testTarget(name: "MiseAppleKitTests", dependencies: ["MiseAppleKit"]),
     ]
 )

@@ -97,7 +97,8 @@ impl Component for NativeRecipeEditor {
                         .return_key(ReturnKeyKind::Next)
                         .semantic_key(SemanticKey::new("mise/editor/title").expect("valid key"))
                         .label(lbl_title.clone())
-                        .on_change(move |val| sig.update(|s| s.edit_form.title = val.to_string())),
+                        .on_change(move |val| sig
+                            .update(|s| s.update_editor(|form| form.title = val.to_string()))),
                 )
             }))
             .row(FormRow::new(lbl_servings.clone(), move |_| {
@@ -107,7 +108,9 @@ impl Component for NativeRecipeEditor {
                         .precision(1)
                         .semantic_key(SemanticKey::new("mise/editor/servings").expect("valid key"))
                         .label(lbl_servings.clone())
-                        .on_change(move |val| sig.update(|s| s.edit_form.servings = val)),
+                        .on_change(
+                            move |val| sig.update(|s| s.update_editor(|form| form.servings = val))
+                        ),
                 )
             }))
             .row(FormRow::new(i18n.t("editor-ingredients"), move |_| {
@@ -119,7 +122,7 @@ impl Component for NativeRecipeEditor {
                         .label(sig.get_untracked().i18n.t("editor-ingredients"))
                         .semantic_key(SemanticKey::new("mise/editor/ingredients").unwrap())
                         .on_change(move |v| {
-                            sig.update(|s| s.edit_form.ingredients = v.to_string())
+                            sig.update(|s| s.update_editor(|form| form.ingredients = v.to_string()))
                         }),
                 )
             }))
@@ -131,7 +134,8 @@ impl Component for NativeRecipeEditor {
                         .height(ControlSize::TEXTAREA_HEIGHT)
                         .label(sig.get_untracked().i18n.t("editor-steps"))
                         .semantic_key(SemanticKey::new("mise/editor/steps").unwrap())
-                        .on_change(move |v| sig.update(|s| s.edit_form.steps = v.to_string())),
+                        .on_change(move |v| sig
+                            .update(|s| s.update_editor(|form| form.steps = v.to_string()))),
                 )
             }))
             .row(FormRow::new(lbl_notes.clone(), move |_| {
@@ -143,7 +147,8 @@ impl Component for NativeRecipeEditor {
                         .height(ControlSize::TEXTAREA_HEIGHT)
                         .semantic_key(SemanticKey::new("mise/editor/notes").expect("valid key"))
                         .label(lbl_notes.clone())
-                        .on_change(move |val| sig.update(|s| s.edit_form.notes = val.to_string())),
+                        .on_change(move |val| sig
+                            .update(|s| s.update_editor(|form| form.notes = val.to_string()))),
                 )
             }));
 
@@ -164,7 +169,7 @@ impl Component for NativeRecipeEditor {
                     .semantic_key(SemanticKey::new("mise/editor/visibility").expect("valid key"))
                     .on_change(move |val| {
                         if let Ok(vis) = Visibility::parse(&val) {
-                            sig.update(|s| s.edit_form.visibility = vis);
+                            sig.update(|s| s.update_editor(|form| form.visibility = vis));
                         }
                     }),
                 )
@@ -175,7 +180,8 @@ impl Component for NativeRecipeEditor {
                         .semantic_key(
                             SemanticKey::new("mise/editor/keep_awake").expect("valid key"),
                         )
-                        .on_change(move |checked| sig.update(|s| s.edit_form.keep_awake = checked)),
+                        .on_change(move |checked| sig
+                            .update(|s| s.update_editor(|form| form.keep_awake = checked))),
                 )
             }));
 
@@ -208,11 +214,25 @@ impl Component for NativeRecipeEditor {
 
         let mut children = vec![header_row];
         if let Some(id) = snap.edit_form.draft {
+            children.push(TapPill::node(
+                i18n.t("draft-pause"),
+                self.palette.surface_muted,
+                self.palette.ink_primary,
+                move || sig.update(MiseUiState::pause_review),
+            ));
             if let Some(raw) = snap.sources.get(&id) {
                 children.push(
                     WidgetNode::text(format!("{}\n{}", i18n.t("draft-source"), raw))
                         .with_style(Typography::BODY.with_color(self.palette.ink_primary)),
                 );
+            }
+            if let Some(preview) = snap
+                .pending_drafts
+                .iter()
+                .find(|draft| draft.id == id)
+                .and_then(|draft| snap.edit_form.preview(draft.proposed_recipe.clone()))
+            {
+                children.extend(super::drafts::review_notices(&preview, &snap, self.palette));
             }
             children.push(
                 WidgetNode::text(i18n.t("draft-allergen-warning")).with_style(

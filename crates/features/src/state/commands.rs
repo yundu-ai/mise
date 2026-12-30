@@ -3,7 +3,6 @@
 use mise_core::{
     CookSession, CookingRole, CookingTimer, EntitlementTier, InboxSourceKind, MealPlanEntry,
     MealSlot, PlatformCapabilities, RecipeDraftId, RecipeId, ScheduledNotification,
-    ShoppingListItemId,
 };
 use mise_i18n::{I18nContext, LocalePreference, resolve_locale};
 use mise_plugins::PluginId;
@@ -14,12 +13,38 @@ use super::{MiseScreen, MiseUiState};
 impl MiseUiState {
     /// Transitions screen and synchronizes OS screen keep-awake policy for foreground cooking.
     pub fn navigate(&mut self, screen: MiseScreen, bridge: &mut dyn PlatformCapabilities) {
+        if screen == MiseScreen::Paywall && !self.commerce_preview() {
+            return;
+        }
         self.screen = screen;
         let keep_awake = screen == MiseScreen::Cooking && self.edit_form.keep_awake;
         bridge.set_screen_keep_awake(keep_awake);
         if let Some(rt) = self.runtime.as_ref() {
             rt.set_screen_keep_awake(keep_awake);
         }
+    }
+
+    /// A back action dismisses only the innermost task. Root tabs defer to the OS.
+    pub fn handle_back(&mut self) -> bool {
+        match self.screen {
+            MiseScreen::RecipeDetail if self.plan_open => {
+                self.plan_open = false;
+                self.editing_meal = None;
+            }
+            MiseScreen::RecipeDetail => self.screen = MiseScreen::Library,
+            MiseScreen::EditRecipe if self.edit_form.draft.is_some() => self.pause_review(),
+            MiseScreen::EditRecipe => {
+                self.screen = if self.selected_recipe_id.is_some() {
+                    MiseScreen::RecipeDetail
+                } else {
+                    MiseScreen::Library
+                }
+            }
+            MiseScreen::Cooking => self.exit_cooking(),
+            MiseScreen::DraftReview => self.screen = MiseScreen::InboxSync,
+            _ => return false,
+        }
+        true
     }
 
     /// Registers an active `CookingTimer` in the global tray and schedules a background OS alert.
@@ -86,21 +111,6 @@ impl MiseUiState {
         false
     }
 
-    /// Toggles one `ShoppingListItem`'s checked state via `MiseRuntime`.
-    pub fn toggle_shopping_item(&mut self, item_id: ShoppingListItemId, checked: bool) {
-        if let Some(rt) = self.runtime.clone() {
-            let receipt = rt.toggle_shopping_item(item_id, checked);
-            if !receipt.applied {
-                self.status_banner = Some(self.i18n.t("write-failed-retry"));
-                return;
-            }
-            rt.trigger_haptic("selection");
-        }
-        if let Some(target) = self.shopping_list.iter_mut().find(|i| i.id == item_id) {
-            target.checked = checked;
-        }
-    }
-
     /// Launches a `CookSession` through `MiseRuntime` and activates foreground keep-awake.
     pub fn start_cooking(&mut self, recipe_id: RecipeId, servings: f64) {
         if let Some(rt) = self.runtime.clone() {
@@ -151,8 +161,11 @@ impl MiseUiState {
     /// Starts a step or ad-hoc `CookingTimer` through `MiseRuntime` + OS notification bridge.
     pub fn start_step_timer(&mut self, label: &str, duration_secs: u32) {
         if let Some(rt) = self.runtime.clone() {
-            let active_sid = self.cooking_id;
-            let receipt = rt.start_timer(label, duration_secs, active_sid, None);
+            let step = self
+                .selected_recipe()
+                .and_then(|r| r.steps.get(self.active_cook_step))
+                .map(|s| s.id);
+            let receipt = rt.start_timer(label, duration_secs, self.cooking_id, step);
             if receipt.applied {
                 rt.trigger_haptic("success");
                 self.tray_timers = rt.visible_timers();
@@ -186,6 +199,9 @@ impl MiseUiState {
     pub fn discard_draft(&mut self, draft_id: RecipeDraftId) {
         if let Some(rt) = self.runtime.clone() {
             let receipt = rt.discard_draft(draft_id);
+            if receipt.applied {
+                self.draft_edits.remove(&draft_id);
+            }
             if let Some(msg) = receipt.message {
                 self.status_banner = Some(msg);
             }
@@ -214,7 +230,10 @@ impl MiseUiState {
         }
         let is_url = trimmed.starts_with("http://") || trimmed.starts_with("https://");
         let (kind, url) = if is_url {
-            (InboxSourceKind::PublicUrl, Some(trimmed))
+            (
+                InboxSourceKind::PublicUrl,
+                trimmed.lines().next().map(str::trim),
+            )
         } else {
             (InboxSourceKind::TextPaste, None)
         };

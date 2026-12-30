@@ -61,15 +61,7 @@ pub fn cook_session_view(
             palette.ink_primary,
             palette.glass_border,
             move || {
-                sig.update(|st| {
-                    if let (Some(rt), Some(id)) = (st.runtime.clone(), st.cooking_id) {
-                        if !st.apply(rt.finish_cooking(id)) {
-                            return;
-                        }
-                    }
-                    st.cooking_id = None;
-                    st.screen = MiseScreen::RecipeDetail;
-                });
+                sig.update(MiseUiState::exit_cooking);
             },
         ),
         WidgetNode::container(vec![
@@ -125,7 +117,6 @@ pub fn cook_session_view(
         ..Style::empty()
     });
 
-    let step_text = current_step.map(|s| s.instruction.as_str()).unwrap_or("");
     let mut step_children = vec![
         WidgetNode::text(recipe.title.clone())
             .with_style(Typography::CALLOUT_STRONG.with_color(palette.accent_terracotta)),
@@ -141,33 +132,26 @@ pub fn cook_session_view(
         let scaled = scale_ingredients(
             &recipe.ingredients,
             recipe.base_servings,
-            snap.detail_servings.max(1.0),
+            snap.detail_servings.max(0.5),
         )
         .unwrap_or_default();
-        let matched: Vec<_> = scaled
-            .iter()
-            .filter(|ing| !step_text.is_empty() && step_text.contains(ing.name.as_str()))
-            .collect();
-        let display_ings: Vec<_> = if matched.is_empty() {
-            scaled.iter().take(6).collect()
-        } else {
-            matched
-        };
+        let referenced = current_step
+            .map(|step| step.ingredient_ids.as_slice())
+            .unwrap_or_default();
+        let linked = scaled.iter().any(|line| referenced.contains(&line.id));
         let mut srv_args = FluentArgs::new();
-        srv_args.set("servings", format!("{:.0}", snap.detail_servings.max(1.0)));
-        let chips: Vec<WidgetNode> = display_ings
-            .into_iter()
+        srv_args.set("servings", snap.detail_servings.max(0.5));
+        let chips: Vec<WidgetNode> = scaled
+            .iter()
+            .filter(|line| !linked || referenced.contains(&line.id))
             .map(|ing| {
-                let qty = match (ing.scaled_quantity, ing.unit.as_deref()) {
-                    (Some(q), Some(u)) if !u.is_empty() => format!("{q:.0}{u}"),
-                    (Some(q), _) => format!("{q:.0}"),
-                    (None, _) => ing.note.clone().unwrap_or_default(),
-                };
-                let label = if qty.is_empty() {
-                    ing.name.clone()
-                } else {
-                    format!("{} · {qty}", ing.name)
-                };
+                let qty = mise_runtime::format_ingredient_amount(
+                    ing.scaled_quantity,
+                    ing.unit.as_deref(),
+                    ing.note.as_deref(),
+                    i18n,
+                );
+                let label = format!("{} · {qty}", ing.name);
                 WidgetNode::container(vec![
                     WidgetNode::text(label)
                         .with_style(Typography::CAPTION.with_color(palette.ink_primary)),
@@ -227,14 +211,23 @@ pub fn cook_session_view(
         ));
     }
 
-    if let Some(timer) = snap.tray_timers.last() {
+    for timer in &snap.tray_timers {
+        let id = timer.id;
         let rem = timer.remaining_ms / 1_000;
         step_children.push(
             WidgetNode::container(vec![
                 WidgetNode::container(vec![
                     mise_icon_node(MiseIcon::Timer, 18.0, palette.accent_terracotta),
-                    WidgetNode::text(i18n.t_one("cook-timer-running", "label", &timer.label))
-                        .with_style(Typography::CALLOUT_STRONG.with_color(palette.timer_tray_fg)),
+                    WidgetNode::text(i18n.t_one(
+                        if rem == 0 {
+                            "cook-timer-completed"
+                        } else {
+                            "cook-timer-running"
+                        },
+                        "label",
+                        &timer.label,
+                    ))
+                    .with_style(Typography::CALLOUT_STRONG.with_color(palette.timer_tray_fg)),
                 ])
                 .with_style(Style {
                     layout: Some(LayoutMode::Flex(FlexLayout {
@@ -263,6 +256,24 @@ pub fn cook_session_view(
                 ..Style::empty()
             }),
         );
+        if timer.session_id != snap.cooking_id && timer.session_id.is_some() {
+            step_children.push(TapPill::cook_action(
+                i18n.t("cook-timer-return"),
+                palette.accent_sage,
+                palette.timer_tray_fg,
+                move || sig.update(|st| st.open_timer(id)),
+            ));
+        }
+        step_children.push(TapPill::cook_action(
+            i18n.t(if rem == 0 {
+                "cook-timer-dismiss"
+            } else {
+                "cook-timer-cancel"
+            }),
+            palette.surface_muted,
+            palette.ink_primary,
+            move || sig.update(|st| st.cancel_timer(id)),
+        ));
     }
 
     let step_card = WidgetNode::container(step_children).with_style(Style {

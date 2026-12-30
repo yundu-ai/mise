@@ -7,10 +7,19 @@ use std::thread::JoinHandle;
 
 type Batch = Vec<(CoverKey, DecodedDishTexture)>;
 
+#[derive(PartialEq)]
+struct Request {
+    screen: MiseScreen,
+    category: Option<CollectionId>,
+    recipe: Option<RecipeId>,
+    query: String,
+    limit: usize,
+}
+
 #[derive(Default)]
 pub(super) struct Loader {
     job: Option<JoinHandle<Batch>>,
-    requested: Option<(MiseScreen, Option<CollectionId>, Option<RecipeId>, usize)>,
+    requested: Option<Request>,
 }
 
 fn find(tree: &WidgetTree, id: WidgetId, key: &str) -> Option<WidgetId> {
@@ -89,10 +98,25 @@ pub unsafe extern "C" fn mise_mobile_load_covers(handle: *mut IronsideAppHandle)
             } else {
                 limit
             };
-            if loader.requested == Some((screen, category, recipe, next)) {
+            let unchanged = ui.state.with_untracked(|s| {
+                loader.requested.as_ref().is_some_and(|last| {
+                    last.screen == screen
+                        && last.category == category
+                        && last.recipe == recipe
+                        && last.limit == next
+                        && last.query == s.search_query
+                })
+            });
+            if unchanged {
                 return;
             }
-            loader.requested = Some((screen, category, recipe, next));
+            loader.requested = Some(Request {
+                screen,
+                category,
+                recipe,
+                limit: next,
+                query: ui.state.with_untracked(|s| s.search_query.clone()),
+            });
             if next != limit {
                 ui.state.update(|s| s.library_limit = next);
             }

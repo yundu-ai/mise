@@ -40,6 +40,11 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
+if [[ -z "${JAVA_HOME:-}" && -x /Applications/DevEco-Studio.app/Contents/jbr/Contents/Home/bin/java ]]; then
+  export JAVA_HOME=/Applications/DevEco-Studio.app/Contents/jbr/Contents/Home
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
+
 # 1. Auto-detect DevEco Studio SDK/NDK/hvigorw/hdc on macOS.
 if [[ -z "${OHOS_NDK_HOME:-}" || ! -d "${OHOS_NDK_HOME}" ]]; then
   for candidate in \

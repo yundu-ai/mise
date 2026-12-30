@@ -10,6 +10,7 @@
 
 extern void mise_mobile_set_safe_area(float top, float bottom);
 extern void mise_mobile_set_viewport_width(float logical_width);
+extern bool mise_mobile_handle_back(void);
 extern bool mise_mobile_tick(uint64_t dt_ms);
 extern void mise_mobile_set_preferred_locales(const char *locales_csv_utf8);
 
@@ -638,6 +639,11 @@ static napi_value mise_event(napi_env env, napi_callback_info info) {
     return ironside_napi_make_int32(env, 0);
 }
 
+static napi_value napi_mise_back(napi_env env, napi_callback_info info) {
+    (void)info;
+    return ironside_napi_make_int32(env, mise_mobile_handle_back() ? 1 : 0);
+}
+
 static napi_value napi_mise_tick(napi_env env, napi_callback_info info) {
     size_t argc = 1;
     napi_value argv[1] = {NULL};
@@ -734,6 +740,7 @@ static napi_value ironside_napi_init(napi_env env, napi_value exports) {
         {"miseSetViewportWidth", NULL, napi_mise_set_viewport_width, NULL, NULL, NULL, napi_default, NULL},
         {"misePoll", NULL, mise_poll, NULL, NULL, NULL, napi_default, NULL},
         {"miseEvent", NULL, mise_event, NULL, NULL, NULL, napi_default, NULL},
+        {"miseBack", NULL, napi_mise_back, NULL, NULL, NULL, napi_default, NULL},
         {"miseTick", NULL, napi_mise_tick, NULL, NULL, NULL, napi_default, NULL},
         {"miseSetPreferredLocales", NULL, napi_mise_set_preferred_locales, NULL, NULL, NULL, napi_default, NULL},
         {"orientation", NULL, napi_orientation, NULL, NULL, NULL, napi_default, NULL},

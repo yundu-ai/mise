@@ -2,7 +2,7 @@
 
 use mise_core::{
     AisleCategory, CookingTimer, CookingTimerId, InboxSourceKind, MealPlanEntry, Recipe, RecipeId,
-    ShoppingAmountEntry, ShoppingListItem, ShoppingListItemId, TimerStatus,
+    ShoppingListItem, ShoppingListItemId, TimerStatus,
 };
 use serde_json::{Value, json};
 
@@ -113,22 +113,23 @@ fn op_tonight_meal_plan(runtime: &MiseRuntime) -> Result<Value, String> {
 }
 
 fn op_shopping_by_ids(runtime: &MiseRuntime, params: &Value) -> Result<Value, String> {
+    let i18n = runtime.i18n_context();
     let ids = string_list(params, "ids");
-    let snap = runtime.snapshot();
+    let groceries = runtime.shopping_items()?;
     let list: Vec<Value> = ids
         .iter()
-        .filter_map(|id| snap.shopping_list.iter().find(|i| i.id.to_string() == *id))
-        .map(shopping_dto)
+        .filter_map(|id| groceries.iter().find(|i| i.id.to_string() == *id))
+        .map(|item| shopping_dto(item, &i18n))
         .collect();
     Ok(Value::Array(list))
 }
 
 fn op_search_shopping(runtime: &MiseRuntime, params: &Value) -> Result<Value, String> {
+    let i18n = runtime.i18n_context();
     let query = query_param(params);
     let limit = limit_param(params, 30);
-    let snap = runtime.snapshot();
-    let list: Vec<Value> = snap
-        .shopping_list
+    let groceries = runtime.shopping_items()?;
+    let list: Vec<Value> = groceries
         .iter()
         .filter(|i| {
             query.is_empty()
@@ -136,22 +137,27 @@ fn op_search_shopping(runtime: &MiseRuntime, params: &Value) -> Result<Value, St
                 || aisle_raw_value(i.aisle).contains(&query)
         })
         .take(limit)
-        .map(shopping_dto)
+        .map(|item| shopping_dto(item, &i18n))
         .collect();
     Ok(Value::Array(list))
 }
 
 fn op_suggested_shopping(runtime: &MiseRuntime, params: &Value) -> Result<Value, String> {
+    let i18n = runtime.i18n_context();
     let limit = limit_param(params, 25);
-    let snap = runtime.snapshot();
-    let mut items: Vec<&ShoppingListItem> = snap.shopping_list.iter().collect();
+    let groceries = runtime.shopping_items()?;
+    let mut items: Vec<&ShoppingListItem> = groceries.iter().collect();
     items.sort_by(|a, b| {
         a.checked
             .cmp(&b.checked)
             .then_with(|| a.ingredient_name.cmp(&b.ingredient_name))
     });
     Ok(Value::Array(
-        items.into_iter().take(limit).map(shopping_dto).collect(),
+        items
+            .into_iter()
+            .take(limit)
+            .map(|item| shopping_dto(item, &i18n))
+            .collect(),
     ))
 }
 
@@ -161,9 +167,8 @@ fn op_toggle_shopping_item(runtime: &MiseRuntime, params: &Value) -> Result<Valu
         .and_then(Value::as_str)
         .ok_or_else(|| "missing string `id`".to_string())?;
     let id = ShoppingListItemId::parse(id_str).map_err(|e| e.to_string())?;
-    let snap = runtime.snapshot();
-    let existing = snap
-        .shopping_list
+    let groceries = runtime.shopping_items()?;
+    let existing = groceries
         .iter()
         .find(|i| i.id == id)
         .ok_or_else(|| format!("shopping item `{id_str}` not found"))?;
@@ -176,13 +181,13 @@ fn op_toggle_shopping_item(runtime: &MiseRuntime, params: &Value) -> Result<Valu
     if !receipt.applied {
         return Err(receipt.message.unwrap_or_else(|| "toggle failed".into()));
     }
-    let updated_snap = runtime.snapshot();
-    let updated = updated_snap
-        .shopping_list
-        .iter()
-        .find(|i| i.id == id)
+    let updated: ShoppingListItem = receipt
+        .output
+        .and_then(|mut value| serde_json::from_value(value["item"].take()).ok())
         .ok_or_else(|| format!("shopping item `{id_str}` disappeared"))?;
-    Ok(json!({ "updated": shopping_dto(updated), "previousChecked": previous }))
+    Ok(
+        json!({ "updated": shopping_dto(&updated,&runtime.i18n_context()), "previousChecked": previous }),
+    )
 }
 
 fn op_start_cook_session(runtime: &MiseRuntime, params: &Value) -> Result<Value, String> {
@@ -319,18 +324,17 @@ fn meal_plan_dto(entry: &MealPlanEntry, recipes: &[Recipe]) -> Value {
     })
 }
 
-fn shopping_dto(item: &ShoppingListItem) -> Value {
+fn shopping_dto(item: &ShoppingListItem, i18n: &mise_i18n::I18nContext) -> Value {
     let quantity_text = item
         .amounts
         .iter()
-        .map(ShoppingAmountEntry::display_compact)
-        .filter(|s| !s.is_empty())
+        .map(|entry| crate::format_amount_compact(entry, i18n))
         .collect::<Vec<_>>()
         .join(" + ");
     json!({
         "id": item.id.to_string(),
         "name": item.ingredient_name,
-        "quantityText": if quantity_text.is_empty() { "to taste".into() } else { quantity_text },
+        "quantityText": quantity_text,
         "aisleRawValue": aisle_raw_value(item.aisle),
         "isChecked": item.checked,
     })

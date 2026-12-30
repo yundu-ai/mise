@@ -34,6 +34,7 @@ impl RuntimeSnapshot {
         plugin_host: &PluginHostHandle,
         entitlement: EntitlementTier,
         i18n: &I18nContext,
+        library: bool,
     ) -> Self {
         let mut snap = Self {
             entitlement,
@@ -43,7 +44,12 @@ impl RuntimeSnapshot {
         if let Ok(kernel) = kernel_handle.lock() {
             let app = kernel.app();
             snap.kitchen_profile = app.kitchen_profile();
-            if let Ok(mut recipes) = app.store().search_recipes(&Default::default()) {
+            let result = if library {
+                app.store().library_rows()
+            } else {
+                app.store().search_recipes(&Default::default())
+            };
+            if let Ok(mut recipes) = result {
                 if !snap.kitchen_profile.dietary_tags.is_empty()
                     || !snap.kitchen_profile.appliances.is_empty()
                 {
@@ -74,13 +80,13 @@ impl RuntimeSnapshot {
                 .collect();
             if !app.drafts().is_empty() {
                 for item in app.store().list_inbox_items().unwrap_or_default() {
-                    if let mise_core::InboxStatus::Parsed { draft_id } = item.status {
+                    if let Some(draft_id) = item.status.draft_id() {
                         if app
                             .drafts()
                             .get(&draft_id)
                             .is_some_and(|d| d.status == DraftStatus::Pending)
                         {
-                            snap.sources.insert(draft_id, item.raw_payload);
+                            snap.sources.insert(draft_id, source_text(item));
                         }
                     }
                 }
@@ -112,5 +118,17 @@ impl RuntimeSnapshot {
         }
 
         snap
+    }
+}
+
+pub(crate) fn source_text(item: mise_core::RecipeInboxItem) -> String {
+    match item.source_url {
+        Some(url)
+            if !item.raw_payload.lines().any(|line| line.trim() == url)
+                && item.raw_payload != url =>
+        {
+            format!("{url}\n{}", item.raw_payload)
+        }
+        _ => item.raw_payload,
     }
 }

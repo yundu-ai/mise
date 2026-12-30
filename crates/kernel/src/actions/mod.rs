@@ -4,6 +4,8 @@ mod contracts;
 mod cooking;
 mod drafts;
 mod inbox;
+#[cfg(test)]
+mod inbox_tests;
 mod logs;
 mod meal_plan;
 mod plugins;

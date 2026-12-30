@@ -150,7 +150,7 @@ library-search-clear = Clear
 inbox-card-title = Recipe Inbox
 inbox-card-desc = Paste a recipe, then review the ingredients and steps.
 inbox-input-ph = Paste a recipe URL or recipe text here...
-inbox-submit-btn = Parse into Draft
+inbox-submit-btn = Save and review
 inbox-scan-photo = Scan Photo / Screenshot
 inbox-photo-ready-banner = System photo picker ready — selected recipe photos will extract into a pending draft.
 inbox-empty-input = Paste a recipe link or text first.
@@ -220,7 +220,11 @@ draft-source = Original text
 
 share-copied = List copied. Paste it into a message.
 
-shopping-share = Share list
+shopping-share = Share a copy
+share-pending = Requested sharing a copy of this list.
+share-cancelled = Sharing cancelled. Your list is unchanged.
+share-handed-off = Copy handed to the system. It won’t update automatically.
+export-denied = Reminders access denied. Share a copy instead.
 
 export-pending = Saving reminders…
 
@@ -257,3 +261,44 @@ store-read-error = Cannot open the library. Check disk space and permissions, th
 write-failed-retry = Could not complete the action. Check local storage and try again.
 
 share-error = Could not open the share sheet. Try again.
+
+cook-timer-completed = Done · { $label }
+
+cook-timer-return = Return to this step
+
+cook-timer-cancel = Cancel timer
+
+cook-timer-dismiss = Dismiss timer
+draft-source-only = Source saved only
+draft-incomplete = Needs more information
+draft-ready = Ready to plan after review
+draft-missing-ingredients = Missing ingredients
+draft-missing-steps = Missing steps
+draft-missing-amount = Check quantity for { $name }
+draft-dietary-match = Check dietary restrictions for { $name }
+
+pair-connecting = Connecting. Waiting for both devices to confirm storage.
+
+pair-last = Last QR transfer { $time }
+
+sync-local-title = Local import
+
+sync-local-desc = Import a recipe bundle or reload the built-in recipes.
+draft-pause = Back to drafts
+
+shopping-organize = Organize
+shopping-done = Done
+shopping-undo = Undo
+shopping-mark = Keep in pantry
+shopping-restore = Buy this time
+shopping-unmark = Remove from pantry
+shopping-merge-as = Shop as { $name }
+shopping-unmerge = Restore { $name }
+
+cloud-desc = iCloud sync uses the same Apple Account on both devices. Family Sharing shares purchases only.
+cloud-count = Pending field changes: { $count }
+cloud-last = Last iCloud sync: { $time }
+cloud-start = Sync with iCloud
+cloud-busy = Syncing with iCloud…
+cloud-done = iCloud sync completed
+cloud-failed = iCloud sync failed. Local changes are safe. Check your account and connection, then retry.

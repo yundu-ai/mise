@@ -24,8 +24,6 @@ pub mod recipe;
 #[cfg(test)]
 mod recipe_tests;
 pub mod shopping;
-#[cfg(test)]
-mod shopping_tests;
 pub mod step;
 pub mod sync;
 
@@ -68,7 +66,8 @@ pub use profile::{CookingRole, KITCHEN_PROFILE_ENTITY_ID, KitchenProfile};
 pub use recipe::{Recipe, RecipeOrigin, RecipeSummary, Visibility};
 pub use shopping::{
     AisleCategory, PantryStaple, ShoppingAmountEntry, ShoppingListItem, build_shopping_list,
-    format_shopping_list_text, normalize_ingredient_key, shopping_list_reminder_items,
+    build_shopping_list_with_aliases, format_shopping_list_text, normalize_ingredient_key,
+    shopping_list_reminder_items, suggested_purchase_name,
 };
 pub use step::CookStep;
 pub use sync::{

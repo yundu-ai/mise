@@ -62,3 +62,5 @@ status-bundle-imported = Imported .mise bundle: +{ $imported } new, { $updated }
 status-bundle-path-missing = Enter a local .mise bundle path (or set MISE_IMPORT_BUNDLE) first.
 status-recipe-title-empty = Recipe title cannot be empty.
 status-plugin-no-runtime = No runtime attached for plugin action dispatch.
+
+ingredient-unknown-quantity = Quantity unspecified

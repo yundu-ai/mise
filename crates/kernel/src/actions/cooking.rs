@@ -2,7 +2,7 @@
 
 use ironside_core::agent::{ActionDescriptor, ActionError, ActionRequest, ActionRisk};
 use mise_core::{
-    CookSession, CookSessionId, CookStepId, CookingTimer, CookingTimerId, IngredientLineId,
+    CookLog, CookSession, CookSessionId, CookStepId, CookingTimer, CookingTimerId, IngredientLineId,
 };
 use serde_json::{Value, json};
 
@@ -63,10 +63,10 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
         ActionDescriptor::new(
             "mise.finish_cook_session",
             "Finish Cook Session",
-            "Close an active CookSession",
+            "Close a CookSession and record a meal unless explicitly abandoned",
             ActionRisk::Write,
             object_schema(
-                json!({ "session_id": { "type": "string" } }),
+                json!({ "session_id": { "type": "string" }, "abandon": {"type":"boolean"} }),
                 &["session_id"],
             ),
         ),
@@ -200,14 +200,43 @@ fn switch_cook_session(app: &mut MiseKernelApp, params: &Value) -> Result<Value,
 fn finish_cook_session(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
     let sid =
         CookSessionId::parse(req_str(params, "session_id")?).map_err(|e| invalid(e.to_string()))?;
-    let removed = app.sessions.remove(&sid).is_some();
-    if !removed {
-        return Err(invalid("session not found"));
+    let recipe_id = app
+        .sessions
+        .get(&sid)
+        .ok_or_else(|| invalid("session not found"))?
+        .recipe_id;
+    let log = if params["abandon"] == true {
+        None
+    } else {
+        let now = app.next_timestamp_ms();
+        let log = CookLog::new(recipe_id, now, None, "", Vec::new()).map_err(map_err)?;
+        app.store
+            .atomic(|| {
+                app.store
+                    .ensure_synced_recipe(recipe_id, &mut app.hlc_clock, now)?;
+                app.store
+                    .record_cook_log_append(&log, &mut app.hlc_clock, now)?;
+                Ok(())
+            })
+            .map_err(map_err)?;
+        Some(log)
+    };
+    app.sessions.remove(&sid);
+    let mut cancelled = Vec::new();
+    for timer in app
+        .timers
+        .values_mut()
+        .filter(|t| t.session_id == Some(sid) && t.is_visible_in_tray())
+    {
+        timer.cancel();
+        cancelled.push(timer.id);
     }
     if app.active_session_id == Some(sid) {
         app.active_session_id = app.sessions.keys().next().copied();
     }
-    Ok(json!({ "session_id": sid, "finished": removed }))
+    Ok(
+        json!({ "session_id": sid, "finished": log.is_some(), "cook_log": log, "cancelled_timer_ids":cancelled }),
+    )
 }
 
 fn start_timer(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
@@ -298,7 +327,8 @@ fn tick_timers(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionE
     let now = app.advance_clock_ms(elapsed_ms);
     let mut expired_ids = Vec::new();
     for timer in app.timers.values_mut() {
-        if timer.advance_to(now) {
+        // Action timestamps also advance on unrelated writes. Only count elapsed clock time.
+        if timer.advance_to(timer.last_tick_ms.saturating_add(elapsed_ms)) {
             expired_ids.push(timer.id);
         }
     }

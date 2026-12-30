@@ -43,7 +43,7 @@ pub use bootstrap::{
 pub use bridge::dispatch_bridge_json;
 pub use controller::{CommandReceipt, MiseRuntime};
 pub use l10n::{
-    aisle_label, format_amount_compact, format_shopping_list_text_l10n,
+    aisle_label, format_amount_compact, format_ingredient_amount, format_shopping_list_text_l10n,
     format_timer_notification_title, localize_native_ad_card, shopping_list_reminder_items_l10n,
 };
 pub use snapshot::RuntimeSnapshot;

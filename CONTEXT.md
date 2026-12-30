@@ -41,6 +41,8 @@
 
 - **2026-12-30 发布决策**：[ADR-0012](docs/adr/0012-household-release-and-monetization.md) 采用内部联调、家庭试用、扩大免费测试、收费试点的顺序。[ADR-0013](docs/adr/0013-cross-platform-task-and-quality-contract.md) 保留共享核心与独立端壳，新增数量一致、采购可靠、跨端接续及真机性能验收要求。现有里程碑只说明当时的实现和测试范围，新要求尚待逐项验收。
 
+- **家庭版内部联调**。收录校对、排餐与采购更新、菜谱摘要和按需详情、计时恢复、分享回执及键盘操作已进入回归。普通启动关闭推广和付费。扫码与 Apple 云同步分别通过调试开关 `MISE_QR_DEVICE_TEST=1`、`MISE_CLOUD_DEVICE_TEST=1` 联调。参见[三餐演练及云同步配置](docs/specs/household-rehearsal.md)。合成数据演练无法替代真机接续、系统回调、读屏、性能和真实家庭试用，继续保留内部联调阶段。
+
 - **2026-12-29 输入与快速切页复测**。鸿蒙设备的收录框、搜索框在非编辑时随 Ironside 场景绘制，编辑时由 ArkUI 处理选区、粘贴和输入法。宿主按控件矩形与视口交集裁剪和命中。紧凑屏收录页与菜谱页共用固定页头。复测时搜索“三文鱼”、点清空、在收录输入两行长文本，在框内滑动后点空白收键盘，立即交替点击两个 Tab 并上下甩动，分别核对文字归属、顶部裁剪、按钮可点性。USB 真机最终包连续 32 张抽帧未见串页，iOS 模拟器验证清空和切回后保留内容。移动壳测试 `rapid_tab_changes_mount_only_the_current_text_control` 检查组件树，无法代替设备合成帧检查。
 
 - **2026-12-29 HarmonyOS 真机复验**。USB 设备 EMA-AL00U（7.0.0.130）与 TCP 模拟器同时连接。用 DevEco Studio SDK、Ironside XComponent 和 N-API 构建签名调试包，指定 USB 目标执行 `hdc -t <USB目标> install -r`。应用启动后，设备端 `mise.db` 与 `mise.db-wal` 的 SHA-256 均与最终覆盖安装前一致。已查看中文首页、详情、日期控件、空采购页及收录页。收录页顶部与状态栏重叠的问题已在后续复测中修复。Share Kit 和 Scan Kit 接入已编译，尚未验证实际分享、双机配对及后台通知。保留数据验收不保存测试排餐，不清库或重装卸载。

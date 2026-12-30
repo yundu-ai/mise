@@ -47,6 +47,11 @@ pub(super) fn workspace_toolbar(
     {
         let split_active = snap.screen == MiseScreen::RecipeDetail || snap.desktop_split_library;
         trailing.push(icon_circle_button(
+            i18n.t(if split_active {
+                "desktop-view-grid"
+            } else {
+                "desktop-view-split"
+            }),
             if split_active {
                 MiseIcon::Grid
             } else {

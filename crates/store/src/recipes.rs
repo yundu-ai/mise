@@ -2,7 +2,7 @@
 
 use mise_core::{
     CollectionId, CookStep, CookStepId, IngredientLine, IngredientLineId, MediaId, MiseError,
-    NutritionProfile, Recipe, RecipeId, RecipeOrigin, Visibility,
+    Recipe, RecipeId, RecipeOrigin,
 };
 use rusqlite::{OptionalExtension, params};
 
@@ -13,6 +13,40 @@ use crate::{MiseStore, storage_err};
 pub struct RecipeQuery {
     pub text: Option<String>,
     pub collection_id: Option<CollectionId>,
+}
+
+impl RecipeQuery {
+    pub(crate) fn predicate(&self) -> impl Fn(&Recipe) -> bool + '_ {
+        let needle = self
+            .text
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_lowercase);
+
+        move |recipe| {
+            if let Some(col_id) = self.collection_id {
+                if !recipe.collection_ids.contains(&col_id) {
+                    return false;
+                }
+            }
+            if let Some(ref q) = needle {
+                let in_title = recipe.title.to_lowercase().contains(q);
+                let in_subtitle = recipe
+                    .subtitle
+                    .as_deref()
+                    .is_some_and(|s| s.to_lowercase().contains(q));
+                let in_ingredients = recipe
+                    .ingredients
+                    .iter()
+                    .any(|ing| ing.name.to_lowercase().contains(q));
+                if !in_title && !in_subtitle && !in_ingredients {
+                    return false;
+                }
+            }
+            true
+        }
+    }
 }
 
 impl MiseStore {
@@ -156,89 +190,19 @@ impl MiseStore {
     }
 
     pub fn get_recipe(&self, id: RecipeId) -> Result<Option<Recipe>, MiseError> {
-        let row = self
+        let mut stmt = self
             .conn()
-            .query_row(
-                "SELECT id, title, subtitle, base_servings, cover_media_id,
-                        visibility, origin_json, created_at_ms, updated_at_ms,
-                        nutrition_json, prep_duration_secs, cook_duration_secs,
-                        total_duration_secs, locally_modified
-                 FROM recipes WHERE id = ?1",
-                params![id.to_string()],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, f64>(3)?,
-                        row.get::<_, Option<String>>(4)?,
-                        row.get::<_, String>(5)?,
-                        row.get::<_, String>(6)?,
-                        row.get::<_, i64>(7)?,
-                        row.get::<_, i64>(8)?,
-                        row.get::<_, Option<String>>(9)?,
-                        row.get::<_, Option<u32>>(10)?,
-                        row.get::<_, Option<u32>>(11)?,
-                        row.get::<_, Option<u32>>(12)?,
-                        row.get::<_, i64>(13)?,
-                    ))
-                },
-            )
-            .optional()
+            .prepare_cached("SELECT * FROM recipes WHERE id = ?1")
             .map_err(storage_err)?;
-
-        match row {
-            Some((
-                raw_id,
-                title,
-                subtitle,
-                base_servings,
-                raw_cover,
-                raw_vis,
-                origin_json,
-                created_at_ms,
-                updated_at_ms,
-                nutrition_json,
-                prep_duration_secs,
-                cook_duration_secs,
-                total_duration_secs,
-                locally_modified_int,
-            )) => {
-                let id = RecipeId::parse(&raw_id).map_err(storage_err)?;
-                let cover_media_id = raw_cover.map(MediaId::parse).transpose()?;
-                let visibility = Visibility::parse(&raw_vis)?;
-                let origin: RecipeOrigin =
-                    serde_json::from_str(&origin_json).map_err(storage_err)?;
-                let nutrition: Option<NutritionProfile> = nutrition_json
-                    .as_deref()
-                    .map(serde_json::from_str)
-                    .transpose()
-                    .map_err(storage_err)?;
-                let collection_ids = self.list_recipe_collection_ids(id)?;
-                let ingredients = self.list_recipe_ingredients(id)?;
-                let steps = self.list_recipe_steps(id)?;
-                Ok(Some(Recipe {
-                    id,
-                    title,
-                    subtitle,
-                    base_servings,
-                    cover_media_id,
-                    visibility,
-                    origin,
-                    collection_ids,
-                    ingredients,
-                    steps,
-                    nutrition,
-                    prep_duration_secs,
-                    cook_duration_secs,
-                    total_duration_secs,
-                    locally_modified: locally_modified_int != 0,
-                    created_at_ms,
-                    updated_at_ms,
-                }))
-            }
-            None => Ok(None),
-        }
+        let mut rows = stmt.query([id.to_string()]).map_err(storage_err)?;
+        let Some(row) = rows.next().map_err(storage_err)? else {
+            return Ok(None);
+        };
+        let mut recipe = crate::projection::read_recipe(row)?;
+        recipe.collection_ids = self.list_recipe_collection_ids(id)?;
+        recipe.ingredients = self.list_recipe_ingredients(id)?;
+        recipe.steps = self.list_recipe_steps(id)?;
+        Ok(Some(recipe))
     }
 
     pub fn delete_recipe(&self, id: RecipeId) -> Result<bool, MiseError> {
@@ -260,37 +224,15 @@ impl MiseStore {
             .collect::<Result<_, _>>()
             .map_err(storage_err)?;
 
-        let needle = query
-            .text
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_lowercase);
-
+        let matches = query.predicate();
         let mut results = Vec::new();
         for raw_id in ids {
             let id = RecipeId::parse(&raw_id).map_err(storage_err)?;
             let Some(recipe) = self.get_recipe(id)? else {
                 continue;
             };
-            if let Some(col_id) = query.collection_id {
-                if !recipe.collection_ids.contains(&col_id) {
-                    continue;
-                }
-            }
-            if let Some(ref q) = needle {
-                let in_title = recipe.title.to_lowercase().contains(q);
-                let in_subtitle = recipe
-                    .subtitle
-                    .as_deref()
-                    .is_some_and(|s| s.to_lowercase().contains(q));
-                let in_ingredients = recipe
-                    .ingredients
-                    .iter()
-                    .any(|ing| ing.name.to_lowercase().contains(q));
-                if !in_title && !in_subtitle && !in_ingredients {
-                    continue;
-                }
+            if !matches(&recipe) {
+                continue;
             }
             results.push(recipe);
         }

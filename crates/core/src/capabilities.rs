@@ -70,6 +70,11 @@ pub trait PlatformCapabilities: Send {
         false
     }
 
+    /// Offers a serialized field batch to the same-account private database.
+    fn request_cloud_sync(&mut self, _batch: &str) -> bool {
+        false
+    }
+
     fn request_media_picker(&mut self, _accept: &str) {}
 }
 

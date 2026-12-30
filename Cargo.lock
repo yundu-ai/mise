@@ -2184,6 +2184,7 @@ dependencies = [
  "jsonschema",
  "mise-core",
  "mise-store",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",

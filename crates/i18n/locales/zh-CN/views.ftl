@@ -130,7 +130,7 @@ library-search-clear = 清空
 inbox-card-title = 菜谱收件箱
 inbox-card-desc = 粘贴食谱原文，核对食材和步骤后保存。
 inbox-input-ph = 粘贴菜谱网页链接或完整做法文本…
-inbox-submit-btn = 立即解析为草稿
+inbox-submit-btn = 保存并校对
 inbox-scan-photo = 拍照 / 截图识菜
 inbox-photo-ready-banner = 已唤起系统相册与拍照识别，选图后将自动提取食材与步骤为待审草稿。
 inbox-empty-input = 请先粘贴菜谱链接或文本内容。
@@ -200,7 +200,11 @@ draft-source = 收录原文
 
 share-copied = 清单已复制，可粘贴给家人。
 
-shopping-share = 分享清单
+shopping-share = 分享清单副本
+share-pending = 已请求系统分享清单副本。
+share-cancelled = 已取消分享，清单未更改。
+share-handed-off = 清单副本已交给系统，不会自动更新。
+export-denied = 没有提醒事项访问权限，可改为分享清单副本。
 
 export-pending = 正在写入提醒事项…
 
@@ -237,3 +241,44 @@ store-read-error = 无法打开本地菜谱库。请检查可用空间和访问�
 write-failed-retry = 操作未完成。请检查本地存储空间后重试。
 
 share-error = 无法打开系统分享，请重试。
+
+cook-timer-completed = 已到时 · { $label }
+
+cook-timer-return = 回到这一步
+
+cook-timer-cancel = 取消计时
+
+cook-timer-dismiss = 关闭提醒
+draft-source-only = 仅保存来源
+draft-incomplete = 待补全
+draft-ready = 核对入库后可排餐
+draft-missing-ingredients = 缺少食材
+draft-missing-steps = 缺少步骤
+draft-missing-amount = 用量待补：{ $name }
+draft-dietary-match = 忌口提醒：{ $name }
+
+pair-connecting = 正在连接设备，等待双方确认保存。
+
+pair-last = 最近一次扫码同步 { $time }
+
+sync-local-title = 本地导入
+
+sync-local-desc = 导入菜谱包或重新载入内置菜谱。
+draft-pause = 返回草稿列表
+
+shopping-organize = 常备与合并
+shopping-done = 完成整理
+shopping-undo = 撤销
+shopping-mark = 设为常备已有
+shopping-restore = 仅这次购买
+shopping-unmark = 移出常备
+shopping-merge-as = 按「{ $name }」购买
+shopping-unmerge = 还原「{ $name }」
+
+cloud-desc = iCloud 仅同步同一 Apple 账号的数据。家庭共享购买权益不会共享数据。
+cloud-count = 待上传的字段变更：{ $count }
+cloud-last = 上次 iCloud 同步：{ $time }
+cloud-start = 同步 iCloud
+cloud-busy = 正在同步 iCloud…
+cloud-done = iCloud 同步完成
+cloud-failed = iCloud 同步失败，本地修改已保留。请检查账号和网络后重试。

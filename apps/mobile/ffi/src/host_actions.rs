@@ -131,6 +131,15 @@ pub unsafe extern "C" fn mise_mobile_platform_event(raw: *const c_char) {
         let bytes = unsafe { CStr::from_ptr(raw) }.to_bytes();
         if let Ok(event) = serde_json::from_slice::<Value>(bytes) {
             if let Some(uri) = event["scan"].as_str() {
+                if !mise_runtime::pairing::enabled() {
+                    return;
+                }
+                UI_HANDLES.with(|slot| {
+                    if let Some(h) = slot.borrow().as_ref() {
+                        h.state
+                            .update(|st| st.status_banner = Some(st.i18n.t("pair-connecting")));
+                    }
+                });
                 let uri = uri.to_owned();
                 std::thread::spawn(move || {
                     let ok = mise_runtime::pairing::join(&mise_runtime::default_data_dir(), &uri)
@@ -182,34 +191,9 @@ pub extern "C" fn mise_mobile_handle_back() -> bool {
             let Some(handles) = borrow.as_ref() else {
                 return false;
             };
-            let snap = handles.state.get_untracked();
-            if snap.needs_onboarding() {
-                return false;
-            }
-            let target = match snap.screen {
-                MiseScreen::RecipeDetail => Some(MiseScreen::Library),
-                MiseScreen::EditRecipe | MiseScreen::Cooking => {
-                    if snap.selected_recipe_id.is_some() {
-                        Some(MiseScreen::RecipeDetail)
-                    } else {
-                        Some(MiseScreen::Library)
-                    }
-                }
-                MiseScreen::DraftReview => Some(MiseScreen::InboxSync),
-                _ => None,
-            };
-            let Some(target) = target else {
-                return false;
-            };
-            handles.state.update(|st| {
-                if st.screen == MiseScreen::Cooking {
-                    if let Some(rt) = st.runtime.as_ref() {
-                        rt.set_screen_keep_awake(false);
-                    }
-                }
-                st.screen = target;
-            });
-            true
+            let mut handled = false;
+            handles.state.update(|st| handled = st.handle_back());
+            handled
         })
     })
     .unwrap_or(false)

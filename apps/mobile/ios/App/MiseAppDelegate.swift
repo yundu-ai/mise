@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UIKit
+import UserNotifications
 import Vision
 import VisionKit
 
@@ -40,6 +41,7 @@ final class MiseAppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
         configureMiseDataDirectory()
         syncPreferredLocales()
         NotificationCenter.default.addObserver(
@@ -103,6 +105,29 @@ final class MiseAppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
+extension MiseAppDelegate: UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let prefix = "mise.timer."
+        let id = response.notification.request.identifier
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              id.hasPrefix(prefix),
+              let timer = UUID(uuidString: String(id.dropFirst(prefix.count))) else { return }
+        await MainActor.run {
+            platformEvent(#"{"event":"timer-open","timer_id":"\#(timer.uuidString)"}"#)
+        }
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+}
+
 /// Thin iOS container forwarding live width changes (iPad landscape Master-Detail / Split View),
 /// hosting the native Liquid Glass `MiseGlassTabBar`, and driving periodic timer ticks.
 final class MiseMobileHostController: UIViewController, PHPickerViewControllerDelegate {
@@ -135,7 +160,6 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
         }
         syncTabBarState(animated: false)
 
-        actions.handle(["action": "catalog"])
         let input = ironsideVC.view.subviews.compactMap { $0 as? IronsideTextInputBridge }.first
         tickTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             if let handle = input?.appHandle {
@@ -186,13 +210,21 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
                 capabilities.setScreenKeepAwake((json["enabled"] as? Bool) ?? false)
             case "haptic":
                 capabilities.triggerHaptic(style: (json["style"] as? String) ?? "light")
-            case "purchase_pro", "restore_purchases", "reminders":
+            case "purchase_pro", "restore_purchases", "reminders", "cloud_sync":
                 actions.handle(json)
             case "share":
-                guard let text = json["text"] as? String else { continue }
+                guard let text = json["text"] as? String, presentedViewController == nil,
+                      view.window != nil else {
+                    platformEvent(#"{"event":"share-error"}"#)
+                    continue
+                }
                 let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
                 sheet.popoverPresentationController?.sourceView = view
                 sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+                sheet.completionWithItemsHandler = { _, completed, _, error in
+                    let event = error != nil ? "share-error" : (completed ? "share-handed-off" : "share-cancelled")
+                    DispatchQueue.main.async { platformEvent(#"{"event":"\#(event)"}"#) }
+                }
                 present(sheet, animated: true)
             case "scan":
                 showScanner()

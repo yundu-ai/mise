@@ -56,3 +56,6 @@ fn handle_request(runtime: &MiseRuntime, request_json: &str) -> Result<Value, St
     }
     Err(format!("unknown bridge op `{op}`"))
 }
+
+#[cfg(test)]
+mod tests;

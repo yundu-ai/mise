@@ -1,12 +1,11 @@
 //! Core tactile controls, soft-glass chrome buttons, and subtle hairline dividers shared
 //! across Desktop and Mobile shells.
 
-use std::cell::Cell;
+mod interaction;
+use interaction::{accessible_control, attach_tap_handler};
 use std::rc::Rc;
 
-use ironside_core::component::{
-    BuildContext, Component, Event, EventPropagation, PointerButton, PointerEventKind, WidgetNode,
-};
+use ironside_core::component::{BuildContext, Component, WidgetNode};
 use ironside_core::geometry::{Insets, Transform};
 use ironside_core::style::{
     Border, BorderSides, BorderStyle, Color, CursorShape, FlexAlign, FlexDirection, FlexLayout,
@@ -18,53 +17,10 @@ use crate::theme::{
     ControlSize, EditorialPalette, Elevation, Material, Motion, Radius, Space, Typography,
 };
 
-/// Maximum logical pointer drift (in pt) allowed between pointer-down and pointer-up to still
-/// count as a deliberate tap instead of a scroll/drag gesture.
-const TAP_SLOP_PT: f32 = 10.0;
-
-fn attach_tap_handler(ctx: &mut BuildContext, on_tap: Rc<dyn Fn()>) {
-    let down_pos: Rc<Cell<Option<(f32, f32)>>> = Rc::new(Cell::new(None));
-    ctx.on_event(move |ev: &Event| {
-        let Event::Pointer(p) = ev else {
-            return EventPropagation::Continue;
-        };
-        match p.kind {
-            PointerEventKind::Down if p.button == PointerButton::Left => {
-                down_pos.set(Some(p.position));
-                EventPropagation::Continue
-            }
-            PointerEventKind::Move => {
-                if let Some((sx, sy)) = down_pos.get() {
-                    let dx = p.position.0 - sx;
-                    let dy = p.position.1 - sy;
-                    if dx * dx + dy * dy > TAP_SLOP_PT * TAP_SLOP_PT {
-                        down_pos.set(None);
-                    }
-                }
-                EventPropagation::Continue
-            }
-            PointerEventKind::Cancel | PointerEventKind::Leave => {
-                down_pos.set(None);
-                EventPropagation::Continue
-            }
-            PointerEventKind::Up if p.button == PointerButton::Left => {
-                if let Some((sx, sy)) = down_pos.take() {
-                    let dx = p.position.0 - sx;
-                    let dy = p.position.1 - sy;
-                    if dx * dx + dy * dy <= TAP_SLOP_PT * TAP_SLOP_PT {
-                        on_tap();
-                        return EventPropagation::Stop;
-                    }
-                }
-                EventPropagation::Continue
-            }
-            _ => EventPropagation::Continue,
-        }
-    });
-}
-
 /// Interactive wrapper providing scroll-safe tap detection and Apple Fluid press feedback.
 pub struct TapBox {
+    label: Option<String>,
+    checked: Option<bool>,
     build_child: Rc<dyn Fn() -> WidgetNode>,
     style: Style,
     on_tap: Rc<dyn Fn()>,
@@ -76,7 +32,37 @@ impl TapBox {
         style: Style,
         on_tap: impl Fn() + 'static,
     ) -> WidgetNode {
+        Self::control(None, None, build_child, style, on_tap)
+    }
+
+    pub fn checkbox(
+        checked: bool,
+        build_child: impl Fn() -> WidgetNode + 'static,
+        style: Style,
+        on_tap: impl Fn() + 'static,
+    ) -> WidgetNode {
+        Self::control(None, Some(checked), build_child, style, on_tap)
+    }
+
+    pub fn labeled(
+        label: String,
+        build_child: impl Fn() -> WidgetNode + 'static,
+        style: Style,
+        on_tap: impl Fn() + 'static,
+    ) -> WidgetNode {
+        Self::control(Some(label), None, build_child, style, on_tap)
+    }
+
+    fn control(
+        label: Option<String>,
+        checked: Option<bool>,
+        build_child: impl Fn() -> WidgetNode + 'static,
+        style: Style,
+        on_tap: impl Fn() + 'static,
+    ) -> WidgetNode {
         WidgetNode::component(Self {
+            label,
+            checked,
             build_child: Rc::new(build_child),
             style,
             on_tap: Rc::new(on_tap),
@@ -103,7 +89,13 @@ impl Component for TapBox {
                 ..StateStyle::default()
             }));
         }
-        WidgetNode::container(vec![(self.build_child)()]).with_style(merged)
+        accessible_control(
+            ctx,
+            (self.build_child)(),
+            merged,
+            self.label.clone(),
+            self.checked,
+        )
     }
 }
 
@@ -287,50 +279,55 @@ impl Component for TapPill {
             color,
             style: BorderStyle::Solid,
         });
-        WidgetNode::container(vec![
+        accessible_control(
+            ctx,
             WidgetNode::text(self.label.clone())
                 .with_style(Typography::CALLOUT_STRONG.with_color(self.fg)),
-        ])
-        .with_style(Style {
-            layout: Some(LayoutMode::Flex(FlexLayout {
-                direction: FlexDirection::Row,
-                main_align: FlexAlign::Center,
-                cross_align: FlexAlign::Center,
-                gap: 0.0,
-            })),
-            background_color: Some(self.bg),
-            border,
-            backdrop_blur: self.glass.then_some(Material::BLUR_GLASS),
-            corner_radius: Some(self.corner_radius),
-            padding: Some(ControlSize::PILL_PADDING),
-            min_height: Some(self.min_height),
-            flex_shrink: Some(0.0),
-            cursor: Some(CursorShape::Pointer),
-            transition: Some(Motion::PRESS_FEEDBACK),
-            states: Some(Box::new(StateStyle {
-                hovered: Style {
-                    opacity: Some(0.92),
-                    ..Style::empty()
-                },
-                pressed: Style {
-                    transform: Some(Transform::scale(Motion::PRESS_SCALE, Motion::PRESS_SCALE)),
-                    opacity: Some(Motion::PRESS_OPACITY),
-                    ..Style::empty()
-                },
-                ..StateStyle::default()
-            })),
-            ..Style::empty()
-        })
+            Style {
+                layout: Some(LayoutMode::Flex(FlexLayout {
+                    direction: FlexDirection::Row,
+                    main_align: FlexAlign::Center,
+                    cross_align: FlexAlign::Center,
+                    gap: 0.0,
+                })),
+                background_color: Some(self.bg),
+                border,
+                backdrop_blur: self.glass.then_some(Material::BLUR_GLASS),
+                corner_radius: Some(self.corner_radius),
+                padding: Some(ControlSize::PILL_PADDING),
+                min_height: Some(self.min_height),
+                flex_shrink: Some(0.0),
+                cursor: Some(CursorShape::Pointer),
+                transition: Some(Motion::PRESS_FEEDBACK),
+                states: Some(Box::new(StateStyle {
+                    hovered: Style {
+                        opacity: Some(0.92),
+                        ..Style::empty()
+                    },
+                    pressed: Style {
+                        transform: Some(Transform::scale(Motion::PRESS_SCALE, Motion::PRESS_SCALE)),
+                        opacity: Some(Motion::PRESS_OPACITY),
+                        ..Style::empty()
+                    },
+                    ..StateStyle::default()
+                })),
+                ..Style::empty()
+            },
+            Some(self.label.clone()),
+            None,
+        )
     }
 }
 
 /// Circular 44pt frosted-glass icon button shared by Desktop toolbar and Mobile header.
 pub fn icon_circle_button(
+    label: String,
     icon: MiseIcon,
     palette: EditorialPalette,
     on_tap: impl Fn() + 'static,
 ) -> WidgetNode {
-    TapBox::node(
+    TapBox::labeled(
+        label,
         move || mise_icon_node(icon, 18.0, palette.ink_primary),
         Style {
             layout: Some(LayoutMode::Flex(FlexLayout {

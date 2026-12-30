@@ -31,26 +31,42 @@ pub(super) fn header_bar(
         ThemeAppearance::System => MiseIcon::SystemTheme,
     };
 
-    let mut trailing = vec![
-        icon_circle_button(MiseIcon::Sparkles, palette, move || {
-            sig.update(|s| s.screen = MiseScreen::Paywall);
-        }),
-        icon_circle_button(theme_icon, palette, move || {
+    let mut trailing = Vec::new();
+    if snap.commerce_preview() {
+        trailing.push(icon_circle_button(
+            snap.i18n.t("nav-paywall"),
+            MiseIcon::Sparkles,
+            palette,
+            move || {
+                sig.update(|s| s.screen = MiseScreen::Paywall);
+            },
+        ));
+    }
+    trailing.push(icon_circle_button(
+        snap.i18n.t("action-theme"),
+        theme_icon,
+        palette,
+        move || {
             sig.update(|s| s.appearance = s.appearance.cycle());
-        }),
-    ];
+        },
+    ));
 
     if matches!(
         snap.screen,
         MiseScreen::Library | MiseScreen::MealPlan | MiseScreen::RecipeDetail
     ) {
-        trailing.push(icon_circle_button(MiseIcon::Plus, palette, move || {
-            sig.update(|s| {
-                s.selected_recipe_id = None;
-                s.edit_form = Default::default();
-                s.screen = MiseScreen::EditRecipe;
-            });
-        }));
+        trailing.push(icon_circle_button(
+            snap.i18n.t("nav-edit-recipe"),
+            MiseIcon::Plus,
+            palette,
+            move || {
+                sig.update(|s| {
+                    s.selected_recipe_id = None;
+                    s.edit_form = Default::default();
+                    s.screen = MiseScreen::EditRecipe;
+                });
+            },
+        ));
     }
 
     let title_text = snap.screen_title();
@@ -104,9 +120,14 @@ fn detail_nav_bar(
     i18n: &mise_i18n::I18nContext,
     palette: EditorialPalette,
 ) -> WidgetNode {
-    let back = icon_circle_button(MiseIcon::ChevronLeft, palette, move || {
-        sig.update(|st| st.screen = MiseScreen::Library);
-    });
+    let back = icon_circle_button(
+        i18n.t("action-back"),
+        MiseIcon::ChevronLeft,
+        palette,
+        move || {
+            sig.update(|st| st.screen = MiseScreen::Library);
+        },
+    );
 
     let edit = TapPill::chip_outlined(
         i18n.t("action-edit"),

@@ -1,6 +1,7 @@
 //! Unified headless `MiseRuntime` controller shared by Desktop, Mobile, CLI, and native bridges.
 
 mod commands;
+mod cooking;
 mod plugins;
 
 use std::fmt;
@@ -60,6 +61,7 @@ impl CommandReceipt {
 /// Thread-safe, cloneable handle to Mise's single headless application runtime.
 #[derive(Clone)]
 pub struct MiseRuntime {
+    demo: bool,
     pub(super) kernel: PersistentKernelHandle,
     pub(super) plugin_host: PluginHostHandle,
     pub(super) capabilities: Arc<Mutex<Box<dyn PlatformCapabilities>>>,
@@ -106,7 +108,14 @@ impl MiseRuntime {
     /// Creates an ephemeral in-memory runtime with built-in sample UI plugins.
     pub fn open_demo() -> Self {
         let (kernel, plugin_host) = open_demo_kernel();
-        Self::from_handles(kernel, plugin_host, Box::new(NoopPlatformBridge::default()))
+        let mut rt =
+            Self::from_handles(kernel, plugin_host, Box::new(NoopPlatformBridge::default()));
+        rt.demo = true;
+        rt
+    }
+
+    pub fn is_demo(&self) -> bool {
+        self.demo
     }
 
     pub fn from_handles(
@@ -115,6 +124,7 @@ impl MiseRuntime {
         capabilities: Box<dyn PlatformCapabilities>,
     ) -> Self {
         Self {
+            demo: false,
             kernel,
             plugin_host,
             capabilities: Arc::new(Mutex::new(capabilities)),
@@ -140,7 +150,43 @@ impl MiseRuntime {
     pub fn snapshot(&self) -> RuntimeSnapshot {
         let tier = self.entitlement_tier();
         let i18n = self.i18n_context();
-        RuntimeSnapshot::collect(&self.kernel, &self.plugin_host, tier, &i18n)
+        RuntimeSnapshot::collect(&self.kernel, &self.plugin_host, tier, &i18n, false)
+    }
+
+    /// UI projection without step bodies. Use recipe_detail before editing or cooking.
+    pub fn library_snapshot(&self) -> RuntimeSnapshot {
+        RuntimeSnapshot::collect(
+            &self.kernel,
+            &self.plugin_host,
+            self.entitlement_tier(),
+            &self.i18n_context(),
+            true,
+        )
+    }
+
+    pub fn recipe_detail(
+        &self,
+        id: mise_core::RecipeId,
+    ) -> Result<Option<mise_core::Recipe>, MiseError> {
+        self.kernel
+            .lock()
+            .map_err(|e| MiseError::Storage(e.to_string()))?
+            .app()
+            .store()
+            .get_recipe(id)
+    }
+
+    /// Loads original text only for the selected dish, never for the entire library.
+    pub fn inbox_source(&self, recipe: mise_core::RecipeId) -> Option<String> {
+        let kernel = self.kernel.lock().ok()?;
+        let store = kernel.app().store();
+        let id = store
+            .get_app_meta(&format!("inbox-source/{recipe}"))
+            .ok()??;
+        let item = store
+            .get_inbox_item(mise_core::RecipeInboxItemId::parse(&id).ok()?)
+            .ok()??;
+        Some(crate::snapshot::source_text(item))
     }
 
     pub fn entitlement_tier(&self) -> EntitlementTier {
@@ -169,18 +215,27 @@ impl MiseRuntime {
     }
 
     pub fn request_pairing(&self) -> bool {
+        if !crate::pairing::enabled() {
+            return false;
+        }
         self.capabilities
             .lock()
             .is_ok_and(|mut cap| cap.request_pairing())
     }
 
     pub fn request_pro_purchase(&self, product_id: &str) {
+        if !self.demo {
+            return;
+        }
         if let Ok(mut cap) = self.capabilities.lock() {
             cap.request_pro_purchase(product_id);
         }
     }
 
     pub fn request_restore_purchases(&self) {
+        if !self.demo {
+            return;
+        }
         if let Ok(mut cap) = self.capabilities.lock() {
             cap.request_restore_purchases();
         }
@@ -193,6 +248,9 @@ impl MiseRuntime {
     }
 
     pub fn fetch_native_ad(&self, placement: NativeAdPlacement) -> Option<NativeAdCard> {
+        if !self.demo {
+            return None;
+        }
         let i18n = self.i18n_context();
         let card = self
             .capabilities
