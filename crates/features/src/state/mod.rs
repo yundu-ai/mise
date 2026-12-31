@@ -106,11 +106,13 @@ impl MiseScreen {
     }
 }
 
-/// Working form state bound to Ironside's 6 `.native()` controls.
+/// Working form state bound to Ironside's `.native()` controls and structured row editors.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EditRecipeForm {
     pub ingredients: String,
     pub steps: String,
+    pub ingredient_rows: Vec<mise_core::IngredientLine>,
+    pub step_rows: Vec<mise_core::CookStep>,
     pub draft: Option<mise_core::RecipeDraftId>,
     pub title: String,
     pub servings: f64,
@@ -124,6 +126,8 @@ impl Default for EditRecipeForm {
         Self {
             ingredients: String::new(),
             steps: String::new(),
+            ingredient_rows: Vec::new(),
+            step_rows: Vec::new(),
             draft: None,
             title: String::new(),
             servings: 2.0,

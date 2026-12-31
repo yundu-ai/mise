@@ -98,8 +98,16 @@ impl Component for InboxCaptureCard {
                             .platform_native(),
                     )])
                     .with_style(Style {
+                        layout: Some(LayoutMode::Flex(FlexLayout {
+                            direction: FlexDirection::Row,
+                            main_align: FlexAlign::Center,
+                            cross_align: FlexAlign::Center,
+                            gap: 0.0,
+                        })),
+                        background_color: Some(self.palette.accent_terracotta),
                         corner_radius: Some(Radius::MD),
                         min_height: Some(ControlSize::TOUCH_MIN_HEIGHT),
+                        padding: Some(Insets::horizontal(Space::XS)),
                         overflow: Some(ironside_core::style::Overflow::Clip),
                         flex_shrink: Some(0.0),
                         ..Style::empty()

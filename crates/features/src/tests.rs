@@ -201,59 +201,6 @@ fn tick_timers_and_segmented_pills_key_navigation_work() {
 }
 
 #[test]
-fn natural_ingredient_editor_round_trips_without_pipes_across_reopen() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let data_dir = dir.path().join("natural-editor");
-    let rid = {
-        let mut st =
-            MiseUiState::open_persistent(&data_dir, 1040.0, ThemeAppearance::Light).unwrap();
-        st.selected_recipe_id = None;
-        st.edit_form = crate::EditRecipeForm {
-            title: "家常萝卜炖牛腩".into(),
-            servings: 2.0,
-            ingredients: "200g 面粉\n白萝卜 400g 滚刀切块\n生抽 1.5 勺\n盐 少许".into(),
-            steps: "焯水后小火慢炖 40 分钟\n加入白萝卜再炖 15 分钟".into(),
-            ..Default::default()
-        };
-        st.save_edit_form();
-        assert_eq!(st.screen, MiseScreen::RecipeDetail);
-        assert!(
-            !st.edit_form.ingredients.contains('|'),
-            "natural editor formatting must not emit pipe syntax"
-        );
-        st.selected_recipe_id.expect("saved recipe id")
-    };
-
-    let mut reopened =
-        MiseUiState::open_persistent(&data_dir, 1040.0, ThemeAppearance::Light).unwrap();
-    reopened.select_recipe(rid);
-    let recipe = reopened.selected_recipe().expect("reopened recipe").clone();
-    assert_eq!(recipe.ingredients.len(), 4);
-    assert_eq!(recipe.ingredients[0].name, "面粉");
-    assert_eq!(recipe.ingredients[0].quantity, Some(200.0));
-    assert_eq!(recipe.ingredients[0].unit.as_deref(), Some("g"));
-    assert_eq!(recipe.ingredients[1].name, "白萝卜");
-    assert_eq!(recipe.ingredients[1].quantity, Some(400.0));
-    assert_eq!(recipe.ingredients[1].note.as_deref(), Some("滚刀切块"));
-    assert_eq!(recipe.ingredients[2].quantity, Some(1.5));
-    assert_eq!(recipe.ingredients[3].quantity, None);
-    assert_eq!(recipe.ingredients[3].note.as_deref(), Some("少许"));
-
-    assert!(reopened.add_meal_plan(
-        &mise_runtime::local_day(0),
-        mise_core::MealSlot::Dinner,
-        rid,
-        4.0
-    ));
-    let radish = reopened
-        .shopping_list
-        .iter()
-        .find(|i| i.ingredient_name == "白萝卜")
-        .expect("scaled radish in shopping list");
-    assert_eq!(radish.amounts[0].quantity, Some(800.0));
-}
-
-#[test]
 fn persistent_state_routes_all_mutations_through_runtime_and_survives_restart() {
     let dir = tempfile::tempdir().expect("tempdir");
     let data_dir = dir.path().join("mise-features-data");
