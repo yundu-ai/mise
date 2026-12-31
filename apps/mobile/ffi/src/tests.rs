@@ -1,3 +1,5 @@
+static RUNTIME_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 use std::ffi::{CStr, CString};
 
 use mise_runtime::{MiseRuntime, RuntimeBootstrapOptions};
@@ -11,6 +13,7 @@ use crate::{
 #[test]
 #[allow(unsafe_code)]
 fn c_abi_json_bridge_serves_real_sqlite_queries_and_handles_null_safely() {
+    let _guard = RUNTIME_TEST.lock().unwrap();
     let dir = tempfile::tempdir().expect("tempdir");
     let (rt, _) = MiseRuntime::open_persistent(
         dir.path().join("ffi-db"),
@@ -48,6 +51,14 @@ fn c_abi_json_bridge_serves_real_sqlite_queries_and_handles_null_safely() {
     // 3. StoreKit 2 entitlement push updates live runtime tier.
     mise_mobile_set_entitlement(true, true);
     assert!(rt.entitlement_tier().is_pro());
+    // A background intent may own the runtime without any mounted UI.
+    std::fs::write(dir.path().join(".performance"), []).unwrap();
+    let path = CString::new(dir.path().to_str().unwrap()).unwrap();
+    // SAFETY: path points to a valid C string for this entire call.
+    let switched = unsafe { crate::mise_mobile_perf_reset_data_dir(path.as_ptr()) };
+    let cached = crate::runtime_slot().lock().unwrap().take();
+    assert!(!switched);
+    assert!(cached.is_some());
 }
 
 #[test]
@@ -91,4 +102,69 @@ fn back_before_onboarding_preserves_draft_and_search_across_tabs() {
     assert_eq!(state.get_untracked().edit_form.steps, "分两次翻炒");
     assert_eq!(state.get_untracked().search_query, "米饭");
     UI_HANDLES.with(|slot| slot.take());
+}
+
+#[test]
+fn perf_seed_base_requires_sentinel_and_seeds_isolated_sqlite() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // Refuses to touch any directory without a `.performance` sentinel.
+    assert!(!crate::perf::seed_base_dir(dir.path()));
+    std::fs::write(dir.path().join(".performance"), b"").expect("sentinel");
+    assert!(crate::perf::seed_base_dir(dir.path()));
+    assert!(dir.path().join("mise.db").is_file());
+    assert!(!crate::perf::seed_base_dir(dir.path()));
+}
+
+#[test]
+#[allow(unsafe_code)]
+fn perf_reset_releases_the_previous_benchmark_signal() {
+    let _guard = RUNTIME_TEST.lock().unwrap();
+    use crate::{UI_HANDLES, UiThreadHandles, mise_mobile_perf_reset_data_dir};
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(".performance"), []).unwrap();
+    let path = CString::new(dir.path().to_str().unwrap()).unwrap();
+    let state = ironside_reactivity::Signal::new(mise_features::demo::build_demo_state());
+    // SAFETY: path is a live C string naming an isolated benchmark directory.
+    assert!(unsafe { mise_mobile_perf_reset_data_dir(path.as_ptr()) });
+    UI_HANDLES.with(|slot| {
+        slot.replace(Some(UiThreadHandles {
+            state,
+            timer_accum_ms: 0,
+            covers: Default::default(),
+        }))
+    });
+    assert!(!state.is_disposed());
+    // SAFETY: no mounted controller remains and null clears the override.
+    assert!(unsafe { mise_mobile_perf_reset_data_dir(std::ptr::null()) });
+    assert!(state.is_disposed());
+    assert!(UI_HANDLES.with(|slot| slot.borrow().is_none()));
+}
+
+#[test]
+#[allow(unsafe_code)]
+fn benchmark_actions_cannot_edit_an_ordinary_ui_session() {
+    use crate::{UI_HANDLES, UiThreadHandles};
+    let _guard = RUNTIME_TEST.lock().unwrap();
+    let state = ironside_reactivity::Signal::new(mise_features::demo::build_demo_state());
+    state.update(|s| s.set_search_query("保留我的搜索"));
+    UI_HANDLES.with(|slot| {
+        slot.replace(Some(UiThreadHandles {
+            state,
+            timer_accum_ms: 0,
+            covers: Default::default(),
+        }))
+    });
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(".performance"), []).unwrap();
+    let path = CString::new(dir.path().to_str().unwrap()).unwrap();
+    // SAFETY: the path lives across this call and names an isolated test directory.
+    let switched = unsafe { crate::mise_mobile_perf_reset_data_dir(path.as_ptr()) };
+    // SAFETY: the string literal is NUL-terminated and lives for the entire call.
+    let accepted = unsafe { crate::mise_mobile_perf_action(c"input".as_ptr()) };
+    UI_HANDLES.with(|slot| slot.take());
+    let query = state.with_untracked(|s| s.search_query.clone());
+    state.dispose();
+    assert!(!switched);
+    assert!(!accepted);
+    assert_eq!(query, "保留我的搜索");
 }

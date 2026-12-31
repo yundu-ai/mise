@@ -1,0 +1,579 @@
+import Foundation
+import Metal
+import ObjectiveC.runtime
+import QuartzCore
+import SQLite3
+import UIKit
+
+/// Controlled physical-device Release performance harness.
+/// Activated ONLY when launched with `--mise-perf-bench`; completely inert on normal user launches.
+enum MisePerfConfig {
+    static var isEnabled: Bool {
+        ProcessInfo.processInfo.arguments.contains("--mise-perf-bench")
+    }
+
+    static var trials: Int {
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "--trials"), idx + 1 < args.count,
+           let value = Int(args[idx + 1]), value > 0 {
+            return value
+        }
+        return 30
+    }
+
+    static var outputFileName: String {
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "--out"), idx + 1 < args.count {
+            return args[idx + 1]
+        }
+        return "mise-perf-ios.jsonl"
+    }
+
+    static var gitRevision: String {
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "--git"), idx + 1 < args.count {
+            return args[idx + 1]
+        }
+        return "unknown"
+    }
+
+    static func hardwareModel() -> String {
+        var sysinfo = utsname()
+        uname(&sysinfo)
+        return withUnsafePointer(to: &sysinfo.machine) {
+            $0.withMemoryRebound(to: CChar.self, capacity: 1) {
+                String(cString: $0)
+            }
+        }
+    }
+
+    static func maxRssBytes() -> Int64 {
+        var usage = rusage()
+        if getrusage(RUSAGE_SELF, &usage) == 0 {
+            return Int64(usage.ru_maxrss)
+        }
+        return 0
+    }
+}
+
+private final class MiseMetalProbeState: @unchecked Sendable {
+    static let shared = MiseMetalProbeState()
+    private let lock = NSLock()
+    private var installed = false
+    private var currentAction = "cold"
+    private var frames: [(Double, Double, Int64)] = []
+    private var acquisitions: [(Double, String)] = []
+
+    func installOnce() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !installed else { return }
+        installed = true
+        guard let orig = class_getInstanceMethod(CAMetalLayer.self, #selector(CAMetalLayer.nextDrawable)),
+              let swiz = class_getInstanceMethod(CAMetalLayer.self, #selector(CAMetalLayer.misePerf_nextDrawable))
+        else { return }
+        method_exchangeImplementations(orig, swiz)
+    }
+
+    func reset(action: String = "cold") {
+        lock.lock()
+        currentAction = action
+        frames.removeAll(keepingCapacity: true)
+        acquisitions.removeAll(keepingCapacity: true)
+        lock.unlock()
+    }
+
+    func setAction(_ action: String) {
+        lock.lock()
+        currentAction = action
+        lock.unlock()
+    }
+
+    func recordAcquire(_ acquired: Double) {
+        lock.lock()
+        acquisitions.append((acquired, currentAction))
+        lock.unlock()
+    }
+
+    func recordPresented(acquired: Double, presented: Double, rss: Int64) {
+        lock.lock()
+        frames.append((acquired, presented, rss))
+        lock.unlock()
+    }
+
+    func hasPresented(action: String, since start: Double) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        var actionMap: [Double: String] = [:]
+        actionMap.reserveCapacity(acquisitions.count)
+        for (acq, act) in acquisitions {
+            actionMap[acq] = act
+        }
+        for (acq, shown, _) in frames {
+            if acq >= start && shown >= acq && shown > 0 {
+                if action == "cold" || actionMap[acq] == action {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    func snapshot() -> (frames: [(Double, Double, Int64)], acquisitions: [(Double, String)]) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (frames, acquisitions)
+    }
+}
+
+private extension CAMetalLayer {
+    @objc func misePerf_nextDrawable() -> CAMetalDrawable? {
+        guard let drawable = self.misePerf_nextDrawable() else { return nil }
+        let acquired = CACurrentMediaTime()
+        MiseMetalProbeState.shared.recordAcquire(acquired)
+        drawable.addPresentedHandler { presentedDrawable in
+            let rss = MisePerfConfig.maxRssBytes()
+            MiseMetalProbeState.shared.recordPresented(
+                acquired: acquired,
+                presented: presentedDrawable.presentedTime,
+                rss: rss
+            )
+        }
+        return drawable
+    }
+}
+
+private final class ScrollTickDriver: NSObject {
+    private let handle: OpaquePointer
+    private let physX: Float
+    private let startY: Float
+    private let deltaY: Float
+    private var warmup = 3
+    var clockStart = CACurrentMediaTime()
+    private var step = 0
+    private var curY: Float
+    private var displayLink: CADisplayLink?
+    private let onStart: (Double) -> Void
+    private let onTick: (Double, String) -> Void
+    private let onFinish: (Double) -> Void
+
+    init(
+        handle: OpaquePointer,
+        physX: Float,
+        startY: Float,
+        deltaY: Float,
+        onStart: @escaping (Double) -> Void,
+        onTick: @escaping (Double, String) -> Void,
+        onFinish: @escaping (Double) -> Void
+    ) {
+        self.handle = handle
+        self.physX = physX
+        self.startY = startY
+        self.deltaY = deltaY
+        self.curY = startY
+        self.onStart = onStart
+        self.onTick = onTick
+        self.onFinish = onFinish
+    }
+
+    func start() {
+        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        if #available(iOS 15.0, *) {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
+        }
+        displayLink = link
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        if warmup > 0 {
+            warmup -= 1
+            return
+        }
+        let now = CACurrentMediaTime()
+        let tsMs = UInt64(max(0, now - clockStart) * 1000.0)
+        if step == 0 {
+            onStart(now)
+            let result = ironside_app_on_touch_at(handle, 0, physX, curY, tsMs)
+            if result < 0 { onTick(now, "INVALID touch") }
+        }
+        if step < 60 {
+            let goingDown = (step % 6) < 3
+            // Finger moves up (negative Y) to scroll content down, matching macOS wheel down/up.
+            curY += goingDown ? -deltaY : deltaY
+            let result = ironside_app_on_touch_at(handle, 1, physX, curY, tsMs)
+            if result < 0 { onTick(now, "INVALID touch") }
+            let changed = result == 1
+            _ = ironside_app_sync_if_dirty(handle)
+            _ = ironside_app_render_frame(handle)
+            let dir = goingDown ? "down" : "up"
+            onTick(CACurrentMediaTime(), "ACK \(dir) \(changed ? "true" : "false")")
+            step += 1
+        } else {
+            let result = ironside_app_on_touch_at(handle, 2, physX, curY, tsMs)
+            if result < 0 { onTick(now, "INVALID touch") }
+            link.invalidate()
+            displayLink = nil
+            onFinish(CACurrentMediaTime())
+        }
+    }
+}
+
+@MainActor
+final class MisePerfHostViewController: UIViewController {
+    private var activeChild: IronsideViewController?
+    private var scrollDriver: ScrollTickDriver?
+    private var started = false
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        UIApplication.shared.isIdleTimerDisabled = true
+        MiseMetalProbeState.shared.installOnce()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !started else { return }
+        started = true
+        Task { @MainActor in
+            do {
+                let status = try await self.runMatrix()
+                exit(status)
+            } catch {
+                print("MISE_PERF_FAIL \(error)")
+                exit(2)
+            }
+        }
+    }
+
+    private func seedTier(root: URL, n: Int) throws -> URL {
+        let fm = FileManager.default
+        let dir = root.appendingPathComponent("tier-\(n)", isDirectory: true)
+        try? fm.removeItem(at: dir)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let sentinel = dir.appendingPathComponent(".performance")
+        fm.createFile(atPath: sentinel.path, contents: Data())
+        let seeded = dir.path.withCString { mise_mobile_perf_seed_base($0) }
+        guard seeded else {
+            throw NSError(domain: "MisePerf", code: 1, userInfo: [NSLocalizedDescriptionKey: "seed_base failed"])
+        }
+        let dbPath = dir.appendingPathComponent("mise.db").path
+        var db: OpaquePointer?
+        guard sqlite3_open(dbPath, &db) == SQLITE_OK, let db else {
+            throw NSError(domain: "MisePerf", code: 2, userInfo: [NSLocalizedDescriptionKey: "sqlite3_open failed"])
+        }
+        defer { sqlite3_close(db) }
+        func check(_ result: Int32, _ expected: Int32 = SQLITE_OK) throws {
+            guard result == expected else {
+                throw NSError(domain: "MisePerf.SQLite", code: Int(result),
+                              userInfo: [NSLocalizedDescriptionKey: String(cString: sqlite3_errmsg(db))])
+            }
+        }
+        if n > 4 {
+            try check(sqlite3_exec(db, "BEGIN IMMEDIATE;", nil, nil, nil))
+            let recipeSql = "INSERT INTO recipes (id,title,subtitle,base_servings,cover_media_id,visibility,origin_json,created_at_ms,updated_at_ms) VALUES (?,?,NULL,2,NULL,'private','{\"kind\":\"original\"}',?,?);"
+            let ingSql = "INSERT INTO ingredient_lines (id,recipe_id,group_name,name,quantity,unit,note,position) VALUES (?,?,NULL,'青菜',200,'g',NULL,1);"
+            let stepSql = "INSERT INTO cook_steps (id,recipe_id,instruction,position) VALUES (?,?,'煮熟',1);"
+            var rStmt: OpaquePointer?
+            var iStmt: OpaquePointer?
+            var sStmt: OpaquePointer?
+            defer {
+                sqlite3_finalize(rStmt)
+                sqlite3_finalize(iStmt)
+                sqlite3_finalize(sStmt)
+            }
+            try check(sqlite3_prepare_v2(db, recipeSql, -1, &rStmt, nil))
+            try check(sqlite3_prepare_v2(db, ingSql, -1, &iStmt, nil))
+            try check(sqlite3_prepare_v2(db, stepSql, -1, &sStmt, nil))
+            let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+            for i in 4..<n {
+                let rid = String(format: "00000000-0000-0000-0000-%012x", i)
+                let title = String(format: "测试菜 %04d", i)
+                try check(sqlite3_reset(rStmt))
+                try check(sqlite3_bind_text(rStmt, 1, rid, -1, transient))
+                try check(sqlite3_bind_text(rStmt, 2, title, -1, transient))
+                try check(sqlite3_bind_int64(rStmt, 3, Int64(i)))
+                try check(sqlite3_bind_int64(rStmt, 4, Int64(i)))
+                try check(sqlite3_step(rStmt), SQLITE_DONE)
+
+                try check(sqlite3_reset(iStmt))
+                try check(sqlite3_bind_text(iStmt, 1, rid, -1, transient))
+                try check(sqlite3_bind_text(iStmt, 2, rid, -1, transient))
+                try check(sqlite3_step(iStmt), SQLITE_DONE)
+
+                try check(sqlite3_reset(sStmt))
+                try check(sqlite3_bind_text(sStmt, 1, rid, -1, transient))
+                try check(sqlite3_bind_text(sStmt, 2, rid, -1, transient))
+                try check(sqlite3_step(sStmt), SQLITE_DONE)
+            }
+            try check(sqlite3_exec(db, "COMMIT;", nil, nil, nil))
+        }
+        var count: OpaquePointer?
+        defer { sqlite3_finalize(count) }
+        try check(sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM recipes", -1, &count, nil))
+        try check(sqlite3_step(count), SQLITE_ROW)
+        let actual = Int(sqlite3_column_int64(count, 0))
+        guard actual == n else {
+            throw NSError(domain: "MisePerf", code: 3,
+                          userInfo: [NSLocalizedDescriptionKey: "expected \(n) recipes, found \(actual)"])
+        }
+        print("MISE_PERF_SEED recipes=\(actual)")
+        return dir
+    }
+
+    private func mountChild() -> (IronsideViewController, OpaquePointer?) {
+        let vc = IronsideViewController(registeredAppName: "mise")
+        addChild(vc)
+        vc.view.frame = view.bounds
+        vc.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(vc.view)
+        vc.didMove(toParent: self)
+        vc.view.setNeedsLayout()
+        vc.view.layoutIfNeeded()
+        let width = Float(view.bounds.width)
+        if width > 0 {
+            mise_mobile_set_viewport_width(width)
+        }
+        let safe = view.safeAreaInsets
+        mise_mobile_set_safe_area(Float(safe.top), Float(safe.bottom))
+        activeChild = vc
+        let bridge = vc.view.subviews.compactMap { $0 as? IronsideTextInputBridge }.first
+        return (vc, bridge?.appHandle)
+    }
+
+    private func unmountChild() {
+        guard let vc = activeChild else { return }
+        (vc.view as? IronsideMetalView)?.invalidate()
+        vc.willMove(toParent: nil)
+        vc.view.removeFromSuperview()
+        vc.removeFromParent()
+        activeChild = nil
+    }
+
+    private func waitForPresented(action: String, since start: Double, handle: OpaquePointer?, timeout: Double = 8.0) async -> Bool {
+        let deadline = CACurrentMediaTime() + timeout
+        var lastNudge = start
+        var retriedLayout = false
+        while CACurrentMediaTime() < deadline {
+            if MiseMetalProbeState.shared.hasPresented(action: action, since: start) {
+                return true
+            }
+            if let handle, CACurrentMediaTime() - lastNudge > 0.15 {
+                lastNudge = CACurrentMediaTime()
+                // A discarded initial drawable leaves no dirty scene for render_frame.
+                // Re-layout once, keeping the original start time and timeout.
+                if action == "cold", !retriedLayout {
+                    retriedLayout = true
+                    print("MISE_PERF_LAYOUT_RETRY")
+                    activeChild?.view.setNeedsLayout()
+                    activeChild?.view.layoutIfNeeded()
+                }
+                _ = ironside_app_sync_if_dirty(handle)
+                _ = ironside_app_render_frame(handle)
+            }
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        return false
+    }
+
+    private func runScroll(handle: OpaquePointer, marks: inout [String: Double], receipts: inout [(Double, String)]) async {
+        let scale = Float(view.window?.windowScene?.screen.scale ?? 3.0)
+        let physX = Float(view.bounds.midX) * scale
+        let startY = Float(view.bounds.height * 0.62) * scale
+        let deltaY = Float(80.0) * scale
+
+        let clockStart = marks["cold"] ?? CACurrentMediaTime()
+        var capturedStart = CACurrentMediaTime()
+        var capturedEnd = capturedStart
+        var wheelReceipts: [(Double, String)] = []
+
+        let metalView = activeChild?.view as? IronsideMetalView
+        metalView?.setPaused(true)
+        defer { metalView?.setPaused(false) }
+
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let driver = ScrollTickDriver(
+                handle: handle,
+                physX: physX,
+                startY: startY,
+                deltaY: deltaY,
+                onStart: { ts in capturedStart = ts },
+                onTick: { ts, msg in wheelReceipts.append((ts, msg)) },
+                onFinish: { ts in
+                    capturedEnd = ts
+                    self.scrollDriver = nil
+                    continuation.resume()
+                }
+            )
+            driver.clockStart = clockStart
+            self.scrollDriver = driver
+            driver.start()
+        }
+        marks["scroll"] = capturedStart
+        marks["end"] = capturedEnd
+        receipts.append(contentsOf: wheelReceipts)
+    }
+
+    private func runTrial(n: Int, run: Int, sourceDir: URL, scratchRoot: URL) async -> [String: Any]? {
+        let fm = FileManager.default
+        let workDir = scratchRoot.appendingPathComponent("work-\(n)-\(run)", isDirectory: true)
+        try? fm.removeItem(at: workDir)
+        do {
+            try fm.copyItem(at: sourceDir, to: workDir)
+        } catch {
+            print("MISE_PERF_ERROR copy \(error)")
+            return nil
+        }
+        defer {
+            unmountChild()
+            try? fm.removeItem(at: workDir)
+        }
+
+        let resetOk = workDir.path.withCString { mise_mobile_perf_reset_data_dir($0) }
+        guard resetOk else { print("MISE_PERF_REASON reset_failed"); return nil }
+
+        MiseMetalProbeState.shared.reset(action: "cold")
+        var marks: [String: Double] = ["cold": CACurrentMediaTime()]
+        var receipts: [(Double, String)] = []
+
+        let (_, handle) = mountChild()
+        guard let handle else { print("MISE_PERF_REASON no_handle"); return nil }
+        _ = ironside_app_sync_if_dirty(handle)
+        _ = ironside_app_render_frame(handle)
+        guard await waitForPresented(action: "cold", since: marks["cold"]!, handle: handle) else {
+            let trace = MiseMetalProbeState.shared.snapshot()
+            let zero = trace.frames.filter { $0.1 <= 0 }.count
+            print("MISE_PERF_REASON cold_timeout state=\(ironside_app_state(handle)) acquired=\(trace.acquisitions.count) callbacks=\(trace.frames.count) zero=\(zero)")
+            return nil
+        }
+
+        for action in ["shop", "check", "restore"] {
+            try? await Task.sleep(nanoseconds: 40_000_000)
+            marks[action] = CACurrentMediaTime()
+            let ok = action.withCString { mise_mobile_perf_action($0) }
+            guard ok else { print("MISE_PERF_REASON action_\(action)_failed"); return nil }
+            MiseMetalProbeState.shared.setAction(action)
+            receipts.append((CACurrentMediaTime(), "ACK \(action) true"))
+            _ = ironside_app_sync_if_dirty(handle)
+            _ = ironside_app_render_frame(handle)
+            guard await waitForPresented(action: action, since: marks[action]!, handle: handle) else {
+                print("MISE_PERF_REASON \(action)_timeout")
+                return nil
+            }
+        }
+
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        await runScroll(handle: handle, marks: &marks, receipts: &receipts)
+
+        guard !receipts.contains(where: { $0.1 == "INVALID touch" }),
+              receipts.contains(where: { $0.1 == "ACK down true" || $0.1 == "ACK up true" })
+        else { return nil }
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        marks["input"] = CACurrentMediaTime()
+        let inputOk = "input".withCString { mise_mobile_perf_action($0) }
+        guard inputOk else { return nil }
+        MiseMetalProbeState.shared.setAction("input")
+        receipts.append((CACurrentMediaTime(), "ACK input true"))
+        _ = ironside_app_sync_if_dirty(handle)
+        _ = ironside_app_render_frame(handle)
+        guard await waitForPresented(action: "input", since: marks["input"]!, handle: handle) else {
+            return nil
+        }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+
+        let snap = MiseMetalProbeState.shared.snapshot()
+        return [
+            "n": n,
+            "run": run,
+            "marks": marks,
+            "frames": snap.frames.map { [$0.0, $0.1, $0.2] as [Any] },
+            "receipts": receipts.map { [$0.0, $0.1] as [Any] },
+            "acquisitions": snap.acquisitions.map { [$0.0, $0.1] as [Any] },
+        ]
+    }
+
+    private func appendJsonLine(_ dict: [String: Any], to url: URL) throws {
+        let data = try JSONSerialization.data(withJSONObject: dict, options: [])
+        var line = data
+        line.append(0x0A)
+        if FileManager.default.fileExists(atPath: url.path) {
+            let handle = try FileHandle(forWritingTo: url)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: line)
+        } else {
+            try line.write(to: url, options: .atomic)
+        }
+    }
+
+    private func runMatrix() async throws -> Int32 {
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let name = MisePerfConfig.outputFileName
+        guard name.hasPrefix("mise-"), name.hasSuffix(".jsonl"), !name.contains("/") else {
+            return 2
+        }
+        let outUrl = docs.appendingPathComponent(name)
+        guard !fm.fileExists(atPath: outUrl.path) else {
+            print("MISE_PERF_FAIL output already exists")
+            return 2
+        }
+
+        let scratchRoot = fm.temporaryDirectory.appendingPathComponent("mise-perf-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: scratchRoot, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: scratchRoot) }
+
+        defer { _ = mise_mobile_perf_reset_data_dir(nil) }
+        #if DEBUG
+        let profile = "debug"
+        #else
+        let profile = "release"
+        #endif
+
+        let maxHz = view.window?.windowScene?.screen.maximumFramesPerSecond ?? UIScreen.main.maximumFramesPerSecond
+        let meta: [String: Any] = [
+            "platform": "ios",
+            "profile": profile,
+            "harness": "ios-metal-present-callback",
+            "system": "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
+            "model": MisePerfConfig.hardwareModel(),
+            "device_name": UIDevice.current.model,
+            "max_hz": maxHz,
+            "git": MisePerfConfig.gitRevision,
+            "bundle_id": Bundle.main.bundleIdentifier ?? "unknown",
+        ]
+        try appendJsonLine(meta, to: outUrl)
+        print("MISE_PERF_META model=\(MisePerfConfig.hardwareModel()) system=\(UIDevice.current.systemVersion) hz=\(maxHz) profile=\(profile)")
+
+        let trials = MisePerfConfig.trials
+        for n in [3000, 340, 4] {
+            guard let sourceDir = try? seedTier(root: scratchRoot, n: n) else {
+                print("MISE_PERF_FAIL seed tier \(n)")
+                return 2
+            }
+            var completed = 0
+            for attempt in 0..<(trials + max(2, trials / 3)) {
+                if let row = await runTrial(n: n, run: completed, sourceDir: sourceDir, scratchRoot: scratchRoot) {
+                    try appendJsonLine(row, to: outUrl)
+                    completed += 1
+                    print("MISE_PERF_PROGRESS n=\(n) completed=\(completed)/\(trials) attempt=\(attempt)")
+                    if completed >= trials {
+                        break
+                    }
+                } else {
+                    try appendJsonLine(["n": n, "attempt": attempt, "failure": "incomplete trial"], to: outUrl)
+                    print("MISE_PERF_RETRY n=\(n) attempt=\(attempt)")
+                }
+            }
+            if completed < trials {
+                print("MISE_PERF_FAIL incomplete tier \(n): \(completed)/\(trials)")
+                return 3
+            }
+        }
+        print("MISE_PERF_DONE \(MisePerfConfig.outputFileName)")
+        fflush(stdout)
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        return 0
+    }
+}

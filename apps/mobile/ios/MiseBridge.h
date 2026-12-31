@@ -50,6 +50,11 @@ char *mise_mobile_poll_host_action(void);
 /// Delivers photo path or OCR text picked by the native iOS photo/camera sheet into `RecipeInbox`.
 void mise_mobile_deliver_picked_media(const char *payload_utf8);
 
+/// Controlled isolated-database performance harness helpers (active only under `--mise-perf-bench`).
+bool mise_mobile_perf_seed_base(const char *dir_utf8);
+bool mise_mobile_perf_reset_data_dir(const char *dir_utf8);
+bool mise_mobile_perf_action(const char *action_utf8);
+
 #ifdef __cplusplus
 }
 #endif

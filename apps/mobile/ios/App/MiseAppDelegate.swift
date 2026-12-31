@@ -81,7 +81,14 @@ final class MiseAppDelegate: UIResponder, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        configureMiseDataDirectory()
+        if MisePerfConfig.isEnabled {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            do { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
+            catch { return false }
+            guard setenv("MISE_DATA_DIR", root.path, 1) == 0 else { return false }
+        } else {
+            configureMiseDataDirectory()
+        }
         syncPreferredLocales()
         NotificationCenter.default.addObserver(
             forName: NSLocale.currentLocaleDidChangeNotification,
@@ -100,12 +107,15 @@ final class MiseAppDelegate: UIResponder, UIApplicationDelegate {
             MiseIntentStore.shared.install(bridge: liveIntentBridge)
         }
 
-        Self.drainSharedExtensionInbox()
-        Self.triggerControlledCloudSync(.launch)
+        if !MisePerfConfig.isEnabled {
+            Self.drainSharedExtensionInbox()
+            Self.triggerControlledCloudSync(.launch)
+        }
         return true
     }
 
     func applicationWillEnterForeground(_ application: UIApplication) {
+        guard !MisePerfConfig.isEnabled else { return }
         Self.drainSharedExtensionInbox()
         Self.triggerControlledCloudSync(.foreground)
     }
@@ -406,13 +416,18 @@ final class MiseSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
         mise_mobile_register()
         let window = UIWindow(windowScene: windowScene)
-        window.rootViewController = UIHostingController(rootView: MiseSurface().ignoresSafeArea())
+        if MisePerfConfig.isEnabled {
+            window.rootViewController = MisePerfHostViewController()
+        } else {
+            window.rootViewController = UIHostingController(rootView: MiseSurface().ignoresSafeArea())
+        }
         window.makeKeyAndVisible()
         self.window = window
         handleIncomingURLContexts(connectionOptions.urlContexts)
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
+        guard !MisePerfConfig.isEnabled else { return }
         MiseAppDelegate.drainSharedExtensionInbox()
         MiseAppDelegate.triggerControlledCloudSync(.foreground)
     }

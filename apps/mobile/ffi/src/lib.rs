@@ -11,6 +11,7 @@
 
 mod covers;
 mod host_actions;
+mod perf;
 
 #[cfg(test)]
 mod tests;
@@ -18,6 +19,9 @@ mod tests;
 pub use host_actions::{
     mise_mobile_deliver_picked_media, mise_mobile_handle_back, mise_mobile_platform_event,
     mise_mobile_poll_host_action,
+};
+pub use perf::{
+    mise_mobile_perf_action, mise_mobile_perf_reset_data_dir, mise_mobile_perf_seed_base,
 };
 
 use std::cell::RefCell;
@@ -163,7 +167,7 @@ fn get_or_open_shared_runtime() -> Option<MiseRuntime> {
         return Some(rt.clone());
     }
     let (rt, _seeded) = MiseRuntime::open_persistent_with_capabilities(
-        mise_runtime::default_data_dir(),
+        perf::active_data_dir(),
         Default::default(),
         Box::new(MobilePlatformCapabilities::default()),
     )
