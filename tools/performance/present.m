@@ -1,35 +1,72 @@
 // Loaded only into the performance example. Observe the actual drawable, without
 // changing the render loop, GPU commands, or the device's presentation policy.
 #import <AppKit/AppKit.h>
+#import <Foundation/Foundation.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #import <sys/resource.h>
+#import <unistd.h>
+
+static void miseWriteLine(const char *buf, int len) {
+    if (len > 0) {
+        (void)write(STDERR_FILENO, buf, (size_t)len);
+    }
+}
+
+static id<NSObject> gMisePerfActivity = nil;
+static BOOL gMiseWindowRaised = NO;
+
+void mise_perf_begin_activity(void) {
+    if (gMisePerfActivity == nil) {
+        gMisePerfActivity = [[NSProcessInfo processInfo]
+            beginActivityWithOptions:(NSActivityUserInitiated | NSActivityLatencyCritical)
+                              reason:@"Mise Performance Measurement"];
+    }
+}
+
+static void miseEnsureWindowVisible(BOOL force) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        for (NSWindow *w in NSApp.windows) {
+            if ([w.title isEqualToString:@"Mise Performance"]) {
+                if (force || w.level != NSFloatingWindowLevel || !w.isVisible) {
+                    w.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
+                                           NSWindowCollectionBehaviorFullScreenAuxiliary;
+                    w.level = NSFloatingWindowLevel;
+                    [w orderFrontRegardless];
+                }
+                gMiseWindowRaised = YES;
+                break;
+            }
+        }
+    });
+}
 
 @implementation CAMetalLayer (MiseTrace)
 + (void)load {
+    mise_perf_begin_activity();
     method_exchangeImplementations(class_getInstanceMethod(self, @selector(nextDrawable)),
                                   class_getInstanceMethod(self, @selector(miseTraceDrawable)));
 }
 - (id<CAMetalDrawable>)miseTraceDrawable {
-    static double last;
-    if (CACurrentMediaTime() > last + .25) {
-        last = CACurrentMediaTime();
-        dispatch_async(dispatch_get_main_queue(), ^{
-            for (NSWindow *w in NSApp.windows) {
-                if ([w.title isEqualToString:@"Mise Performance"]) {
-                    w.level = NSFloatingWindowLevel;
-                    [w orderFrontRegardless];
-                }
-            }
-        });
+    if (!gMiseWindowRaised) {
+        miseEnsureWindowVisible(NO);
     }
     id<CAMetalDrawable> drawable = [self miseTraceDrawable];
     double acquired = CACurrentMediaTime();
-    fprintf(stderr, "ACQUIRE %.9f\n", acquired);
+    char acqBuf[64];
+    int acqLen = snprintf(acqBuf, sizeof(acqBuf), "ACQUIRE %.9f\n", acquired);
+    miseWriteLine(acqBuf, acqLen);
     [drawable addPresentedHandler:^(id<MTLDrawable> frame) {
+        if (frame.presentedTime <= 0.0) {
+            gMiseWindowRaised = NO;
+            miseEnsureWindowVisible(YES);
+        }
         struct rusage usage;
         getrusage(RUSAGE_SELF, &usage);
-        fprintf(stderr, "FRAME %.9f %.9f %ld\n", acquired, frame.presentedTime, usage.ru_maxrss);
+        char frameBuf[128];
+        int frameLen = snprintf(frameBuf, sizeof(frameBuf), "FRAME %.9f %.9f %ld\n",
+                                acquired, frame.presentedTime, usage.ru_maxrss);
+        miseWriteLine(frameBuf, frameLen);
     }];
     return drawable;
 }

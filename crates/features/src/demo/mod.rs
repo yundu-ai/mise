@@ -1,7 +1,10 @@
 //! Rich bilingual demo state shared across desktop, mobile fallback, and visual audit fixtures.
 
 mod en;
+mod performance;
 mod zh;
+
+pub use performance::seed_performance_tier;
 
 use mise_core::{
     Collection, CookSession, CookingTimer, KitchenProfile, MealPlanEntry, MealSlot, Recipe,

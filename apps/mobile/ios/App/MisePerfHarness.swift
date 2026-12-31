@@ -307,8 +307,10 @@ final class MisePerfHostViewController: UIViewController {
                 if action == "cold", !retriedLayout {
                     retriedLayout = true
                     print("MISE_PERF_LAYOUT_RETRY")
-                    activeChild?.view.setNeedsLayout()
-                    activeChild?.view.layoutIfNeeded()
+                    if let metal = activeChild?.view as? IronsideMetalView,
+                       metal.window?.windowScene?.activationState == .foregroundActive {
+                        metal.resizeSurface(handle: handle)
+                    }
                 }
                 _ = ironside_app_sync_if_dirty(handle)
                 _ = ironside_app_render_frame(handle)
@@ -385,7 +387,8 @@ final class MisePerfHostViewController: UIViewController {
         guard await waitForPresented(action: "cold", since: marks["cold"]!, handle: handle) else {
             let trace = MiseMetalProbeState.shared.snapshot()
             let zero = trace.frames.filter { $0.1 <= 0 }.count
-            print("MISE_PERF_REASON cold_timeout state=\(ironside_app_state(handle)) acquired=\(trace.acquisitions.count) callbacks=\(trace.frames.count) zero=\(zero)")
+            let active = view.window?.windowScene?.activationState == .foregroundActive
+            print("MISE_PERF_REASON cold_timeout active=\(active) state=\(ironside_app_state(handle)) acquired=\(trace.acquisitions.count) callbacks=\(trace.frames.count) zero=\(zero)")
             return nil
         }
 
@@ -494,7 +497,8 @@ final class MisePerfHostViewController: UIViewController {
                 return 2
             }
             var completed = 0
-            for attempt in 0..<(trials + max(2, trials / 3)) {
+            let attempts = trials + max(2, trials / 3)
+            for attempt in 0..<attempts {
                 if let row = await runTrial(n: n, run: completed, sourceDir: sourceDir, scratchRoot: scratchRoot) {
                     try appendJsonLine(row, to: outUrl)
                     completed += 1
@@ -505,6 +509,7 @@ final class MisePerfHostViewController: UIViewController {
                 } else {
                     try appendJsonLine(["n": n, "attempt": attempt, "failure": "incomplete trial"], to: outUrl)
                     print("MISE_PERF_RETRY n=\(n) attempt=\(attempt)")
+                    if completed + attempts - attempt - 1 < trials { break }
                 }
             }
             if completed < trials {
