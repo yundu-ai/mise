@@ -4,6 +4,11 @@ import UIKit
 /// mirroring the pattern of Ironside's `IronsideGlassTabBar` with Mise brand tokens,
 /// SF Symbols, spring selection indicator, light haptics, and dynamic zh/en titles.
 final class MiseGlassTabBar: UIView {
+    static func contentWidth(in host: UIView) -> Float {
+        let safe = host.safeAreaInsets
+        return Float(max(0, host.bounds.width - safe.left - safe.right))
+    }
+
     struct Item {
         let index: Int
         let zhTitle: String
@@ -98,13 +103,14 @@ final class MiseGlassTabBar: UIView {
             buttons.append(btn)
             stack.addArrangedSubview(btn)
         }
+        addInteraction(UILargeContentViewerInteraction())
         reloadTitles()
-        updatePalette()
     }
 
     private func makeButton(item: Item) -> UIButton {
         let btn = UIButton(type: .system)
         btn.tag = item.index
+        btn.showsLargeContentViewer = true
         var cfg = UIButton.Configuration.plain()
         cfg.imagePlacement = .top
         cfg.imagePadding = 2
@@ -124,7 +130,10 @@ final class MiseGlassTabBar: UIView {
         for (idx, btn) in buttons.enumerated() {
             let item = Self.items[idx]
             var cfg = btn.configuration
-            cfg?.title = item.localizedTitle(isChinese: isZh)
+            let title = item.localizedTitle(isChinese: isZh)
+            cfg?.title = title
+            btn.accessibilityLabel = title
+            btn.largeContentTitle = title
             btn.configuration = cfg
         }
         updatePalette()
@@ -139,12 +148,13 @@ final class MiseGlassTabBar: UIView {
     func setBarHidden(_ hidden: Bool, animated: Bool = true) {
         guard isBarHidden != hidden else { return }
         isBarHidden = hidden
+        accessibilityElementsHidden = hidden
         isUserInteractionEnabled = !hidden
         let changes = {
             self.alpha = hidden ? 0.0 : 1.0
             self.transform = hidden ? CGAffineTransform(translationX: 0, y: 28) : .identity
         }
-        if animated {
+        if animated && !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(
                 withDuration: 0.28,
                 delay: 0,
@@ -206,6 +216,12 @@ final class MiseGlassTabBar: UIView {
             cfg?.image = UIImage(systemName: active ? item.activeSymbol : item.symbol, withConfiguration: symCfg)
             cfg?.baseForegroundColor = active ? accent : inactive
             btn.configuration = cfg
+            btn.largeContentImage = cfg?.image
+            if active {
+                btn.accessibilityTraits.insert(.selected)
+            } else {
+                btn.accessibilityTraits.remove(.selected)
+            }
             btn.tintColor = active ? accent : inactive
         }
     }
@@ -214,12 +230,15 @@ final class MiseGlassTabBar: UIView {
         guard selectedIndex < buttons.count else { return }
         let target = buttons[selectedIndex]
         let frameInContent = stack.convert(target.frame, to: effectView.contentView)
-        guard frameInContent.width > 1 else { return }
+        guard frameInContent.width > 1 else {
+            updatePalette()
+            return
+        }
         let apply = {
             self.selectionPill.frame = frameInContent
             self.updatePalette()
         }
-        if animated {
+        if animated && !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(
                 withDuration: 0.34,
                 delay: 0,
@@ -239,8 +258,8 @@ final class MiseGlassTabBar: UIView {
         bar.onSelect = onSelect
         host.addSubview(bar)
         NSLayoutConstraint.activate([
-            bar.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 16),
-            bar.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -16),
+            bar.leadingAnchor.constraint(equalTo: host.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            bar.trailingAnchor.constraint(equalTo: host.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             bar.bottomAnchor.constraint(equalTo: host.safeAreaLayoutGuide.bottomAnchor, constant: -4),
             bar.heightAnchor.constraint(equalToConstant: 60),
         ])

@@ -272,7 +272,7 @@ final class MisePerfHostViewController: UIViewController {
         vc.didMove(toParent: self)
         vc.view.setNeedsLayout()
         vc.view.layoutIfNeeded()
-        let width = Float(view.bounds.width)
+        let width = MiseGlassTabBar.contentWidth(in: view)
         if width > 0 {
             mise_mobile_set_viewport_width(width)
         }

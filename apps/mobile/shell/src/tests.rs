@@ -369,3 +369,83 @@ fn large_library_search_shows_only_the_visible_page() {
         samples[14], samples[28]
     );
 }
+
+#[test]
+fn cooking_step_and_running_timer_survive_window_changes() {
+    let app = MobileApp::with_demo_viewport(599., MiseScreen::RecipeDetail, ThemeAppearance::Light);
+    let sig = app.state_signal();
+    sig.update(|s| {
+        let id = s.recipes.iter().find(|r| r.steps.len() >= 2).unwrap().id;
+        s.start_cooking(id, 2.);
+        s.active_cook_step = 1;
+        s.start_step_timer("分栏测试", 120);
+    });
+    let before = sig.get_untracked();
+    assert!(before.cooking_id.is_some());
+    assert!(before.tray_timers.iter().any(|t| t.label == "分栏测试"));
+    let step = &before.selected_recipe().unwrap().steps[1].instruction;
+    let mut rt = Runtime::new();
+    rt.mount(app);
+    for width in [599., 600., 601., 599.] {
+        sig.update(|s| s.viewport_width = width);
+        rt.update();
+        let current = sig.get_untracked();
+        assert_eq!(current.selected_recipe_id, before.selected_recipe_id);
+        assert_eq!(current.cooking_id, before.cooking_id);
+        assert_eq!(current.active_cook_step, 1);
+        assert_eq!(current.tray_timers, before.tray_timers);
+        assert!(contains_text(rt.widget_tree().unwrap(), step));
+    }
+}
+
+#[test]
+fn editor_keeps_native_title_and_focus_across_split() {
+    use ironside_core::{
+        component::Event,
+        native_control::{NativeControlEvent, NativeControlKind},
+        types::WidgetId,
+    };
+    fn title(tree: &WidgetTree, id: WidgetId) -> Option<WidgetId> {
+        let w = tree.get(id)?;
+        if w.semantics()
+            .is_some_and(|s| s.key.as_str() == "mise/editor/title")
+        {
+            return Some(id);
+        }
+        w.children().iter().find_map(|&c| title(tree, c))
+    }
+    let app = MobileApp::with_demo_viewport(599., MiseScreen::EditRecipe, ThemeAppearance::Light);
+    let sig = app.state_signal();
+    let mut rt = Runtime::new();
+    rt.mount(app);
+    let tree = rt.widget_tree().unwrap();
+    let target = title(tree, tree.root_id()).unwrap();
+    rt.set_focus(Some(target)).unwrap();
+    let draft = "鱼丸豆腐汤";
+    rt.dispatch_event(Event::NativeControl(NativeControlEvent::TextChanged {
+        widget_id: target,
+        value: draft.into(),
+        revision: 1,
+    }))
+    .unwrap();
+    rt.update();
+    for width in [599., 600., 601., 599.] {
+        sig.update(|s| s.viewport_width = width);
+        rt.update();
+        let tree = rt.widget_tree().unwrap();
+        assert_eq!(title(tree, tree.root_id()), Some(target), "width {width}");
+        assert_eq!(rt.focused_widget(), Some(target));
+        assert_eq!(sig.get_untracked().edit_form.title, draft);
+        let descriptor = tree
+            .get(target)
+            .unwrap()
+            .semantics()
+            .unwrap()
+            .native_control
+            .as_ref()
+            .unwrap();
+        assert!(
+            matches!(&descriptor.kind, NativeControlKind::TextInput {value,..} if value == draft)
+        );
+    }
+}

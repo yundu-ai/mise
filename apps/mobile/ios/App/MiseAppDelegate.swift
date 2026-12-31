@@ -225,7 +225,7 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
     )
     private var lastTick = ContinuousClock.now
     private var glassTabBar: MiseGlassTabBar?
-    private var lastReportedWidth: CGFloat = 0
+    private var lastReportedWidth: Float = 0
     private var tickTimer: Timer?
 
     override func viewDidLoad() {
@@ -268,10 +268,10 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let width = view.bounds.width
-        if width > 0 && abs(width - lastReportedWidth) >= 1.0 {
+        let width = MiseGlassTabBar.contentWidth(in: view)
+        if width > 0 && width != lastReportedWidth {
             lastReportedWidth = width
-            mise_mobile_set_viewport_width(Float(width))
+            mise_mobile_set_viewport_width(width)
         }
         let safe = view.safeAreaInsets
         mise_mobile_set_safe_area(Float(safe.top), Float(safe.bottom))
@@ -279,7 +279,7 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
     }
 
     private func syncTabBarState(animated: Bool = true) {
-        let isCompact = view.bounds.width == 0 || view.bounds.width < 600
+        let isCompact = MiseGlassTabBar.contentWidth(in: view) < 600
         let activeTab = Int(mise_mobile_active_tab())
         let shouldHide = !isCompact || activeTab < 0
         glassTabBar?.setBarHidden(shouldHide, animated: animated)
