@@ -1,5 +1,7 @@
 //! Typed `ActionDescriptor` registry and dispatcher for `MiseKernelApp`.
 
+mod cloud;
+pub use cloud::{CLOUD_ACCOUNT, CLOUD_TIME};
 mod contracts;
 mod cooking;
 mod drafts;
@@ -11,6 +13,7 @@ mod meal_plan;
 mod plugins;
 mod profile;
 mod qr_sync;
+pub use qr_sync::LAST_QR;
 mod recipes;
 mod shopping;
 #[cfg(test)]
@@ -55,6 +58,7 @@ pub(crate) fn descriptors() -> Vec<ActionDescriptor> {
     list.extend(shopping::descriptors());
     list.extend(inbox::descriptors());
     list.extend(qr_sync::descriptors());
+    list.extend(cloud::descriptors());
     list
 }
 
@@ -92,6 +96,9 @@ pub(crate) fn dispatch(
     if let Some(res) = inbox::try_dispatch(app, request) {
         return res;
     }
+    if let Some(res) = cloud::try_dispatch(app, request) {
+        return res;
+    }
     if let Some(res) = qr_sync::try_dispatch(app, request) {
         return res;
     }
@@ -114,5 +121,20 @@ pub(crate) fn parse_recipe_id(raw: &str) -> Result<RecipeId, ActionError> {
 pub(crate) fn invalid(reason: impl Into<String>) -> ActionError {
     ActionError::InvalidParams {
         reason: reason.into(),
+    }
+}
+
+fn sync_now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+
+fn sync_permission_denied(request: &ActionRequest) -> ActionError {
+    ActionError::PermissionDenied {
+        actor: request.actor.clone(),
+        action: request.action.clone(),
+        reason: "sync requires the system actor".into(),
     }
 }

@@ -82,6 +82,14 @@ fn cloud_roundtrip_commits_only_confirmed_batches_and_preserves_offline_edits() 
     let mut broken = a_pending["ops"].clone();
     broken.as_array_mut().unwrap().push(json!({}));
     assert_eq!(cloud(&b, broken)["ok"], false);
+    // The incoming edits are valid but belong to a different cloud account.
+    // Rolling back must preserve both the offline purchase and its outbound sequence.
+    let wrong_account = request(
+        &b,
+        "sync.commit_cloud",
+        json!({"maxSeq":b_pending["maxSeq"],"ops":a_pending["ops"],"account":"other"}),
+    );
+    assert_eq!(wrong_account["ok"], false);
     assert_eq!(last(&open(&phone)), Some(stamp));
     assert_eq!(peek(&b), b_pending);
     assert!(b.snapshot().meal_plan.iter().all(|m| m.servings == 2.));

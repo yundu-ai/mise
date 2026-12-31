@@ -1,6 +1,7 @@
 //! Headless, UI-free Ironside `KernelApp` for Mise.
 
 mod actions;
+pub use actions::{CLOUD_ACCOUNT, CLOUD_TIME, LAST_QR};
 mod semantic;
 #[cfg(test)]
 mod tests;
@@ -110,6 +111,7 @@ pub struct MiseKernelApp {
     pub(crate) plugin_bridge: Option<Box<dyn PluginActionBridge>>,
     pub(crate) ai_provider: Option<Box<dyn AiProvider>>,
     pub(crate) hlc_clock: HlcClock,
+    qr_listener: Option<mise_store::LanQrSyncHost>,
     clock_ms: i64,
     data_version: std::cell::Cell<i64>,
     pub(crate) active_search_text: Option<String>,
@@ -170,6 +172,7 @@ impl MiseKernelApp {
             plugin_bridge: None,
             ai_provider: None,
             hlc_clock: HlcClock::new("local"),
+            qr_listener: None,
             data_version: std::cell::Cell::new(0),
             clock_ms: 1_700_000_000_000,
             active_search_text: None,
