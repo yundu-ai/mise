@@ -14,6 +14,8 @@ import threading
 import time
 import uuid
 
+from session_check import require_visible_session
+
 now = ctypes.CDLL('/System/Library/Frameworks/QuartzCore.framework/QuartzCore').CACurrentMediaTime
 now.restype = ctypes.c_double
 exe = Path('target/release/examples/performance').resolve()
@@ -125,6 +127,7 @@ def measure(work, lib):
 
 def main():
     global exe
+    require_visible_session()
     if '--built' not in sys.argv:
         sp.run('cargo build --release -p mise-desktop --example performance'.split(), check=True)
     with tempfile.TemporaryDirectory() as tmp:
@@ -145,6 +148,7 @@ def main():
             source = root / str(n)
             seed(source, n)
             for run in range(int(sys.argv[1]) if len(sys.argv)>1 else 30):
+                require_visible_session()
                 work = root / 'run'
                 shutil.copytree(source, work)
                 try:
