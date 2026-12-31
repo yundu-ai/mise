@@ -332,7 +332,7 @@ fn keyboard_and_reader_can_change_servings_and_keep_selection_across_split() {
 
 #[test]
 #[ignore = "Release timing for the compact category feed, no GPU presentation"]
-fn large_library_search_rebuilds_only_the_visible_page() {
+fn large_library_search_shows_only_the_visible_page() {
     let phone = MobileApp::with_demo_viewport(390.0, MiseScreen::Library, ThemeAppearance::Light);
     let signal = phone.state_signal();
     signal.update(|state| {
