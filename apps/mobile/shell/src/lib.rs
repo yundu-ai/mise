@@ -81,7 +81,12 @@ impl MobileApp {
 
 impl Component for MobileApp {
     fn build(&self, _ctx: &mut BuildContext) -> WidgetNode {
-        let snap = self.state.get();
+        self.state.with(|snap| self.build_content(snap))
+    }
+}
+
+impl MobileApp {
+    fn build_content(&self, snap: &MiseUiState) -> WidgetNode {
         if snap.storage_failed {
             return WidgetNode::text(snap.i18n.t("store-read-error"));
         }
@@ -94,7 +99,7 @@ impl Component for MobileApp {
         let root_dir = map_layout_dir(snap.i18n.layout_dir());
 
         if show_fullscreen_onboarding {
-            let onboarding = views::onboarding_screen(self.state, &snap, palette);
+            let onboarding = views::onboarding_screen(self.state, snap, palette);
             return WidgetNode::container(vec![onboarding]).with_style(Style {
                 direction: Some(root_dir),
                 layout: Some(LayoutMode::Flex(FlexLayout {
@@ -121,7 +126,7 @@ impl Component for MobileApp {
         let uses_native_ios_tabbar = cfg!(target_os = "ios") && layout.is_compact();
         let is_fullscreen = matches!(snap.screen, MiseScreen::Cooking | MiseScreen::Paywall);
         if !snap.tray_timers.is_empty() && !is_fullscreen {
-            let mut tray = views::global_timer_tray(self.state, &snap, palette);
+            let mut tray = views::global_timer_tray(self.state, snap, palette);
             if uses_native_ios_tabbar {
                 let bottom_safe = if snap.safe_area_bottom > 0.0 {
                     snap.safe_area_bottom
@@ -145,7 +150,7 @@ impl Component for MobileApp {
             root_layers.push(tray);
         }
         if layout.is_compact() && !is_fullscreen && !uses_native_ios_tabbar {
-            root_layers.push(chrome::bottom_tab_bar(self.state, &snap, palette));
+            root_layers.push(chrome::bottom_tab_bar(self.state, snap, palette));
         } else if uses_native_ios_tabbar {
             // Zero-height Position::Absolute sentinel tells Ironside's AppController that this app
             // hosts floating bottom chrome (MiseGlassTabBar), unlocking edge-to-edge bottom bleed.
@@ -188,7 +193,12 @@ struct ScreenScrollHost<const SCREEN: usize> {
 
 impl<const SCREEN: usize> Component for ScreenScrollHost<SCREEN> {
     fn build(&self, _ctx: &mut BuildContext) -> WidgetNode {
-        let snap = self.state.get();
+        self.state.with(|snap| self.build_content(snap))
+    }
+}
+
+impl<const SCREEN: usize> ScreenScrollHost<SCREEN> {
+    fn build_content(&self, snap: &MiseUiState) -> WidgetNode {
         let palette = EditorialPalette::from_current_theme();
         let layout = snap.layout_metrics();
 
@@ -198,10 +208,10 @@ impl<const SCREEN: usize> Component for ScreenScrollHost<SCREEN> {
         }
         let is_fullscreen = matches!(snap.screen, MiseScreen::Cooking | MiseScreen::Paywall);
         if !is_fullscreen {
-            scroll_children.push(chrome::header_bar(self.state, &snap, palette, layout));
+            scroll_children.push(chrome::header_bar(self.state, snap, palette, layout));
         }
         if !layout.is_compact() && !is_fullscreen {
-            scroll_children.push(chrome::tablet_nav_bar(self.state, &snap, palette));
+            scroll_children.push(chrome::tablet_nav_bar(self.state, snap, palette));
         }
         if let Some(message) = &snap.status_banner {
             scroll_children
@@ -214,23 +224,21 @@ impl<const SCREEN: usize> Component for ScreenScrollHost<SCREEN> {
         if !layout.is_compact() || !(library || inbox) {
             scroll_children.push(views::render_screen_content(
                 self.state,
-                &snap,
+                snap,
                 palette,
                 layout,
                 layout.uses_split_detail,
             ));
-            return scroll_area(scroll_children, &snap);
+            return scroll_area(scroll_children, snap);
         }
 
         // Keep both pages below the status bar, including during overscroll.
         let scroll_viewport = if inbox {
-            let card = views::inbox_and_sync_view(self.state, &snap, palette, layout);
-            scroll_area(vec![card], &snap)
+            let card = views::inbox_and_sync_view(self.state, snap, palette, layout);
+            scroll_area(vec![card], snap)
         } else {
-            scroll_children.push(views::library_search_bar(
-                self.state, &snap, palette, layout,
-            ));
-            scroll_children.push(views::collection_filter_row(self.state, &snap, palette));
+            scroll_children.push(views::library_search_bar(self.state, snap, palette, layout));
+            scroll_children.push(views::collection_filter_row(self.state, snap, palette));
             WidgetNode::keyed_component(
                 format!("library/{:?}", snap.selected_collection_id),
                 CategoryFeed(self.state),
@@ -257,10 +265,12 @@ struct CategoryFeed(Signal<MiseUiState>);
 
 impl Component for CategoryFeed {
     fn build(&self, _ctx: &mut BuildContext) -> WidgetNode {
-        let snap = self.0.get();
-        let palette = EditorialPalette::from_current_theme();
-        let feed = views::library_feed(self.0, &snap, palette, snap.layout_metrics(), Vec::new());
-        scroll_area(vec![feed], &snap)
+        self.0.with(|snap| {
+            let palette = EditorialPalette::from_current_theme();
+            let feed =
+                views::library_feed(self.0, snap, palette, snap.layout_metrics(), Vec::new());
+            scroll_area(vec![feed], snap)
+        })
     }
 }
 

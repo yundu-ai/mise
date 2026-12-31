@@ -120,16 +120,15 @@ impl Component for DesktopApp {
     fn build(&self, ctx: &mut BuildContext) -> WidgetNode {
         use ironside_core::component::{Event, EventPropagation, Key};
         let state = self.state;
-        let snap = self.state.get();
-        let scheduling = snap.plan_open && snap.editing_meal.is_none();
-        if let Some((previous, was_scheduling)) =
-            self.previous.replace(Some((snap.screen, scheduling)))
-            && previous != snap.screen
+        let (screen, scheduling) =
+            state.with(|s| (s.screen, s.plan_open && s.editing_meal.is_none()));
+        if let Some((previous, was_scheduling)) = self.previous.replace(Some((screen, scheduling)))
+            && previous != screen
         {
             self.return_to_library.set(
                 previous == MiseScreen::RecipeDetail
                     && was_scheduling
-                    && snap.screen == MiseScreen::MealPlan,
+                    && screen == MiseScreen::MealPlan,
             );
             if let Some(notify) = self.navigation_focus.0.get() {
                 notify();
@@ -181,6 +180,12 @@ impl Component for DesktopApp {
             }
             EventPropagation::Continue
         });
+        state.with(|snap| self.build_content(snap))
+    }
+}
+
+impl DesktopApp {
+    fn build_content(&self, snap: &MiseUiState) -> WidgetNode {
         if snap.storage_failed {
             return WidgetNode::text(snap.i18n.t("store-read-error"));
         }
@@ -193,7 +198,7 @@ impl Component for DesktopApp {
         let root_dir = map_layout_dir(snap.i18n.layout_dir());
 
         if show_fullscreen_onboarding {
-            let onboarding = views::onboarding_screen(self.state, &snap, palette);
+            let onboarding = views::onboarding_screen(self.state, snap, palette);
             return WidgetNode::container(vec![onboarding]).with_style(Style {
                 direction: Some(root_dir),
                 layout: Some(LayoutMode::Flex(FlexLayout {
@@ -214,9 +219,9 @@ impl Component for DesktopApp {
         // Distraction-free full-screen CookSession & Pro Paywall hide sidebar & chrome entirely.
         if matches!(snap.screen, MiseScreen::Cooking | MiseScreen::Paywall) {
             let body = if snap.screen == MiseScreen::Cooking {
-                views::cook_session_view(self.state, &snap, palette, layout)
+                views::cook_session_view(self.state, snap, palette, layout)
             } else {
-                views::paywall_view(self.state, &snap, palette, layout)
+                views::paywall_view(self.state, snap, palette, layout)
             };
             let mut items = Vec::new();
             if let Some(message) = &snap.status_banner {
@@ -253,7 +258,7 @@ impl Component for DesktopApp {
 
         let main_view = views::render_screen_content_with_chrome(
             self.state,
-            &snap,
+            snap,
             palette,
             workspace_layout,
             allow_split,
@@ -299,11 +304,11 @@ impl Component for DesktopApp {
         });
 
         let mut workspace_layers = vec![
-            toolbar::workspace_toolbar(self.state, &snap, palette, workspace_layout),
+            toolbar::workspace_toolbar(self.state, snap, palette, workspace_layout),
             scroll_viewport,
         ];
         if !snap.tray_timers.is_empty() {
-            workspace_layers.push(views::global_timer_tray(self.state, &snap, palette));
+            workspace_layers.push(views::global_timer_tray(self.state, snap, palette));
         }
 
         let main_workspace = WidgetNode::container(workspace_layers).with_style(Style {
@@ -323,7 +328,7 @@ impl Component for DesktopApp {
 
         let mut root_columns = Vec::new();
         if !layout.is_compact() {
-            root_columns.push(sidebar::desktop_sidebar(self.state, &snap, palette));
+            root_columns.push(sidebar::desktop_sidebar(self.state, snap, palette));
         }
         root_columns.push(main_workspace);
 

@@ -329,3 +329,43 @@ fn keyboard_and_reader_can_change_servings_and_keep_selection_across_split() {
     assert_eq!(after.edit_form.title, "未保存草稿标题");
     assert_eq!(after.edit_form.ingredients, "番茄 | 250 g");
 }
+
+#[test]
+#[ignore = "Release timing for the compact category feed, no GPU presentation"]
+fn large_library_search_rebuilds_only_the_visible_page() {
+    let phone = MobileApp::with_demo_viewport(390.0, MiseScreen::Library, ThemeAppearance::Light);
+    let signal = phone.state_signal();
+    signal.update(|state| {
+        state.collections = vec![mise_core::Collection::new("Dinner", 0).unwrap()];
+        let sample = state.recipes[0].clone();
+        state.recipes = (0..3000)
+            .map(|i| {
+                let mut recipe = sample.clone();
+                recipe.id = mise_core::RecipeId::new();
+                recipe.title = format!("Dinner {i:04}");
+                recipe
+            })
+            .collect();
+    });
+    let mut runtime = Runtime::new();
+    runtime.mount(phone);
+    let mut samples = Vec::new();
+    for i in 0..32 {
+        let query = if i % 2 == 0 { "2999" } else { "" };
+        let start = std::time::Instant::now();
+        signal.update(|state| state.set_search_query(query));
+        runtime.update();
+        if i >= 2 {
+            samples.push(start.elapsed());
+        }
+        let tree = runtime.widget_tree().unwrap();
+        assert_eq!(contains_text(tree, "Dinner 2999"), !query.is_empty());
+        assert_eq!(contains_text(tree, "Dinner 0000"), query.is_empty());
+        assert!(!contains_text(tree, "Dinner 0020"));
+    }
+    samples.sort_unstable();
+    eprintln!(
+        "3000 recipes, search + rebuild p50 {:?}, p95 {:?}",
+        samples[14], samples[28]
+    );
+}
