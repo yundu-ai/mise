@@ -202,6 +202,32 @@ pub fn normalize_ingredient_key(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
+fn export_amounts(amounts: &[ShoppingAmountEntry]) -> String {
+    amounts
+        .iter()
+        .map(|entry| {
+            let mut parts = Vec::new();
+            if entry.quantity.is_none()
+                && !entry
+                    .note
+                    .as_deref()
+                    .is_some_and(crate::ingredient::is_qualitative_amount)
+            {
+                parts.push("quantity unspecified".to_owned());
+            }
+            let amount = entry.display_compact();
+            if !amount.is_empty() {
+                parts.push(amount);
+            }
+            if !entry.source_recipes.is_empty() {
+                parts.push(entry.source_recipes.join(" / "));
+            }
+            parts.join(" · ")
+        })
+        .collect::<Vec<_>>()
+        .join(" + ")
+}
+
 /// Formats active (unchecked, not in-pantry) items grouped by canonical English aisle name.
 ///
 /// User-facing UI and native exports should use `mise_runtime::format_shopping_list_text_l10n`.
@@ -217,19 +243,7 @@ pub fn format_shopping_list_text(items: &[ShoppingListItem]) -> String {
         }
         lines.push(format!("[{}]", aisle.canonical_label()));
         for item in group {
-            let amount_str = item
-                .amounts
-                .iter()
-                .map(|a| {
-                    let s = a.display_compact();
-                    if s.is_empty() {
-                        "quantity unspecified".to_string()
-                    } else {
-                        s
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(" + ");
+            let amount_str = export_amounts(&item.amounts);
             lines.push(format!("- {}: {}", item.ingredient_name, amount_str));
         }
     }
@@ -244,19 +258,7 @@ pub fn shopping_list_reminder_items(items: &[ShoppingListItem]) -> Vec<String> {
         .iter()
         .filter(|i| !i.checked && !i.in_pantry)
         .map(|item| {
-            let amount_str = item
-                .amounts
-                .iter()
-                .map(|a| {
-                    let s = a.display_compact();
-                    if s.is_empty() {
-                        "quantity unspecified".to_string()
-                    } else {
-                        s
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(" + ");
+            let amount_str = export_amounts(&item.amounts);
             format!(
                 "[{}] {} ({})",
                 item.aisle.canonical_label(),

@@ -164,7 +164,7 @@ fn handle_add(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionEr
                 .ensure_synced_recipe(entry.recipe_id, &mut app.hlc_clock, now)?;
             app.store
                 .record_meal_plan_upsert(&entry, &mut app.hlc_clock, now)?;
-            super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)
+            super::shopping::refresh(&app.store, &mut app.hlc_clock, now)
         })
         .map_err(map_err)?;
     Ok(json!({ "entry": entry }))
@@ -206,7 +206,7 @@ fn handle_move(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionE
                 .ensure_synced_recipe(entry.recipe_id, &mut app.hlc_clock, now)?;
             app.store
                 .record_meal_plan_upsert(&entry, &mut app.hlc_clock, now)?;
-            super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)
+            super::shopping::refresh(&app.store, &mut app.hlc_clock, now)
         })
         .map_err(map_err)?;
     Ok(json!({ "entry": entry }))
@@ -237,7 +237,7 @@ fn handle_servings(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Act
                 .ensure_synced_recipe(entry.recipe_id, &mut app.hlc_clock, now)?;
             app.store
                 .record_meal_plan_upsert(&entry, &mut app.hlc_clock, now)?;
-            super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)
+            super::shopping::refresh(&app.store, &mut app.hlc_clock, now)
         })
         .map_err(map_err)?;
     Ok(json!({ "entry": entry }))
@@ -250,7 +250,7 @@ fn handle_remove(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
         .atomic(|| {
             app.store
                 .record_meal_plan_tombstone(id, &mut app.hlc_clock, now)?;
-            super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)
+            super::shopping::refresh(&app.store, &mut app.hlc_clock, now)
         })
         .map_err(map_err)?;
     Ok(json!({ "removed": true, "entry_id": id }))

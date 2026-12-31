@@ -72,3 +72,29 @@ fn shopping_list_sums_compatible_units_and_keeps_incompatible_units_side_by_side
     assert!(text.contains("1kg"));
     assert!(!text.contains("生抽"));
 }
+
+#[test]
+fn exports_trace_amounts_and_distinguish_preparation_from_quantity() {
+    let mut dish = Recipe::new("姜葱鸡", 2., 0).unwrap();
+    dish.ingredients = vec![
+        IngredientLine::new("鸡肉", 1.)
+            .unwrap()
+            .with_amount(250., "g")
+            .unwrap(),
+        IngredientLine::new("姜", 2.).unwrap().with_note("切片"),
+        IngredientLine::new("葱", 3.).unwrap().with_note("少许"),
+    ];
+    let items = build_shopping_list(&[(dish, 2.)], &[], 0);
+    for output in [
+        format_shopping_list_text(&items),
+        crate::shopping_list_reminder_items(&items).join("\n"),
+    ] {
+        assert!(output.contains("250g · 姜葱鸡"), "{output}");
+        assert!(
+            output.contains("quantity unspecified · 切片 · 姜葱鸡"),
+            "{output}"
+        );
+        assert!(output.contains("少许 · 姜葱鸡"), "{output}");
+        assert_eq!(output.matches("quantity unspecified").count(), 1);
+    }
+}

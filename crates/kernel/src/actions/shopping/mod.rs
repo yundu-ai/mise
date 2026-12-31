@@ -1,8 +1,8 @@
 //! Typed `ShoppingList` aggregation, pantry staple memory, and export actions.
 
 mod generation;
-use generation::handle_alias;
-pub(super) use generation::rebuild;
+pub(super) use generation::refresh;
+use generation::{handle_alias, rebuild};
 
 use ironside_core::agent::{ActionDescriptor, ActionError, ActionRequest, ActionRisk};
 use mise_core::{

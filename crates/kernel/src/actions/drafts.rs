@@ -212,7 +212,7 @@ fn accept_draft(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Action
                 .iter()
                 .any(|e| e.recipe_id == recipe.id)
             {
-                super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)?;
+                super::shopping::refresh(&app.store, &mut app.hlc_clock, now)?;
             }
             app.store.set_app_meta(&format!("draft/{id}"), "")
         })

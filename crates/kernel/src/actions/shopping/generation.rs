@@ -5,7 +5,17 @@ use mise_core::{ShoppingListItem, build_shopping_list_with_aliases, suggested_pu
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-pub(in crate::actions) fn rebuild(
+pub(in crate::actions) fn refresh(
+    store: &mise_store::MiseStore,
+    clock: &mut mise_core::HlcClock,
+    now: i64,
+) -> Result<Value, mise_core::MiseError> {
+    let existing = store.list_shopping_items()?;
+    let aliases = merged_names(&existing);
+    generate(store, clock, now, None, existing, &aliases)
+}
+
+pub(super) fn rebuild(
     store: &mise_store::MiseStore,
     clock: &mut mise_core::HlcClock,
     now: i64,
@@ -16,7 +26,7 @@ pub(in crate::actions) fn rebuild(
     let aliases = merged_names(&existing);
     // Alias edits must respect the last generated date range, including an empty list.
     store.set_app_meta("shopping_range", &json!([start, end]).to_string())?;
-    generate(store, clock, now, (start, end), existing, &aliases)
+    generate(store, clock, now, Some((start, end)), existing, &aliases)
 }
 
 fn merged_names(items: &[ShoppingListItem]) -> BTreeSet<String> {
@@ -58,15 +68,11 @@ pub(super) fn handle_alias(app: &mut MiseKernelApp, params: &Value) -> Result<Va
                     "alias not merged".into(),
                 ));
             }
-            let range = app.store.get_app_meta("shopping_range")?;
-            let (start, end): (Option<String>, Option<String>) =
-                serde_json::from_str(range.as_deref().unwrap_or("[null,null]"))
-                    .map_err(|e| mise_core::MiseError::Storage(e.to_string()))?;
             generate(
                 &app.store,
                 &mut app.hlc_clock,
                 now,
-                (start.as_deref(), end.as_deref()),
+                None,
                 existing,
                 &aliases,
             )
@@ -78,11 +84,19 @@ fn generate(
     store: &mise_store::MiseStore,
     clock: &mut mise_core::HlcClock,
     now: i64,
-    range: (Option<&str>, Option<&str>),
+    requested: Option<(Option<&str>, Option<&str>)>,
     existing: Vec<ShoppingListItem>,
     aliases: &BTreeSet<String>,
 ) -> Result<Value, mise_core::MiseError> {
-    let entries = store.list_meal_plan_range(range.0, range.1)?;
+    let saved: (Option<String>, Option<String>) = if requested.is_none() {
+        let raw = store.get_app_meta("shopping_range")?;
+        serde_json::from_str(raw.as_deref().unwrap_or("[null,null]"))
+            .map_err(|e| mise_core::MiseError::Storage(e.to_string()))?
+    } else {
+        (None, None)
+    };
+    let (start, end) = requested.unwrap_or((saved.0.as_deref(), saved.1.as_deref()));
+    let entries = store.list_meal_plan_range(start, end)?;
     let mut planned = Vec::with_capacity(entries.len());
     for entry in entries {
         if let Some(recipe) = store.get_recipe(entry.recipe_id)? {
@@ -97,6 +111,16 @@ fn generate(
 
     let mut generated = build_shopping_list_with_aliases(&planned, &staple_names, now, aliases);
 
+    // Keep a one-time restock until the next explicit shopping list.
+    if requested.is_none() {
+        for item in &mut generated {
+            if existing.iter().any(|old| {
+                !old.is_manual && !old.in_pantry && old.ingredient_name == item.ingredient_name
+            }) {
+                item.in_pantry = false;
+            }
+        }
+    }
     let generated_count = generated.len();
     for old in existing.into_iter().filter(|i| !i.is_manual) {
         if let Some(idx) = generated.iter().position(|item| {

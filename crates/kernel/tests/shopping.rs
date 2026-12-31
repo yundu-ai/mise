@@ -317,3 +317,38 @@ fn k5_bad_requests_and_failed_rebuild_leave_last_committed_meal_and_list() {
     run(&mut k, update, json!({"entry_id":id,"servings":4.0}));
     assert_eq!(item(&list(&mut k), "排骨")["amounts"][0]["quantity"], 600.);
 }
+
+#[test]
+fn automatic_refresh_keeps_selected_range_and_one_time_restock() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("kitchen.db");
+    let mut k = open(&path);
+    let salt = dish(&mut k, "本周", vec![amount("盐", 1., "g")]);
+    let old = dish(&mut k, "上周", vec![amount("糖", 1., "g")]);
+    plan(&mut k, salt);
+    run(
+        &mut k,
+        "mise.mark_pantry_staple",
+        json!({"ingredient_name":"盐","in_pantry":true}),
+    );
+    run(
+        &mut k,
+        "mise.generate_shopping_list",
+        json!({"start_date":"2026-12-30","end_date":"2026-12-30"}),
+    );
+    run(
+        &mut k,
+        "mise.mark_pantry_staple",
+        json!({"ingredient_name":"盐","in_pantry":false,"once":true}),
+    );
+    drop(k);
+    let mut k = open(&path);
+    run(
+        &mut k,
+        "mise.add_meal_plan_entry",
+        json!({"recipe_id":old,"date":"2026-12-23","servings":2.0}),
+    );
+    let rows = list(&mut k);
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(item(&rows, "盐")["in_pantry"], false);
+}

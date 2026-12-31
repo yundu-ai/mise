@@ -235,7 +235,7 @@ fn delete_recipe(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
             }
             app.store
                 .record_recipe_field(id, "deleted", "true".into(), &mut app.hlc_clock, now)?;
-            super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)?;
+            super::shopping::refresh(&app.store, &mut app.hlc_clock, now)?;
             Ok(true)
         })
         .map_err(map_err)?;
@@ -376,7 +376,7 @@ fn persist(app: &mut MiseKernelApp, recipe: &Recipe) -> Result<(), ActionError> 
                 .iter()
                 .any(|e| e.recipe_id == recipe.id)
             {
-                super::shopping::rebuild(&app.store, &mut app.hlc_clock, now, None, None)?;
+                super::shopping::refresh(&app.store, &mut app.hlc_clock, now)?;
             }
             Ok(())
         })
