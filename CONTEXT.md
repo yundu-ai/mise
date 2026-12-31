@@ -42,6 +42,7 @@
 - **2026-12-31 ROI 收口决策**：[ADR-0014](docs/adr/0014-focus-apple-loop-and-prune-unused-surface.md) 按 ROI 排定家庭试用前 5 项强制先后次序：① 25 条真实外部菜谱压测 + iOS Share Extension 挂入 Xcode Target + 自然行编辑替代竖线语法；② 恢复食物摄影封面、修复做菜/买菜/双栏画面硬伤并补齐 `.native()` 真窗截图核验；③ 聚焦 macOS + iOS 主战平台（家庭次周复用达标前冻结 Android/HarmonyOS/WASM/MCP 新需求）、裁撤 `crates/ui` 零引用资产与 `MiseUiState` 孤儿字段、接入 iOS Live Activity Target 与 Mac 横向周历；④ 补齐 Mac/iPhone 三档 Release 真机性能轨迹与双机接续证据；⑤ 按 [docs/agents/pm-skills.md](docs/agents/pm-skills.md) 完成 10 户家庭两周试用并重构 Pro 商业价值锚（永久免费离线闭环 + 买断/轻年费工具层 + 可选 AI 解析额度包）。
 - **2026-12-30 发布决策**：[ADR-0012](docs/adr/0012-household-release-and-monetization.md) 采用内部联调、家庭试用、扩大免费测试、收费试点的顺序。[ADR-0013](docs/adr/0013-cross-platform-task-and-quality-contract.md) 保留共享核心与独立端壳，新增数量一致、采购可靠、跨端接续及真机性能验收要求。现有里程碑只说明当时的实现和测试范围，新要求尚待逐项验收。
 
+- **2026-12-31 前台性能复测**。见[家庭版联调复测](docs/reviews/performance/household-window.md)。Mac 三档滚动卡顿超标，iPhone 的同进程重挂载不能代替系统冷启动，D4 仍未通过。
 - **家庭版内部联调**。收录校对、排餐与采购更新、菜谱摘要和按需详情、计时恢复、分享回执及键盘操作已进入回归。普通启动关闭推广和付费。扫码与 Apple 云同步分别通过调试开关 `MISE_QR_DEVICE_TEST=1`、`MISE_CLOUD_DEVICE_TEST=1` 联调。参见[三餐演练及云同步配置](docs/specs/household-rehearsal.md)。合成数据演练无法替代真机接续、系统回调、读屏、性能和真实家庭试用，继续保留内部联调阶段。
 
 - **2026-12-29 输入与快速切页复测**。鸿蒙设备的收录框、搜索框在非编辑时随 Ironside 场景绘制，编辑时由 ArkUI 处理选区、粘贴和输入法。宿主按控件矩形与视口交集裁剪和命中。紧凑屏收录页与菜谱页共用固定页头。复测时搜索“三文鱼”、点清空、在收录输入两行长文本，在框内滑动后点空白收键盘，立即交替点击两个 Tab 并上下甩动，分别核对文字归属、顶部裁剪、按钮可点性。USB 真机最终包连续 32 张抽帧未见串页，iOS 模拟器验证清空和切回后保留内容。移动壳测试 `rapid_tab_changes_mount_only_the_current_text_control` 检查组件树，无法代替设备合成帧检查。
