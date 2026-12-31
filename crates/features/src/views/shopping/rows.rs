@@ -8,7 +8,7 @@ use ironside_core::style::{
     Border, BorderStyle, FlexAlign, FlexDirection, FlexLayout, LayoutMode, Overflow, Style,
 };
 use ironside_reactivity::Signal;
-use mise_core::{AisleCategory, ShoppingAmountEntry, ShoppingListItem, suggested_purchase_name};
+use mise_core::{AisleCategory, ShoppingAmountEntry, ShoppingListItem};
 use mise_i18n::I18nContext;
 use mise_runtime::{aisle_label, format_amount_compact};
 use std::collections::BTreeSet;
@@ -254,15 +254,7 @@ fn options(
         palette.ink_primary,
         move || sig.update(|s| s.set_pantry_staple(&name, !pantry, false)),
     ));
-    if !item.checked
-        && !pantry
-        && let Some(target) = suggested_purchase_name(&item.ingredient_name)
-        && !snap.shopping_list.iter().any(|other| {
-            !other.is_manual
-                && other.ingredient_name == target
-                && (other.checked || other.in_pantry)
-        })
-    {
+    if let Some(target) = item.merge_target(&snap.shopping_list) {
         let name = item.ingredient_name.clone();
         nodes.push(TapPill::chip(
             i18n.t_one("shopping-merge-as", "name", target),

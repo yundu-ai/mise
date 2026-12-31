@@ -143,6 +143,32 @@ pub fn build_shopping_list_with_aliases(
     items
 }
 
+impl ShoppingListItem {
+    /// A renamed recipe or reduced portion still fits the previous purchase.
+    pub fn purchase_covers(&self, updated: &Self) -> bool {
+        self.checked
+            && self.ingredient_name == updated.ingredient_name
+            && self.amounts.len() == updated.amounts.len()
+            && self.amounts.iter().zip(&updated.amounts).all(|(old, new)| {
+                if old.note != new.note {
+                    return false;
+                }
+                match (old.quantity, new.quantity) {
+                    (Some(a), Some(b)) if old.unit == new.unit => b <= a,
+                    (Some(a), Some(b)) => {
+                        let (old_key, bought, _) =
+                            canonicalize_unit(a, old.unit.as_deref().unwrap_or_default());
+                        let (new_key, needed, _) =
+                            canonicalize_unit(b, new.unit.as_deref().unwrap_or_default());
+                        old_key == new_key && needed <= bought
+                    }
+                    (None, None) => old.unit == new.unit,
+                    _ => false,
+                }
+            })
+    }
+}
+
 fn canonicalize_unit(qty: f64, unit: &str) -> (String, f64, String) {
     match unit.to_lowercase().as_str() {
         "g" | "克" | "gram" | "grams" => ("dim:mass".into(), qty, "g".into()),

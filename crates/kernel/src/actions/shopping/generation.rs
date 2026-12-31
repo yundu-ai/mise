@@ -1,7 +1,7 @@
 use crate::actions::{invalid, req_str};
 use crate::{MiseKernelApp, map_err};
 use ironside_core::agent::ActionError;
-use mise_core::{ShoppingListItem, build_shopping_list_with_aliases, suggested_purchase_name};
+use mise_core::{ShoppingListItem, build_shopping_list_with_aliases};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -25,7 +25,7 @@ pub(super) fn rebuild(
     let existing = store.list_shopping_items()?;
     let aliases = merged_names(&existing);
     // Alias edits must respect the last generated date range, including an empty list.
-    store.set_app_meta("shopping_range", &json!([start, end]).to_string())?;
+    store.record_shopping_range(start, end, clock, now)?;
     generate(store, clock, now, Some((start, end)), existing, &aliases)
 }
 
@@ -42,22 +42,15 @@ pub(super) fn handle_alias(app: &mut MiseKernelApp, params: &Value) -> Result<Va
     let merge = params["merge"]
         .as_bool()
         .ok_or_else(|| invalid("missing boolean merge"))?;
-    let target =
-        suggested_purchase_name(name).ok_or_else(|| invalid("unsupported shopping alias"))?;
     let now = app.next_timestamp_ms();
     app.store
         .atomic(|| {
             let existing = app.store.list_shopping_items()?;
             let mut aliases = merged_names(&existing);
-            let eligible = existing
-                .iter()
-                .any(|i| !i.is_manual && !i.checked && !i.in_pantry && i.ingredient_name == name);
             if merge {
-                if !eligible
-                    || existing.iter().any(|i| {
-                        !i.is_manual && i.ingredient_name == target && (i.checked || i.in_pantry)
-                    })
-                {
+                if !existing.iter().any(|item| {
+                    item.ingredient_name == name && item.merge_target(&existing).is_some()
+                }) {
                     return Err(mise_core::MiseError::InvalidInput(
                         "alias requires unpurchased items".into(),
                     ));
@@ -132,23 +125,12 @@ fn generate(
             generated.swap_remove(idx);
             continue;
         }
-        // A renamed dish or a smaller portion does not invalidate an existing purchase.
         if let Some(item) = generated
             .iter_mut()
             .find(|i| i.ingredient_name == old.ingredient_name)
         {
             item.id = old.id;
-            item.checked = old.checked
-                && item.amounts.len() == old.amounts.len()
-                && item.amounts.iter().zip(&old.amounts).all(|(new, prev)| {
-                    new.unit == prev.unit
-                        && new.note == prev.note
-                        && match (new.quantity, prev.quantity) {
-                            (Some(a), Some(b)) => a <= b,
-                            (None, None) => true,
-                            _ => false,
-                        }
-                });
+            item.checked = old.purchase_covers(item);
             continue;
         }
         store.record_shopping_item_tombstone(old.id, clock, now)?;

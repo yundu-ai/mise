@@ -148,6 +148,7 @@ impl MiseKernelApp {
             .as_millis() as i64;
         app.data_version.set(app.store.data_version()?);
         app.hlc_clock = app.store.restore_clock(app.clock_ms)?;
+        app.store.backfill_shopping_range(app.hlc_clock.node_id())?;
         app.restore_inbox_drafts()?;
         Ok(app)
     }

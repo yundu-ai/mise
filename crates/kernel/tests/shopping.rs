@@ -352,3 +352,67 @@ fn automatic_refresh_keeps_selected_range_and_one_time_restock() {
     assert_eq!(rows.as_array().unwrap().len(), 1);
     assert_eq!(item(&rows, "盐")["in_pantry"], false);
 }
+
+#[test]
+fn alias_cannot_merge_into_a_case_variant_of_a_pantry_item() {
+    let d = tempfile::tempdir().unwrap();
+    let mut k = open(&d.path().join("kitchen.db"));
+    let id = dish(
+        &mut k,
+        "Soup",
+        vec![
+            amount("Scallions", 20., "g"),
+            amount("green onions", 10., "g"),
+        ],
+    );
+    plan(&mut k, id);
+    run(
+        &mut k,
+        "mise.mark_pantry_staple",
+        json!({"ingredient_name":"Scallions","in_pantry":true}),
+    );
+    let before = list(&mut k);
+    assert_eq!(item(&before, "Scallions")["in_pantry"], true);
+    let result = k.dispatch(ActionRequest::new(
+        Actor::human("cook"),
+        "mise.set_shopping_alias",
+        json!({"ingredient_name":"green onions","merge":true}),
+    ));
+    assert!(!matches!(result, Ok(DispatchOutcome::Applied(_))));
+    assert_eq!(list(&mut k), before);
+}
+
+#[test]
+fn purchases_survive_smaller_portions_across_metric_display_units() {
+    let d = tempfile::tempdir().unwrap();
+    let mut k = open(&d.path().join("kitchen.db"));
+    let id = dish(
+        &mut k,
+        "Soup",
+        vec![amount("beef", 1., "kg"), amount("stock", 1., "L")],
+    );
+    let entry = plan(&mut k, id);
+    let rows = list(&mut k);
+    for name in ["beef", "stock"] {
+        run(
+            &mut k,
+            "mise.toggle_shopping_item",
+            json!({"item_id":item(&rows,name)["id"],"checked":true}),
+        );
+    }
+    for (servings, checked) in [(1.5, true), (3., false)] {
+        run(
+            &mut k,
+            "mise.update_meal_plan_servings",
+            json!({"entry_id":entry,"servings":servings}),
+        );
+        let rows = list(&mut k);
+        for name in ["beef", "stock"] {
+            assert_eq!(
+                item(&rows, name)["checked"],
+                checked,
+                "{name} at {servings}"
+            );
+        }
+    }
+}

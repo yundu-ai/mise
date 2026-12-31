@@ -75,14 +75,16 @@ impl MiseRuntime {
     }
 
     pub fn last_cloud_sync(&self) -> Option<String> {
+        self.local_sync_time(CLOUD_TIME)
+    }
+
+    pub fn last_qr_transfer(&self) -> Option<String> {
+        self.local_sync_time(mise_kernel::LAST_QR)
+    }
+
+    fn local_sync_time(&self, key: &str) -> Option<String> {
         let kernel = self.kernel.lock().ok()?;
-        let ms = kernel
-            .app()
-            .store()
-            .get_app_meta(CLOUD_TIME)
-            .ok()??
-            .parse()
-            .ok()?;
+        let ms = kernel.app().store().get_app_meta(key).ok()??.parse().ok()?;
         Some(
             chrono::DateTime::from_timestamp_millis(ms)?
                 .with_timezone(&chrono::Local)

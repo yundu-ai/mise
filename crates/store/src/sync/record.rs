@@ -315,6 +315,24 @@ impl MiseStore {
         Ok(op)
     }
 
+    /// One LWW value keeps both endpoints from the same selection.
+    pub fn record_shopping_range(
+        &self,
+        start: Option<&str>,
+        end: Option<&str>,
+        clock: &mut HlcClock,
+        wall_ms: i64,
+    ) -> Result<(), MiseError> {
+        self.apply_and_enqueue_local(&SyncFieldOp {
+            entity_kind: SyncEntityKind::ShoppingRange,
+            entity_id: "current".into(),
+            parent_id: None,
+            field: "dates".into(),
+            value_json: serde_json::to_string(&(start, end)).map_err(storage_err)?,
+            hlc: clock.tick(wall_ms),
+        })
+    }
+
     /// Emits a UUID-keyed `ShoppingListItem` upsert delta.
     pub fn record_shopping_item_upsert(
         &self,

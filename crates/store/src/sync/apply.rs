@@ -38,6 +38,17 @@ impl MiseStore {
             SyncEntityKind::CookStep => self.materialize_step_op(op),
             SyncEntityKind::KitchenProfile => self.materialize_kitchen_profile_op(op),
             SyncEntityKind::MealPlanEntry => self.materialize_meal_plan_op(op),
+            SyncEntityKind::ShoppingRange => {
+                if op.entity_id != "current" || op.field != "dates" {
+                    return Err(MiseError::InvalidInput("Invalid shopping range key".into()));
+                }
+                let dates: [Option<String>; 2] =
+                    serde_json::from_str(&op.value_json).map_err(storage_err)?;
+                for date in dates.iter().flatten() {
+                    mise_core::validate_iso_date(date)?;
+                }
+                self.set_app_meta("shopping_range", &op.value_json)
+            }
             SyncEntityKind::ShoppingListItem => self.materialize_shopping_item_op(op),
             SyncEntityKind::PantryStaple => self.materialize_pantry_staple_op(op),
             SyncEntityKind::Collection | SyncEntityKind::CookLog => Ok(()),

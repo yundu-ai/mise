@@ -18,6 +18,7 @@ pub enum SyncEntityKind {
     KitchenProfile,
     MealPlanEntry,
     ShoppingListItem,
+    ShoppingRange,
     PantryStaple,
 }
 
@@ -32,6 +33,7 @@ impl SyncEntityKind {
             Self::KitchenProfile => "kitchen_profile",
             Self::MealPlanEntry => "meal_plan_entry",
             Self::ShoppingListItem => "shopping_list_item",
+            Self::ShoppingRange => "shopping_range",
             Self::PantryStaple => "pantry_staple",
         }
     }
@@ -46,6 +48,7 @@ impl SyncEntityKind {
             "kitchen_profile" => Ok(Self::KitchenProfile),
             "meal_plan_entry" => Ok(Self::MealPlanEntry),
             "shopping_list_item" => Ok(Self::ShoppingListItem),
+            "shopping_range" => Ok(Self::ShoppingRange),
             "pantry_staple" => Ok(Self::PantryStaple),
             other => Err(MiseError::InvalidInput(format!(
                 "unknown sync entity kind `{other}`"

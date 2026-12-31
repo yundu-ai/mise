@@ -24,6 +24,24 @@ impl MiseStore {
         Ok(())
     }
 
+    /// Older databases kept the current list's dates only in app_meta.
+    pub fn backfill_shopping_range(&self, node_id: &str) -> Result<(), MiseError> {
+        if let Some(raw) = self.get_app_meta("shopping_range")?
+            && self
+                .get_field_hlc(SyncEntityKind::ShoppingRange, "current", "dates")?
+                .is_none()
+        {
+            let [start, end]: [Option<String>; 2] =
+                serde_json::from_str(&raw).map_err(storage_err)?;
+            // Legacy dates have no timestamp. An explicit selection on any device wins.
+            let mut baseline = mise_core::HlcClock::new(node_id);
+            self.atomic(|| {
+                self.record_shopping_range(start.as_deref(), end.as_deref(), &mut baseline, 0)
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn data_version(&self) -> Result<i64, MiseError> {
         self.conn()
             .query_row("PRAGMA data_version", [], |row| row.get(0))

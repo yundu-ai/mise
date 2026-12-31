@@ -190,6 +190,23 @@ pub struct ShoppingListItem {
     pub updated_at_ms: i64,
 }
 
+impl ShoppingListItem {
+    /// Only unpurchased generated rows may be combined.
+    pub fn merge_target(&self, items: &[Self]) -> Option<&'static str> {
+        if self.is_manual || self.checked || self.in_pantry {
+            return None;
+        }
+        let target = suggested_purchase_name(&self.ingredient_name)?;
+        let key = normalize_ingredient_key(target);
+        let blocked = items.iter().any(|item| {
+            !item.is_manual
+                && (item.checked || item.in_pantry)
+                && normalize_ingredient_key(&item.ingredient_name) == key
+        });
+        (!blocked).then_some(target)
+    }
+}
+
 /// Remembered household staple that is usually already stocked at home.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PantryStaple {

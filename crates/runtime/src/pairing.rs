@@ -2,7 +2,7 @@
 use ironside_core::agent::{ActionRequest, Actor, DispatchOutcome};
 use ironside_kernel::AgentKernel;
 use mise_core::{DeviceSyncReport, MiseError};
-use mise_kernel::{LAST_QR, MiseKernelApp, mise_default_kernel_config};
+use mise_kernel::{MiseKernelApp, mise_default_kernel_config};
 use mise_store::LanQrSyncHost;
 use serde_json::{Value, json};
 use std::{net::Ipv4Addr, path::Path};
@@ -10,26 +10,6 @@ use std::{net::Ipv4Addr, path::Path};
 /// Opt-in builds for isolated hardware verification only, pending a two-device signoff.
 pub fn enabled() -> bool {
     cfg!(debug_assertions) && option_env!("MISE_QR_DEVICE_TEST") == Some("1")
-}
-
-impl crate::MiseRuntime {
-    pub fn last_qr_transfer(&self) -> Option<String> {
-        let handle = self.kernel_handle();
-        let kernel = handle.lock().ok()?;
-        let ms = kernel
-            .app()
-            .store()
-            .get_app_meta(LAST_QR)
-            .ok()??
-            .parse()
-            .ok()?;
-        Some(
-            chrono::DateTime::from_timestamp_millis(ms)?
-                .with_timezone(&chrono::Local)
-                .format("%Y-%m-%d %H:%M:%S")
-                .to_string(),
-        )
-    }
 }
 
 fn now() -> i64 {
