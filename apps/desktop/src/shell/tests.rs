@@ -185,3 +185,102 @@ fn wide_library_pages_and_searches_beyond_the_first_batch() {
         assert!(contains_text(tree, &format!("Dinner {i:02}")));
     }
 }
+
+#[test]
+fn keyboard_plans_dinner_and_returns_to_the_filtered_library() {
+    use ironside_core::component::{Key, Modifiers};
+    fn press(rt: &mut Runtime, key: Key) {
+        assert!(
+            rt.dispatch_keyboard(key.clone(), Modifiers::default())
+                .unwrap(),
+            "no focus for {key:?}"
+        );
+        rt.update();
+    }
+    fn tab_to(rt: &mut Runtime, label: &str) {
+        use ironside_core::types::WidgetId;
+        fn find(tree: &WidgetTree, id: WidgetId, label: &str) -> Option<WidgetId> {
+            let w = tree.get(id)?;
+            if w.semantics().is_some_and(|s| {
+                s.key.as_str() == label || s.label.as_deref().is_some_and(|l| l.contains(label))
+            }) {
+                return Some(id);
+            }
+            w.children()
+                .iter()
+                .find_map(|&child| find(tree, child, label))
+        }
+        for _ in 0..rt.widget_tree().unwrap().len() {
+            press(rt, Key::Tab);
+            let tree = rt.widget_tree().unwrap();
+            let widget =
+                find(tree, tree.root_id(), label).unwrap_or_else(|| panic!("missing {label}"));
+            if rt.focused_widget() == Some(rt.nearest_focusable(widget).expect("focusable control"))
+            {
+                return;
+            }
+        }
+        panic!("unreachable {label}");
+    }
+    let path = std::env::temp_dir().join(format!("mise-keys-{}", mise_core::RecipeId::new()));
+    let open = || DesktopApp::open_persistent(&path, 1200., ThemeAppearance::Light).unwrap();
+    {
+        let app = open();
+        let sig = app.state_signal();
+        sig.update(|s| s.skip_onboarding());
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.navigation_focus().connect(move || tx.send(()).unwrap());
+        let initial = sig.get_untracked();
+        let recipe = &initial.recipes[1];
+        let mut rt = Runtime::new();
+        rt.mount(app);
+        tab_to(&mut rt, &initial.i18n.t("desktop-nav-library"));
+        press(&mut rt, Key::Enter);
+        assert_eq!(sig.get_untracked().screen, MiseScreen::Library);
+        if rx.try_recv().is_ok() {
+            super::NavigationFocus::restore(&mut rt);
+        }
+        tab_to(&mut rt, "mise/library/search");
+        // macOS sends text edits as native control events to the focused search field.
+        let widget_id = rt.focused_widget().unwrap();
+        rt.dispatch_event(ironside_core::component::Event::NativeControl(
+            ironside_core::native_control::NativeControlEvent::TextChanged {
+                widget_id,
+                value: recipe.title.clone(),
+                revision: 1,
+            },
+        ))
+        .unwrap();
+        rt.update();
+        assert_eq!(sig.get_untracked().search_query, recipe.title);
+        tab_to(&mut rt, &recipe.title);
+        press(&mut rt, Key::Enter);
+        assert_eq!(sig.get_untracked().screen, MiseScreen::RecipeDetail);
+        rx.try_recv().expect("recipe navigation");
+        super::NavigationFocus::restore(&mut rt);
+        assert_eq!(sig.get_untracked().selected_recipe_id, Some(recipe.id));
+        tab_to(&mut rt, &initial.i18n.t("meal-schedule"));
+        press(&mut rt, Key::Enter);
+        assert!(sig.get_untracked().plan_open);
+        tab_to(&mut rt, &initial.i18n.t("servings-increase"));
+        let servings = sig.get_untracked().detail_servings + 1.;
+        press(&mut rt, Key::Space);
+        assert_eq!(sig.get_untracked().detail_servings, servings);
+        tab_to(&mut rt, &initial.i18n.t("meal-save"));
+        press(&mut rt, Key::Enter);
+        assert_eq!(sig.get_untracked().screen, MiseScreen::MealPlan);
+        rx.try_recv().expect("meal plan navigation");
+        super::NavigationFocus::restore(&mut rt);
+        press(&mut rt, Key::Escape);
+        let state = sig.get_untracked();
+        assert_eq!(state.screen, MiseScreen::Library);
+        assert_eq!(state.search_query, recipe.title);
+        assert_eq!(state.selected_recipe_id, Some(recipe.id));
+        assert!(contains_text(rt.widget_tree().unwrap(), &recipe.title));
+        let saved = open().state_signal().get_untracked();
+        assert_eq!(saved.meal_plan.len(), 1);
+        assert_eq!(saved.meal_plan[0].servings, servings);
+        assert_eq!(saved.meal_plan[0].recipe_id, recipe.id);
+    }
+    std::fs::remove_dir_all(path).unwrap();
+}

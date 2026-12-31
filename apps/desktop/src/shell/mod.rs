@@ -6,7 +6,9 @@ mod sidebar;
 mod tests;
 mod toolbar;
 
+use std::cell::{Cell, OnceCell};
 use std::path::Path;
+use std::rc::Rc;
 
 use ironside_core::component::{BuildContext, Component, WidgetNode};
 use ironside_core::style::{
@@ -27,9 +29,28 @@ fn map_layout_dir(dir: LayoutDir) -> LayoutDirection {
     }
 }
 
+type NavigationCallback = Box<dyn Fn()>;
+
+/// Defers focus recovery until the host has reconciled the destination tree.
+#[derive(Clone, Default)]
+pub struct NavigationFocus(Rc<OnceCell<NavigationCallback>>);
+
+impl NavigationFocus {
+    pub fn connect(&self, notify: impl Fn() + 'static) {
+        let _ = self.0.set(Box::new(notify));
+    }
+
+    pub fn restore(runtime: &mut ironside_engine::runtime::Runtime) -> bool {
+        runtime.focused_widget().is_none() && runtime.focus_next().is_some()
+    }
+}
+
 /// Root desktop Ironside `Component` mounting Mise's multi-pane desktop workspace.
 pub struct DesktopApp {
     state: Signal<MiseUiState>,
+    navigation_focus: NavigationFocus,
+    previous: Cell<Option<(MiseScreen, bool)>>,
+    return_to_library: Cell<bool>,
     fan_open: Signal<bool>,
     anim: Signal<AnimClockState>,
 }
@@ -39,9 +60,16 @@ impl DesktopApp {
         let initial_open = state.get_untracked().action_fan_open;
         Self {
             state,
+            navigation_focus: NavigationFocus::default(),
+            previous: Cell::new(None),
+            return_to_library: Cell::new(false),
             fan_open: Signal::new(initial_open),
             anim: Signal::new(AnimClockState::default()),
         }
+    }
+
+    pub fn navigation_focus(&self) -> NavigationFocus {
+        self.navigation_focus.clone()
     }
 
     pub fn state_signal(&self) -> Signal<MiseUiState> {
@@ -105,19 +133,41 @@ impl Component for DesktopApp {
     fn build(&self, ctx: &mut BuildContext) -> WidgetNode {
         use ironside_core::component::{Event, EventPropagation, Key};
         let state = self.state;
+        let snap = self.state.get();
+        let scheduling = snap.plan_open && snap.editing_meal.is_none();
+        if let Some((previous, was_scheduling)) =
+            self.previous.replace(Some((snap.screen, scheduling)))
+            && previous != snap.screen
+        {
+            self.return_to_library.set(
+                previous == MiseScreen::RecipeDetail
+                    && was_scheduling
+                    && snap.screen == MiseScreen::MealPlan,
+            );
+            if let Some(notify) = self.navigation_focus.0.get() {
+                notify();
+            }
+        }
+        let return_to_library = self.return_to_library.get();
         ctx.on_event(move |event| {
-            if let Event::Keyboard(key) = event {
-                if key.key == Key::Escape {
-                    let mut handled = false;
-                    state.update(|s| handled = s.handle_back());
-                    if handled {
-                        return EventPropagation::Stop;
+            if let Event::Keyboard(key) = event
+                && key.key == Key::Escape
+            {
+                let mut handled = false;
+                state.update(|s| {
+                    if return_to_library && s.screen == MiseScreen::MealPlan {
+                        s.screen = MiseScreen::Library;
+                        handled = true;
+                    } else {
+                        handled = s.handle_back();
                     }
+                });
+                if handled {
+                    return EventPropagation::Stop;
                 }
             }
             EventPropagation::Continue
         });
-        let snap = self.state.get();
         if snap.storage_failed {
             return WidgetNode::text(snap.i18n.t("store-read-error"));
         }

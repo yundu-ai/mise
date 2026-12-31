@@ -14,6 +14,7 @@ const TICK_TIMER_1HZ: u8 = 1;
 const TICK_ANIM_60HZ: u8 = 2;
 
 enum HostTick {
+    Navigation,
     Frame(u64),
     #[cfg(target_os = "macos")]
     Platform(serde_json::Value),
@@ -61,6 +62,7 @@ fn main() -> Result<(), ironside_ui::Error> {
                 mise_features::MiseUiState::storage_error(1200.0),
             ))
         });
+    let navigation_focus = app.navigation_focus();
     let state_tick = app.state_signal();
     let fan_open_tick = app.fan_open_signal();
 
@@ -94,6 +96,10 @@ fn main() -> Result<(), ironside_ui::Error> {
         bitmap_registry: Some(registry.clone()),
         on_window_ready: Some(Box::new(
             move |_controller, proxy: DesktopEventProxy<HostTick>| {
+                let focus_proxy = proxy.clone();
+                navigation_focus.connect(move || {
+                    let _ = focus_proxy.send_custom(HostTick::Navigation);
+                });
                 #[cfg(target_os = "macos")]
                 {
                     let events = proxy.clone();
@@ -156,6 +162,10 @@ fn main() -> Result<(), ironside_ui::Error> {
             HostTick::Platform(event) => {
                 state_tick.update(|st| st.platform_event(&event));
                 desktop_app.flush_external_updates()
+            }
+            HostTick::Navigation => {
+                mise_desktop::shell::NavigationFocus::restore(desktop_app.runtime_mut())
+                    && desktop_app.flush_external_updates()
             }
             HostTick::Frame(dt_ms) => {
                 let mut needs_flush = false;

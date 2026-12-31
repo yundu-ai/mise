@@ -283,7 +283,7 @@ fn starter_pack_seeds_in_resolved_locale_and_switching_language_never_overwrites
 }
 
 #[test]
-fn domain_presentation_reminders_timer_notifications_ads_and_plugins_follow_locale() {
+fn localized_exports_timers_and_plugins_keep_live_ads_disabled() {
     use std::sync::{Arc, Mutex};
 
     let dir = tempfile::tempdir().expect("tempdir");
@@ -358,9 +358,14 @@ fn domain_presentation_reminders_timer_notifications_ads_and_plugins_follow_loca
     // 1. zh-CN reminders export, timer notification, ad badge, and plugin slots.
     assert!(rt.export_shopping_list_to_reminders("").applied);
     assert!(rt.start_timer("Cooking Timer", 60, None, None).applied);
-    let zh_ad = rt
-        .fetch_native_ad(mise_core::NativeAdPlacement::RecipeFeed)
-        .unwrap();
+    let placement = mise_core::NativeAdPlacement::RecipeFeed;
+    assert!(rt.fetch_native_ad(placement).is_none());
+    let sample = mise_core::PlatformCapabilities::fetch_native_ad(
+        &SharedBridge(Arc::clone(&rec)),
+        placement,
+    )
+    .unwrap();
+    let zh_ad = crate::l10n::localize_native_ad_card(sample, &rt.i18n_context());
     assert_eq!(zh_ad.badge_label, "推广");
     let zh_snap = rt.snapshot();
     assert!(
@@ -375,9 +380,14 @@ fn domain_presentation_reminders_timer_notifications_ads_and_plugins_follow_loca
         .unwrap();
     assert!(rt.export_shopping_list_to_reminders("").applied);
     assert!(rt.start_timer("Cooking Timer", 60, None, None).applied);
-    let en_ad = rt
-        .fetch_native_ad(mise_core::NativeAdPlacement::RecipeFeed)
-        .unwrap();
+    let placement = mise_core::NativeAdPlacement::RecipeFeed;
+    assert!(rt.fetch_native_ad(placement).is_none());
+    let sample = mise_core::PlatformCapabilities::fetch_native_ad(
+        &SharedBridge(Arc::clone(&rec)),
+        placement,
+    )
+    .unwrap();
+    let en_ad = crate::l10n::localize_native_ad_card(sample, &rt.i18n_context());
     assert_eq!(en_ad.badge_label, "Sponsored");
     let en_snap = rt.snapshot();
     assert!(
