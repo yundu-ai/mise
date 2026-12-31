@@ -42,32 +42,39 @@ fn ginger_scallion_noodles(col: CollectionId, ts: i64) -> Result<Recipe, MiseErr
         carbohydrate_g: Some(66.0),
         sodium_mg: Some(780.0),
     });
-    r.ingredients = vec![
-        IngredientLine::new("Fresh wheat noodles", 100.0)?
-            .with_group("Main")
-            .with_amount(240.0, "g")?,
-        IngredientLine::new("Scallions", 200.0)?
-            .with_group("Aromatic Oil")
-            .with_amount(60.0, "g")?
-            .with_note("sliced into 4cm batons"),
-        IngredientLine::new("Light soy sauce", 300.0)?
-            .with_group("Sauce")
-            .with_amount(2.0, "tbsp")?,
-        IngredientLine::new("Toasted sesame seeds", 400.0)?
-            .with_group("Garnish")
-            .with_note("a pinch"),
-    ];
+    let noodles = IngredientLine::new("Fresh wheat noodles", 100.0)?
+        .with_group("Main")
+        .with_amount(240.0, "g")?;
+    let scallions = IngredientLine::new("Scallions", 200.0)?
+        .with_group("Aromatic Oil")
+        .with_amount(60.0, "g")?
+        .with_note("sliced into 4cm batons");
+    let ginger = IngredientLine::new("Young ginger", 250.0)?
+        .with_group("Aromatic Oil")
+        .with_amount(20.0, "g")?
+        .with_note("cut into fine slivers");
+    let soy = IngredientLine::new("Light soy sauce", 300.0)?
+        .with_group("Sauce")
+        .with_amount(2.0, "tbsp")?;
+    let sesame = IngredientLine::new("Toasted sesame seeds", 400.0)?
+        .with_group("Garnish")
+        .with_note("a pinch");
+    let step1_ings = vec![scallions.id, ginger.id];
+    let step2_ings = vec![noodles.id, soy.id, sesame.id];
+    r.ingredients = vec![noodles, scallions, ginger, soy, sesame];
     r.steps = vec![
         CookStep::new(
             "Slow-fry scallions and ginger slivers in neutral oil over low heat until deeply golden.",
             100.0,
         )?
-        .with_duration_secs(480)?,
+        .with_duration_secs(480)?
+        .with_ingredients(step1_ings),
         CookStep::new(
-            "Boil wheat noodles until springy, drain well, and toss immediately with soy sauce and scallion oil.",
+            "Boil wheat noodles until springy, drain well, toss with soy sauce and scallion oil, and garnish with sesame seeds.",
             200.0,
         )?
-        .with_duration_secs(240)?,
+        .with_duration_secs(240)?
+        .with_ingredients(step2_ings),
     ];
     attach_starter_origin(&mut r, "starter/ginger-scallion-noodles");
     Ok(r)
@@ -88,31 +95,34 @@ fn miso_roasted_salmon(col: CollectionId, ts: i64) -> Result<Recipe, MiseError> 
         carbohydrate_g: Some(12.0),
         sodium_mg: Some(690.0),
     });
-    r.ingredients = vec![
-        IngredientLine::new("Salmon fillets", 100.0)?
-            .with_group("Fish")
-            .with_amount(320.0, "g")?
-            .with_note("skin-on, patted dry"),
-        IngredientLine::new("White miso paste", 200.0)?
-            .with_group("Glaze")
-            .with_amount(30.0, "g")?,
-        IngredientLine::new("Mirin", 300.0)?
-            .with_group("Glaze")
-            .with_amount(15.0, "ml")?,
-        IngredientLine::new("Citrus zest", 400.0)?
-            .with_group("Finish")
-            .with_note("grated to taste"),
-    ];
+    let salmon = IngredientLine::new("Salmon fillets", 100.0)?
+        .with_group("Fish")
+        .with_amount(320.0, "g")?
+        .with_note("skin-on, patted dry");
+    let miso = IngredientLine::new("White miso paste", 200.0)?
+        .with_group("Glaze")
+        .with_amount(30.0, "g")?;
+    let mirin = IngredientLine::new("Mirin", 300.0)?
+        .with_group("Glaze")
+        .with_amount(15.0, "ml")?;
+    let zest = IngredientLine::new("Citrus zest", 400.0)?
+        .with_group("Finish")
+        .with_note("grated to taste");
+    let step1_ings = vec![salmon.id, miso.id, mirin.id];
+    let step2_ings = vec![salmon.id, zest.id];
+    r.ingredients = vec![salmon, miso, mirin, zest];
     r.steps = vec![
         CookStep::new(
             "Whisk white miso and mirin into a smooth lacquer and brush evenly over the salmon.",
             100.0,
-        )?,
+        )?
+        .with_ingredients(step1_ings),
         CookStep::new(
-            "Roast at 210C until the miso blisters and the center flakes gently.",
+            "Roast at 210C until the miso blisters and the center flakes gently, then finish with citrus zest.",
             200.0,
         )?
-        .with_duration_secs(720)?,
+        .with_duration_secs(720)?
+        .with_ingredients(step2_ings),
     ];
     attach_starter_origin(&mut r, "starter/miso-citrus-salmon");
     Ok(r)
@@ -133,38 +143,43 @@ fn braised_radish_beef(col: CollectionId, ts: i64) -> Result<Recipe, MiseError> 
         carbohydrate_g: Some(21.0),
         sodium_mg: Some(640.0),
     });
-    r.ingredients = vec![
-        IngredientLine::new("Beef brisket", 100.0)?
-            .with_group("Pot")
-            .with_amount(700.0, "g")?
-            .with_note("cut into 4cm chunks"),
-        IngredientLine::new("Daikon radish", 200.0)?
-            .with_group("Pot")
-            .with_amount(450.0, "g")?
-            .with_note("peeled and rolled"),
-        IngredientLine::new("Ginger slices", 300.0)?
-            .with_group("Aromatics")
-            .with_amount(25.0, "g")?,
-        IngredientLine::new("White pepper", 400.0)?
-            .with_group("Seasoning")
-            .with_note("freshly ground, to taste"),
-    ];
+    let beef = IngredientLine::new("Beef brisket", 100.0)?
+        .with_group("Pot")
+        .with_amount(700.0, "g")?
+        .with_note("cut into 4cm chunks");
+    let daikon = IngredientLine::new("Daikon radish", 200.0)?
+        .with_group("Pot")
+        .with_amount(450.0, "g")?
+        .with_note("peeled and rolled");
+    let ginger = IngredientLine::new("Ginger slices", 300.0)?
+        .with_group("Aromatics")
+        .with_amount(25.0, "g")?;
+    let pepper = IngredientLine::new("White pepper", 400.0)?
+        .with_group("Seasoning")
+        .with_note("freshly ground, to taste");
+    let step1_ings = vec![beef.id];
+    let step2_ings = vec![beef.id, ginger.id];
+    let step3_ings = vec![daikon.id, pepper.id];
+    r.ingredients = vec![beef, daikon, ginger, pepper];
     r.steps = vec![
         CookStep::new(
             "Start beef brisket in cold water, bring to a rolling boil, and skim cleanly.",
             100.0,
         )?
-        .with_duration_secs(600)?,
+        .with_duration_secs(600)?
+        .with_ingredients(step1_ings),
         CookStep::new(
             "Simmer beef with ginger and aromatics on the lowest flame until fork-tender.",
             200.0,
         )?
-        .with_duration_secs(2_700)?,
+        .with_duration_secs(2_700)?
+        .with_ingredients(step2_ings),
         CookStep::new(
-            "Add daikon chunks and simmer until translucent and saturated with broth.",
+            "Add daikon chunks, simmer until translucent and saturated with broth, and finish with white pepper.",
             300.0,
         )?
-        .with_duration_secs(1_200)?,
+        .with_duration_secs(1_200)?
+        .with_ingredients(step3_ings),
     ];
     attach_starter_origin(&mut r, "starter/braised-beef-daikon");
     Ok(r)
@@ -185,28 +200,34 @@ fn silky_steamed_egg(col: CollectionId, ts: i64) -> Result<Recipe, MiseError> {
         carbohydrate_g: Some(2.0),
         sodium_mg: Some(420.0),
     });
-    r.ingredients = vec![
-        IngredientLine::new("Large eggs", 100.0)?
-            .with_group("Custard")
-            .with_amount(3.0, "pcs")?,
-        IngredientLine::new("Warm water", 200.0)?
-            .with_group("Custard")
-            .with_amount(240.0, "ml")?
-            .with_note("approx. 1.5x egg volume"),
-        IngredientLine::new("Sesame oil", 300.0)?
-            .with_group("Finish")
-            .with_note("a few drops"),
-    ];
+    let eggs = IngredientLine::new("Large eggs", 100.0)?
+        .with_group("Custard")
+        .with_amount(3.0, "pcs")?;
+    let water = IngredientLine::new("Warm water", 200.0)?
+        .with_group("Custard")
+        .with_amount(240.0, "ml")?
+        .with_note("approx. 1.5x egg volume");
+    let salt = IngredientLine::new("Fine salt", 250.0)?
+        .with_group("Custard")
+        .with_note("a pinch");
+    let sesame_oil = IngredientLine::new("Sesame oil", 300.0)?
+        .with_group("Finish")
+        .with_note("a few drops");
+    let step1_ings = vec![eggs.id, water.id, salt.id];
+    let step2_ings = vec![sesame_oil.id];
+    r.ingredients = vec![eggs, water, salt, sesame_oil];
     r.steps = vec![
         CookStep::new(
             "Whisk eggs with warm water and fine salt, strain through a sieve, and cover with a plate.",
             100.0,
-        )?,
+        )?
+        .with_ingredients(step1_ings),
         CookStep::new(
-            "Steam gently over medium-low heat until just set with a slight wobble.",
+            "Steam gently over medium-low heat until just set with a slight wobble, then drizzle with sesame oil.",
             200.0,
         )?
-        .with_duration_secs(600)?,
+        .with_duration_secs(600)?
+        .with_ingredients(step2_ings),
     ];
     attach_starter_origin(&mut r, "starter/silky-steamed-egg");
     Ok(r)

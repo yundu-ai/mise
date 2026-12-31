@@ -79,7 +79,7 @@ impl Component for InboxCaptureCard {
                     WidgetNode::container(vec![])
                 } else {
                     let photo_banner = self.photo_ready_banner.clone();
-                    WidgetNode::component(
+                    WidgetNode::container(vec![WidgetNode::component(
                         MediaPicker::new(self.scan_photo_label.clone())
                             .accept(MediaKind::CameraOrPhotos)
                             .semantic_key(
@@ -96,7 +96,14 @@ impl Component for InboxCaptureCard {
                                 });
                             })
                             .platform_native(),
-                    )
+                    )])
+                    .with_style(Style {
+                        corner_radius: Some(Radius::MD),
+                        min_height: Some(ControlSize::TOUCH_MIN_HEIGHT),
+                        overflow: Some(ironside_core::style::Overflow::Clip),
+                        flex_shrink: Some(0.0),
+                        ..Style::empty()
+                    })
                 }
             },
             TapPill::outlined(

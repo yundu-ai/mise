@@ -106,23 +106,13 @@ pub fn build_demo_state_for(locale: AppLocale) -> MiseUiState {
         recipes,
         collections,
         selected_recipe_id: Some(selected_id),
+        cooking_id: Some(session.id),
         active_sessions: vec![session],
         tray_timers: vec![timer],
         pending_drafts: vec![draft],
         meal_plan: meal_entries,
         edit_form,
         detail_servings: base_servings,
-        logged_days: vec![
-            (2026, 12, 3),
-            (2026, 12, 6),
-            (2026, 12, 9),
-            (2026, 12, 12),
-            (2026, 12, 15),
-            (2026, 12, 19),
-            (2026, 12, 22),
-            (2026, 12, 25),
-            (2026, 12, 26),
-        ],
         detail_footer_slots: demo_slots
             .detail_footer_slots
             .into_iter()

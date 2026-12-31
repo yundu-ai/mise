@@ -1,29 +1,27 @@
-//! Human review of the proposed recipe before any library write.
-use crate::{
-    AnimClockState, EditRecipeForm, EditorialPalette, LayoutMetrics, MiseUiState, Radius, Space,
-    TapPill, Typography,
-};
+//! Human review of proposed `RecipeDraft` items before any library write:
+//! - Per-draft isolated source text and readiness state (`source-only` / `incomplete` / `ready`)
+//! - Side-by-side source + extracted fields on wide screens; expandable source on compact phones
+
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
-use ironside_core::style::{FlexDirection, FlexLayout, LayoutMode, Style};
+use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, FlexWrap, LayoutMode, Style};
 use ironside_reactivity::Signal;
+
+use crate::theme::Elevation;
+use crate::{
+    ControlSize, EditRecipeForm, EditorialPalette, LayoutMetrics, MiseUiState, Radius, Space,
+    TapPill, Typography,
+};
 
 pub fn draft_review_view(
     sig: Signal<MiseUiState>,
-    _anim: Signal<AnimClockState>,
     snap: &MiseUiState,
     p: EditorialPalette,
-    _layout: LayoutMetrics,
+    layout: LayoutMetrics,
 ) -> WidgetNode {
     let t = &snap.i18n;
-    let column = || {
-        Some(LayoutMode::Flex(FlexLayout {
-            direction: FlexDirection::Column,
-            gap: Space::SM,
-            ..Default::default()
-        }))
-    };
-    let mut cards = vec![];
+    let wide = layout.uses_split_detail;
+    let mut cards = Vec::new();
     for draft in &snap.pending_drafts {
         let id = draft.id;
         let f = snap
@@ -50,65 +48,200 @@ pub fn draft_review_view(
         } else {
             "draft-ready"
         };
-        let mut rows = vec![
-            WidgetNode::text(t.t(readiness))
-                .with_style(Typography::CALLOUT_STRONG.with_color(p.ink_secondary)),
-            WidgetNode::text(f.title).with_style(Typography::TITLE_MD.with_color(p.ink_primary)),
+
+        let badge = WidgetNode::container(vec![WidgetNode::text(t.t(readiness)).with_style(
+            Typography::CAPTION.with_color(if readiness == "draft-ready" {
+                p.accent_sage
+            } else {
+                p.accent_terracotta
+            }),
+        )])
+        .with_style(Style {
+            background_color: Some(p.surface_muted),
+            corner_radius: Some(Radius::PILL),
+            padding: Some(Insets::new(Space::XXS, Space::SM, Space::XXS, Space::SM)),
+            ..Style::empty()
+        });
+
+        let mut extracted_rows = vec![
+            badge,
+            WidgetNode::text(if f.title.trim().is_empty() {
+                t.t("meal-untitled-recipe")
+            } else {
+                f.title.clone()
+            })
+            .with_style(Typography::TITLE_MD.with_color(p.ink_primary)),
         ];
-        rows.extend(warnings);
-        if let Some(raw) = snap.sources.get(&id) {
-            rows.push(
-                WidgetNode::text(format!("{}\n{}", t.t("draft-source"), raw))
-                    .with_style(Typography::CALLOUT.with_color(p.ink_secondary)),
-            );
-        }
+        extracted_rows.extend(warnings);
         for (label, value) in [
             ("editor-ingredients", f.ingredients),
             ("editor-steps", f.steps),
         ] {
-            if value.is_empty() {
+            if value.trim().is_empty() {
                 continue;
             }
-            rows.push(
+            extracted_rows.push(
                 WidgetNode::text(t.t(label))
                     .with_style(Typography::CALLOUT_STRONG.with_color(p.ink_primary)),
             );
-            rows.push(
+            extracted_rows.push(
                 WidgetNode::text(value).with_style(Typography::BODY.with_color(p.ink_primary)),
             );
         }
-        rows.push(
+        extracted_rows.push(
             WidgetNode::text(t.t("draft-allergen-warning"))
                 .with_style(Typography::CALLOUT_STRONG.with_color(p.accent_terracotta)),
         );
-        rows.push(TapPill::node(
-            t.t("draft-edit"),
-            p.accent_terracotta,
-            p.timer_tray_fg,
-            move || sig.update(|s| s.review(id)),
-        ));
-        rows.push(TapPill::node(
-            t.t("draft-discard"),
-            p.surface_muted,
-            p.ink_primary,
-            move || sig.update(|s| s.discard_draft(id)),
-        ));
-        cards.push(WidgetNode::container(rows).with_style(Style {
-            layout: column(),
+
+        let action_row = WidgetNode::container(vec![
+            TapPill::node(
+                t.t("draft-edit"),
+                p.accent_terracotta,
+                p.timer_tray_fg,
+                move || sig.update(|s| s.review(id)),
+            ),
+            TapPill::outlined(
+                t.t("draft-discard"),
+                p.surface_muted,
+                p.ink_primary,
+                p.divider,
+                move || sig.update(|s| s.discard_draft(id)),
+            ),
+        ])
+        .with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Row,
+                cross_align: FlexAlign::Center,
+                gap: Space::SM,
+                ..Default::default()
+            })),
+            flex_wrap: Some(FlexWrap::Wrap),
+            ..Style::empty()
+        });
+        extracted_rows.push(action_row);
+
+        let extracted_col = WidgetNode::container(extracted_rows).with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Column,
+                cross_align: FlexAlign::Start,
+                gap: Space::SM,
+                ..Default::default()
+            })),
+            flex_grow: Some(1.0),
+            flex_shrink: Some(1.0),
+            flex_basis: Some(0.0),
+            width_percent: Some(100.0),
+            ..Style::empty()
+        });
+
+        let source_panel = snap.sources.get(&id).map(|raw| {
+            let expanded = wide || snap.expanded_draft_source == Some(id);
+            let mut source_nodes = Vec::new();
+            if !wide {
+                source_nodes.push(TapPill::chip_outlined(
+                    t.t(if expanded {
+                        "draft-source-toggle-hide"
+                    } else {
+                        "draft-source-toggle-show"
+                    }),
+                    p.surface_muted,
+                    p.ink_primary,
+                    p.divider,
+                    move || {
+                        sig.update(|st| {
+                            st.expanded_draft_source =
+                                (st.expanded_draft_source != Some(id)).then_some(id);
+                        });
+                    },
+                ));
+            }
+            if expanded {
+                source_nodes.push(
+                    WidgetNode::text(t.t("draft-source"))
+                        .with_style(Typography::CAPTION.with_color(p.ink_secondary)),
+                );
+                source_nodes.push(
+                    WidgetNode::text(raw.clone())
+                        .with_style(Typography::CALLOUT.with_color(p.ink_secondary)),
+                );
+            }
+            WidgetNode::container(source_nodes).with_style(Style {
+                layout: Some(LayoutMode::Flex(FlexLayout {
+                    direction: FlexDirection::Column,
+                    cross_align: FlexAlign::Start,
+                    gap: Space::XS,
+                    ..Default::default()
+                })),
+                background_color: expanded.then_some(p.surface_muted),
+                corner_radius: Some(Radius::MD),
+                padding: expanded.then(|| Insets::all(Space::MD)),
+                width: wide.then_some(ControlSize::DETAIL_SUPPORT_PANE_WIDTH),
+                width_percent: (!wide).then_some(100.0),
+                flex_shrink: Some(0.0),
+                ..Style::empty()
+            })
+        });
+
+        let card_body = if wide && let Some(source) = source_panel {
+            WidgetNode::container(vec![extracted_col, source]).with_style(Style {
+                layout: Some(LayoutMode::Flex(FlexLayout {
+                    direction: FlexDirection::Row,
+                    cross_align: FlexAlign::Start,
+                    gap: Space::LG,
+                    ..Default::default()
+                })),
+                width_percent: Some(100.0),
+                ..Style::empty()
+            })
+        } else {
+            let mut stacked = vec![extracted_col];
+            if let Some(source) = source_panel {
+                stacked.push(source);
+            }
+            WidgetNode::container(stacked).with_style(Style {
+                layout: Some(LayoutMode::Flex(FlexLayout {
+                    direction: FlexDirection::Column,
+                    cross_align: FlexAlign::Stretch,
+                    gap: Space::SM,
+                    ..Default::default()
+                })),
+                width_percent: Some(100.0),
+                ..Style::empty()
+            })
+        };
+
+        cards.push(WidgetNode::container(vec![card_body]).with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Column,
+                cross_align: FlexAlign::Stretch,
+                gap: Space::SM,
+                ..Default::default()
+            })),
             background_color: Some(p.surface),
-            padding: Some(Insets::all(Space::MD)),
-            corner_radius: Some(Radius::MD),
+            box_shadow: Some(Elevation::card(p)),
+            padding: Some(Insets::all(Space::LG)),
+            corner_radius: Some(Radius::XL),
+            width_percent: Some(100.0),
             ..Style::empty()
         }));
     }
+
     if cards.is_empty() {
         cards.push(
             WidgetNode::text(t.t("draft-empty-list"))
                 .with_style(Typography::BODY.with_color(p.ink_secondary)),
         );
     }
+
     WidgetNode::container(cards).with_style(Style {
-        layout: column(),
+        layout: Some(LayoutMode::Flex(FlexLayout {
+            direction: FlexDirection::Column,
+            cross_align: FlexAlign::Stretch,
+            gap: Space::MD,
+            ..Default::default()
+        })),
+        max_width: Some(ControlSize::CONTENT_MAX_WIDTH),
+        width_percent: Some(100.0),
         ..Style::empty()
     })
 }

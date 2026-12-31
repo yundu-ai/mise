@@ -17,8 +17,8 @@ use ironside_core::style::{
 use ironside_reactivity::Signal;
 use mise_core::MiseError;
 use mise_features::{
-    AnimClockState, ControlSize, EditorialPalette, MiseScreen, MiseUiState, ThemeAppearance, demo,
-    sync_mise_theme, views,
+    ControlSize, EditorialPalette, MiseScreen, MiseUiState, ThemeAppearance, demo, sync_mise_theme,
+    views,
 };
 use mise_i18n::{AppLocale, LayoutDir};
 
@@ -51,20 +51,15 @@ pub struct DesktopApp {
     navigation_focus: NavigationFocus,
     previous: Cell<Option<(MiseScreen, bool)>>,
     return_to_library: Cell<bool>,
-    fan_open: Signal<bool>,
-    anim: Signal<AnimClockState>,
 }
 
 impl DesktopApp {
     pub fn new(state: Signal<MiseUiState>) -> Self {
-        let initial_open = state.get_untracked().action_fan_open;
         Self {
             state,
             navigation_focus: NavigationFocus::default(),
             previous: Cell::new(None),
             return_to_library: Cell::new(false),
-            fan_open: Signal::new(initial_open),
-            anim: Signal::new(AnimClockState::default()),
         }
     }
 
@@ -74,14 +69,6 @@ impl DesktopApp {
 
     pub fn state_signal(&self) -> Signal<MiseUiState> {
         self.state
-    }
-
-    pub fn fan_open_signal(&self) -> Signal<bool> {
-        self.fan_open
-    }
-
-    pub fn anim_signal(&self) -> Signal<AnimClockState> {
-        self.anim
     }
 
     pub fn open_persistent(
@@ -150,20 +137,46 @@ impl Component for DesktopApp {
         }
         let return_to_library = self.return_to_library.get();
         ctx.on_event(move |event| {
-            if let Event::Keyboard(key) = event
-                && key.key == Key::Escape
-            {
-                let mut handled = false;
-                state.update(|s| {
-                    if return_to_library && s.screen == MiseScreen::MealPlan {
-                        s.screen = MiseScreen::Library;
-                        handled = true;
-                    } else {
-                        handled = s.handle_back();
+            if let Event::Keyboard(key) = event {
+                if key.key == Key::Escape {
+                    let mut handled = false;
+                    state.update(|s| {
+                        if return_to_library && s.screen == MiseScreen::MealPlan {
+                            s.screen = MiseScreen::Library;
+                            handled = true;
+                        } else {
+                            handled = s.handle_back();
+                        }
+                    });
+                    if handled {
+                        return EventPropagation::Stop;
                     }
-                });
-                if handled {
-                    return EventPropagation::Stop;
+                }
+                let cmd = key.modifiers.meta || key.modifiers.ctrl;
+                if cmd {
+                    match &key.key {
+                        Key::Character(ch) if ch.eq_ignore_ascii_case("f") => {
+                            state.update(|s| s.screen = MiseScreen::Library);
+                            return EventPropagation::Stop;
+                        }
+                        Key::Character(ch) if ch.eq_ignore_ascii_case("n") => {
+                            state.update(|s| {
+                                s.selected_recipe_id = None;
+                                s.edit_form = Default::default();
+                                s.screen = MiseScreen::EditRecipe;
+                            });
+                            return EventPropagation::Stop;
+                        }
+                        Key::Character(ch) if ch.eq_ignore_ascii_case("z") => {
+                            state.update(|s| match s.screen {
+                                MiseScreen::Shopping => s.undo_shopping_check(),
+                                MiseScreen::MealPlan => s.undo_meal_plan_change(),
+                                _ => {}
+                            });
+                            return EventPropagation::Stop;
+                        }
+                        _ => {}
+                    }
                 }
             }
             EventPropagation::Continue
@@ -238,13 +251,13 @@ impl Component for DesktopApp {
         let workspace_layout = mise_features::LayoutMetrics::for_viewport_width(content_width);
         let allow_split = !layout.is_compact();
 
-        let main_view = views::render_screen_content(
+        let main_view = views::render_screen_content_with_chrome(
             self.state,
-            self.anim,
             &snap,
             palette,
             workspace_layout,
             allow_split,
+            layout.is_compact(),
         );
 
         let mut content_children = vec![main_view];

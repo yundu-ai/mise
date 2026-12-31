@@ -284,3 +284,73 @@ fn keyboard_plans_dinner_and_returns_to_the_filtered_library() {
     }
     std::fs::remove_dir_all(path).unwrap();
 }
+
+#[test]
+fn desktop_weekly_board_shortcuts_and_no_duplicate_collection_chips() {
+    use ironside_core::component::{Key, Modifiers};
+
+    let app = DesktopApp::with_demo_viewport(1200.0, MiseScreen::MealPlan, ThemeAppearance::Light);
+    let sig = app.state_signal();
+    let mut rt = Runtime::new();
+    rt.mount(app);
+
+    let meal_tree = rt.widget_tree().expect("desktop meal plan tree");
+    assert!(contains_text(meal_tree, "本周晚餐排期"));
+    assert!(contains_text(meal_tree, "当前排期已汇总"));
+    assert!(contains_text(meal_tree, "味噌烤三文鱼"));
+    assert!(contains_text(meal_tree, "清炖白萝卜牛腩"));
+
+    // Adjust servings on a planned dinner and undo via Cmd+Z.
+    let entry = sig.get_untracked().meal_plan[0].clone();
+    sig.update(|s| {
+        assert!(s.revise_meal_servings(
+            entry.id,
+            &entry.date,
+            entry.recipe_id,
+            entry.servings + 2.0
+        ));
+    });
+    assert_eq!(
+        sig.get_untracked().meal_plan[0].servings,
+        entry.servings + 2.0
+    );
+    rt.update();
+    let _ = rt.dispatch_keyboard(Key::Tab, Modifiers::default());
+    rt.update();
+    let cmd = Modifiers {
+        meta: true,
+        ..Modifiers::default()
+    };
+    let _ = rt.dispatch_keyboard(Key::Character("z".into()), cmd);
+    rt.update();
+    assert_eq!(sig.get_untracked().meal_plan[0].servings, entry.servings);
+
+    // Cmd+F jumps to Library, where wide desktop omits duplicate collection chips (sidebar owns them).
+    let _ = rt.dispatch_keyboard(Key::Character("f".into()), cmd);
+    rt.update();
+    assert_eq!(sig.get_untracked().screen, MiseScreen::Library);
+    let lib_tree = rt.widget_tree().expect("desktop library tree");
+    assert!(!contains_text(lib_tree, "全部 4"));
+    assert!(contains_text(lib_tree, "全部菜谱 (4)"));
+
+    // Cmd+N opens a clean new recipe editor.
+    let _ = rt.dispatch_keyboard(Key::Character("n".into()), cmd);
+    rt.update();
+    let after_new = sig.get_untracked();
+    assert_eq!(after_new.screen, MiseScreen::EditRecipe);
+    assert!(after_new.selected_recipe_id.is_none());
+
+    // Cooking screen hides duplicate Start Timer when current step's timer is already running,
+    // and binds step 1 to scallions/ginger instead of noodles.
+    sig.update(|s| {
+        let first_id = s.recipes[0].id;
+        s.select_recipe(first_id);
+        s.screen = MiseScreen::Cooking;
+    });
+    rt.update();
+    let cook_tree = rt.widget_tree().expect("desktop cooking tree");
+    assert!(contains_text(cook_tree, "小葱段"));
+    assert!(!contains_text(cook_tree, "手擀细面"));
+    assert!(!contains_text(cook_tree, "启动 5 分钟计时"));
+    assert!(!contains_text(cook_tree, "回到这一步"));
+}

@@ -90,7 +90,6 @@ impl MiseUiState {
                 rec.base_servings
             };
             self.edit_form = EditRecipeForm::from_recipe(&rec, self.edit_form.keep_awake);
-            self.expanded_step = Some(0);
             self.active_cook_step = 0;
         }
     }

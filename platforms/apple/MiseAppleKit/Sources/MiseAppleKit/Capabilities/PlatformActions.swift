@@ -7,14 +7,26 @@ import AppKit
 /// SDK calls only. Rust owns navigation, recipe state and all persistence.
 @MainActor
 public final class PlatformActions {
-    private let capabilities = MiseAppleCapabilities()
+    private let capabilities: MiseAppleCapabilities
     private let annual = "com.mise.pro.annual"
     private let lifetime = "com.mise.pro.lifetime"
     private var ids: Set<String> { [annual, lifetime] }
     private var observer: Task<Void, Never>?
     private let emit: (String) -> Void
+    private let onTimerNotificationResult: (@MainActor (String, MiseNotificationScheduleResult) -> Void)?
+    private let onCloudSyncResult: (@MainActor (Bool, String?) -> Void)?
 
-    public init(emit: @escaping (String) -> Void) { self.emit = emit }
+    public init(
+        capabilities: MiseAppleCapabilities = MiseAppleCapabilities(),
+        onTimerNotificationResult: (@MainActor (String, MiseNotificationScheduleResult) -> Void)? = nil,
+        onCloudSyncResult: (@MainActor (Bool, String?) -> Void)? = nil,
+        emit: @escaping (String) -> Void
+    ) {
+        self.capabilities = capabilities
+        self.onTimerNotificationResult = onTimerNotificationResult
+        self.onCloudSyncResult = onCloudSyncResult
+        self.emit = emit
+    }
     deinit { observer?.cancel() }
 
     private func send(_ payload: [String: Any]) {
@@ -69,14 +81,17 @@ public final class PlatformActions {
                       let batch = try? JSONDecoder().decode(CloudBatch.self, from: Data(raw.utf8)),
                       let identifier = Bundle.main.object(forInfoDictionaryKey: "MiseCloudContainer") as? String,
                       identifier.hasPrefix("iCloud.") else {
+                    self.onCloudSyncResult?(false, "CloudKit container unavailable")
                     send(["event": "cloud-sync", "ok": false])
                     return
                 }
                 do {
                     let transport = CloudKitSyncTransport(containerIdentifier: identifier)
                     let receipt = try await transport.exchange(batch)
+                    self.onCloudSyncResult?(true, nil)
                     emit(String(decoding: try JSONEncoder().encode(receipt), as: UTF8.self))
                 } catch {
+                    self.onCloudSyncResult?(false, error.localizedDescription)
                     send(["event": "cloud-sync", "ok": false])
                 }
             }
@@ -128,9 +143,30 @@ public final class PlatformActions {
             capabilities.setScreenKeepAwake(request["enabled"] as? Bool ?? false)
         case "timer_schedule":
             guard let id = request["timer_id"] as? String, let title = request["title"] as? String,
-                  let seconds = request["fire_after_secs"] as? Double else { return }
-            capabilities.scheduleTimerNotification(timerId: id, title: title, fireAfterSecs: seconds) {
-                DispatchQueue.main.async { self.send(["event": "notification-error"]) }
+                  let seconds = (request["fire_after_secs"] as? NSNumber)?.doubleValue ?? (request["fire_after_secs"] as? Double)
+            else { return }
+            capabilities.scheduleTimerNotification(timerId: id, title: title, fireAfterSecs: seconds) { [weak self] result in
+                guard let self else { return }
+                self.onTimerNotificationResult?(id, result)
+                switch result {
+                case .deniedFallbackToForeground:
+                    self.send([
+                        "event": "notification-error",
+                        "timer_id": id,
+                        "denied": true,
+                        "foreground_active": true,
+                    ])
+                case .failedFallbackToForeground(let reason):
+                    self.send([
+                        "event": "notification-error",
+                        "timer_id": id,
+                        "denied": false,
+                        "foreground_active": true,
+                        "reason": reason,
+                    ])
+                case .scheduled, .cancelledBeforeDelivery:
+                    break
+                }
             }
         case "timer_cancel":
             if let id = request["timer_id"] as? String { capabilities.cancelTimerNotification(timerId: id) }

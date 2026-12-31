@@ -158,10 +158,10 @@ tray-timer-running = 计时中
 nav-paywall = Mise Pro
 onboarding-eyebrow = 你的私房厨房操作系统
 sidebar-pro-title = 升级 Mise Pro
-sidebar-pro-desc = 支持分享家人的购买权益不等于共同编辑菜谱。
+sidebar-pro-desc = 云同步增强与每周排餐快捷复用
 sidebar-pro-active = Mise Pro 已开启
 paywall-badge = Mise Pro
-paywall-title = 把每天做饭变成一种享受
+paywall-title = 让每天做饭成为享受
 paywall-subtitle = 移除推广，保留专注的下厨体验。
 paywall-feat-noads-title = 全端零广告纯净体验
 paywall-feat-noads-desc = 菜谱库与采购清单彻底移除推广卡片，沉浸浏览每一道好菜。
@@ -188,7 +188,7 @@ meal-swap = 选择菜谱
 
 editor-check-content = 请填写食材与步骤，检查用量是否为正数。
 
-editor-lines = 每行一种食材，例如「面粉 | 200 g」或「盐 | 少许」。步骤每行一条。
+editor-lines = 每行一种食材，例如「面粉 200g」「200g 面粉」或「盐 少许」。步骤每行一条。
 
 editor-ingredients = 食材和用量
 
@@ -282,3 +282,17 @@ cloud-start = 同步 iCloud
 cloud-busy = 正在同步 iCloud…
 cloud-done = iCloud 同步完成
 cloud-failed = iCloud 同步失败，本地修改已保留。请检查账号和网络后重试。
+
+cook-show-all-ingredients = 查看完整食材
+cook-hide-all-ingredients = 收起完整食材
+cook-other-timers = 其他进行中的计时
+meal-week-board-title = 本周晚餐排期
+meal-day-empty = 暂未排菜
+meal-shopping-delta = 当前排期已汇总 { $count } 项待买食材
+meal-undo-btn = 撤销上次更改
+draft-source-toggle-show = 查看收录原文
+draft-source-toggle-hide = 收起收录原文
+editor-add-ingredient = ＋ 添加食材行
+editor-remove-row = 移除
+editor-structured-heading = 结构化食材与步骤
+editor-quick-paste = 自然文本快速录入

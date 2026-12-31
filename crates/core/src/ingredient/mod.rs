@@ -1,4 +1,13 @@
-//! Dual-state `IngredientLine` (structured numeric + flexible non-numeric) and servings scaling.
+//! Dual-state `IngredientLine` (structured numeric + flexible non-numeric), natural-line
+//! parsing/formatting, and servings scaling.
+
+mod amounts;
+mod parse;
+#[cfg(test)]
+mod tests;
+mod units;
+
+pub use parse::{format_natural_ingredient_line, parse_natural_ingredient_line};
 
 use serde::{Deserialize, Serialize};
 
@@ -69,6 +78,11 @@ impl IngredientLine {
         self.note = (!n.is_empty()).then_some(n);
         self
     }
+
+    /// Explicit nonnumeric measures count as instructions. Preparation notes alone do not.
+    pub fn has_amount(&self) -> bool {
+        self.quantity.is_some() || self.note.as_deref().is_some_and(is_qualitative_amount)
+    }
 }
 
 /// Ephemeral scaled view of an `IngredientLine` for a chosen target servings.
@@ -121,24 +135,25 @@ fn round_kitchen_qty(value: f64) -> f64 {
     if rounded == 0.0 { value } else { rounded }
 }
 
-impl IngredientLine {
-    /// Explicit nonnumeric measures count as instructions. Preparation notes alone do not.
-    pub fn has_amount(&self) -> bool {
-        self.quantity.is_some() || self.note.as_deref().is_some_and(is_qualitative_amount)
-    }
-}
-
 pub fn is_qualitative_amount(note: &str) -> bool {
     let text = note.trim().to_lowercase();
     [
         "适量",
         "少许",
+        "少量",
         "酌量",
+        "若干",
         "按需",
         "一撮",
+        "几滴",
+        "一丢丢",
         "to taste",
         "as needed",
         "a pinch",
+        "pinch",
+        "a few drops",
+        "dash",
+        "splash",
     ]
     .iter()
     .any(|m| text.contains(m))

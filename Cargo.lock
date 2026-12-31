@@ -2217,7 +2217,6 @@ dependencies = [
  "mise-features",
  "mise-i18n",
  "mise-runtime",
- "mise-ui",
 ]
 
 [[package]]
@@ -2278,17 +2277,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "uuid",
-]
-
-[[package]]
-name = "mise-ui"
-version = "0.1.0"
-dependencies = [
- "ironside-core",
- "ironside-engine",
- "ironside-reactivity",
- "ironside-widget",
- "mise-i18n",
 ]
 
 [[package]]

@@ -255,16 +255,6 @@ pub(super) fn compact_master_row(
 
     TapBox::node(
         move || {
-            let thumb = cover_id
-                .map(|id| WidgetNode::image_with_alt(id, title.clone()))
-                .unwrap_or_else(|| WidgetNode::container(vec![]))
-                .with_style(Style {
-                    width: Some(ControlSize::THUMB_SIZE),
-                    height: Some(ControlSize::THUMB_SIZE),
-                    corner_radius: Some(Radius::MD),
-                    flex_shrink: Some(0.0),
-                    ..Style::empty()
-                });
             let text_col = WidgetNode::container(vec![
                 WidgetNode::text(title.clone()).with_style(Typography::TITLE_SM.with_color(
                     if selected {
@@ -286,12 +276,25 @@ pub(super) fn compact_master_row(
                 flex_grow: Some(1.0),
                 ..Style::empty()
             });
-            WidgetNode::container(vec![thumb, text_col]).with_style(Style {
+            let mut row = Vec::new();
+            if let Some(id) = cover_id {
+                row.push(
+                    WidgetNode::image_with_alt(id, title.clone()).with_style(Style {
+                        width: Some(ControlSize::THUMB_SIZE),
+                        height: Some(ControlSize::THUMB_SIZE),
+                        corner_radius: Some(Radius::MD),
+                        flex_shrink: Some(0.0),
+                        ..Style::empty()
+                    }),
+                );
+            }
+            row.push(text_col);
+            WidgetNode::container(row).with_style(Style {
                 layout: Some(LayoutMode::Flex(FlexLayout {
                     direction: FlexDirection::Row,
+                    main_align: FlexAlign::Start,
                     cross_align: FlexAlign::Center,
                     gap: Space::SM,
-                    ..FlexLayout::default()
                 })),
                 width_percent: Some(100.0),
                 ..Style::empty()

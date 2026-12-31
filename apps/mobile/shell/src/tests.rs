@@ -299,6 +299,12 @@ fn keyboard_and_reader_can_change_servings_and_keep_selection_across_split() {
     }
     let app = MobileApp::with_demo_viewport(599., MiseScreen::RecipeDetail, ThemeAppearance::Light);
     let sig = app.state_signal();
+    sig.update(|s| {
+        s.search_query = "三文鱼".into();
+        s.selected_collection_id = s.collections.first().map(|c| c.id);
+        s.edit_form.title = "未保存草稿标题".into();
+        s.edit_form.ingredients = "番茄 | 250 g".into();
+    });
     let initial = sig.get_untracked();
     let mut rt = Runtime::new();
     rt.mount(app);
@@ -318,4 +324,8 @@ fn keyboard_and_reader_can_change_servings_and_keep_selection_across_split() {
     assert_eq!(after.detail_servings, initial.detail_servings + 4.);
     assert_eq!(after.active_cook_step, initial.active_cook_step);
     assert_eq!(after.tray_timers, initial.tray_timers);
+    assert_eq!(after.search_query, "三文鱼");
+    assert_eq!(after.selected_collection_id, initial.selected_collection_id);
+    assert_eq!(after.edit_form.title, "未保存草稿标题");
+    assert_eq!(after.edit_form.ingredients, "番茄 | 250 g");
 }

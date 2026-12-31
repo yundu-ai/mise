@@ -10,10 +10,9 @@ use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Sty
 use ironside_reactivity::Signal;
 use mise_features::{
     ControlSize, EditorialPalette, Elevation, LayoutMetrics, Material, MiseIcon, MiseScreen,
-    MiseUiState, Radius, Space, TapBox, TapPill, ThemeAppearance, Typography, icon_circle_button,
-    mise_brand_symbol, mise_icon_node,
+    MiseUiState, Radius, SegmentStyle, SegmentedPills, Space, TapBox, TapPill, ThemeAppearance,
+    Typography, icon_circle_button, mise_brand_symbol, mise_icon_node,
 };
-use mise_ui::inputs::{SegmentStyle, SegmentedPills};
 
 pub(super) fn header_bar(
     sig: Signal<MiseUiState>,

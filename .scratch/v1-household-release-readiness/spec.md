@@ -1,0 +1,1 @@
+../../docs/specs/v1-household-release-readiness.md

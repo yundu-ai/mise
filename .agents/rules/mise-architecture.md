@@ -103,8 +103,8 @@ mise/
 ## 4. 提交前必跑质量门禁
 
 ```bash
-# 1. 仅格式化 Mise 自有 crate（避免触碰 ../ironside 路径依赖）
-cargo fmt -p mise-core -p mise-store -p mise-kernel -p mise-plugins -p mise-runtime -p mise-ui -p mise-features -p mise-cli -p mise-desktop -p mise-mobile-shell -p mise-mobile-ffi -p mise-visual-audit -- --check
+# 1. 仅格式化 Mise 自有活跃 crate（避免触碰 ../ironside 路径依赖与已归档 crates/ui）
+cargo fmt -p mise-core -p mise-i18n -p mise-store -p mise-kernel -p mise-plugins -p mise-runtime -p mise-features -p mise-cli -p mise-desktop -p mise-mobile-shell -p mise-mobile-ffi -p mise-visual-audit -- --check
 
 # 2. 全工作区 Clippy 零警告与全量单元测试
 cargo clippy --workspace --all-targets --offline -- -D warnings

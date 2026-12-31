@@ -21,29 +21,30 @@ pub(super) fn build_fixtures() -> DemoTuple {
         .with_amount(240.0, "g")
         .unwrap();
     let wheat_id = wheat.id;
-    noodles.ingredients = vec![
-        wheat,
-        IngredientLine::new("Scallions", 2048.0)
-            .unwrap()
-            .with_group("Oil")
-            .with_amount(60.0, "g")
-            .unwrap(),
-        IngredientLine::new("Soy sauce blend", 3072.0)
-            .unwrap()
-            .with_group("Sauce")
-            .with_amount(30.0, "ml")
-            .unwrap(),
-        IngredientLine::new("Ginger slivers", 4096.0)
-            .unwrap()
-            .with_group("Oil"),
-    ];
+    let scallion = IngredientLine::new("Scallions", 2048.0)
+        .unwrap()
+        .with_group("Oil")
+        .with_amount(60.0, "g")
+        .unwrap();
+    let scallion_id = scallion.id;
+    let sauce = IngredientLine::new("Soy sauce blend", 3072.0)
+        .unwrap()
+        .with_group("Sauce")
+        .with_amount(30.0, "ml")
+        .unwrap();
+    let sauce_id = sauce.id;
+    let ginger = IngredientLine::new("Ginger slivers", 4096.0)
+        .unwrap()
+        .with_group("Oil");
+    let ginger_id = ginger.id;
+    noodles.ingredients = vec![wheat, scallion, sauce, ginger];
     noodles.steps = vec![
         CookStep::new(
             "Slow-fry scallions and ginger over low heat for 5 min until golden.",
             1024.0,
         )
         .unwrap()
-        .with_ingredients(vec![wheat_id])
+        .with_ingredients(vec![scallion_id, ginger_id])
         .with_duration_secs(300)
         .unwrap(),
         CookStep::new(
@@ -51,6 +52,7 @@ pub(super) fn build_fixtures() -> DemoTuple {
             2048.0,
         )
         .unwrap()
+        .with_ingredients(vec![sauce_id])
         .with_duration_secs(30)
         .unwrap(),
         CookStep::new(
@@ -58,6 +60,7 @@ pub(super) fn build_fixtures() -> DemoTuple {
             3072.0,
         )
         .unwrap()
+        .with_ingredients(vec![wheat_id])
         .with_duration_secs(180)
         .unwrap(),
     ];
@@ -173,8 +176,14 @@ pub(super) fn build_fixtures() -> DemoTuple {
     ];
 
     let session = CookSession::start(&noodles, 2.0, 1_200).expect("session");
-    let timer =
-        CookingTimer::start("Scallion oil", 300, Some(session.id), None, 1_200).expect("timer");
+    let timer = CookingTimer::start(
+        "Scallion oil",
+        300,
+        Some(session.id),
+        Some(noodles.steps[0].id),
+        1_200,
+    )
+    .expect("timer");
 
     let mut ai_recipe = Recipe::new("Miso Butter Salmon (AI Proposal)", 2.0, 1_300).expect("ai");
     ai_recipe.subtitle = Some("Created from leftover white miso and salmon".into());

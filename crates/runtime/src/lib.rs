@@ -40,7 +40,7 @@ pub use bootstrap::{
     open_demo_kernel, open_persistent_kernel, open_persistent_kernel_with_locales,
     resolve_data_dir,
 };
-pub use bridge::dispatch_bridge_json;
+pub use bridge::{SyncChannelState, SyncChannelStatus, SyncObservability, dispatch_bridge_json};
 pub use controller::{CommandReceipt, MiseRuntime};
 pub use l10n::{
     aisle_label, format_amount_compact, format_ingredient_amount, format_shopping_list_text_l10n,

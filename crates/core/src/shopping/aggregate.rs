@@ -1,3 +1,4 @@
+use super::aliases::suggest_purchase_alias;
 use super::{AisleCategory, ShoppingAmountEntry, ShoppingListItem, normalize_ingredient_key};
 use crate::{Recipe, ShoppingListItemId, scale_ingredients};
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,20 +15,6 @@ pub fn build_shopping_list(
     now_ms: i64,
 ) -> Vec<ShoppingListItem> {
     build_shopping_list_with_aliases(planned, staples, now_ms, &BTreeSet::new())
-}
-
-/// Exact suggestions only. Compound ingredients and unlisted names stay separate.
-pub fn suggested_purchase_name(name: &str) -> Option<&'static str> {
-    match name {
-        "小葱段" | "葱花" | "香葱" => Some("小葱"),
-        "葱段" => Some("葱"),
-        "嫩姜丝" => Some("嫩姜"),
-        "姜丝" | "姜片" | "姜末" => Some("生姜"),
-        "蒜末" | "蒜片" => Some("大蒜"),
-        "西红柿" => Some("番茄"),
-        "green onions" | "spring onions" => Some("scallions"),
-        _ => None,
-    }
 }
 
 /// Reapply only aliases explicitly accepted for this shopping list.
@@ -69,8 +56,8 @@ pub fn build_shopping_list_with_aliases(
             if name.is_empty() {
                 continue;
             }
-            let alias = suggested_purchase_name(name).filter(|_| confirmed.contains(name));
-            let purchase = alias.unwrap_or(name);
+            let suggestion = suggest_purchase_alias(name).filter(|_| confirmed.contains(name));
+            let purchase = suggestion.map_or(name, |s| s.base_name);
             let bucket = buckets
                 .entry(normalize_ingredient_key(purchase))
                 .or_insert_with(|| Bucket {
@@ -92,8 +79,13 @@ pub fn build_shopping_list_with_aliases(
             if !note.is_empty() {
                 amount.notes.insert(note.to_owned());
             }
-            if alias.is_some() {
+            if let Some(alias) = suggestion {
                 amount.aliases.insert(name.to_owned());
+                if let Some(prep) = alias.prep_note
+                    && !note.contains(prep)
+                {
+                    amount.notes.insert(prep.to_owned());
+                }
             }
         }
     }

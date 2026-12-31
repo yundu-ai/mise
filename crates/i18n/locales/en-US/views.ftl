@@ -161,7 +161,7 @@ sync-generate-qr = Show Sync QR
 sync-import-bundle = Import .mise Bundle
 sync-reload-starter = Reload StarterPack
 lang-card-title = Language (This Device Only)
-lang-card-desc = Saved locally on this device. Never synced via KitchenProfile and never alters saved recipes or units.
+lang-card-desc = Saved locally on this device. Never synced across devices and never alters saved recipes or units.
 dev-card-title = Developer & AI Agent Tools
 dev-card-desc = Developer mode enabled: connect agents via mise-cli mcp (stdio or Streamable HTTP /mcp), manage plugins, and validate .mise v2 bundles.
 
@@ -178,7 +178,7 @@ tray-timer-running = Timer
 nav-paywall = Mise Pro
 onboarding-eyebrow = YOUR PRIVATE KITCHEN OS
 sidebar-pro-title = Upgrade to Pro
-sidebar-pro-desc = Purchase sharing does not enable collaborative editing.
+sidebar-pro-desc = Cloud sync and weekly meal reuse
 sidebar-pro-active = Mise Pro Active
 paywall-badge = Mise Pro
 paywall-title = Cook with calm, every single evening
@@ -208,7 +208,7 @@ meal-swap = Select recipe
 
 editor-check-content = Add ingredients and steps. Check that quantities are positive.
 
-editor-lines = One ingredient per line, e.g. Flour | 200 g or Salt | to taste. One step per line.
+editor-lines = One ingredient per line, e.g. 200g flour, Flour 200g, or Salt to taste. One step per line.
 
 editor-ingredients = Ingredients
 
@@ -302,3 +302,17 @@ cloud-start = Sync with iCloud
 cloud-busy = Syncing with iCloud…
 cloud-done = iCloud sync completed
 cloud-failed = iCloud sync failed. Local changes are safe. Check your account and connection, then retry.
+
+cook-show-all-ingredients = Show all ingredients
+cook-hide-all-ingredients = Hide full list
+cook-other-timers = Other active timers
+meal-week-board-title = Weekly Dinner Plan
+meal-day-empty = Open
+meal-shopping-delta = { $count } ingredients queued for shopping
+meal-undo-btn = Undo
+draft-source-toggle-show = Show original source
+draft-source-toggle-hide = Hide original source
+editor-add-ingredient = + Add ingredient
+editor-remove-row = Remove
+editor-structured-heading = Structured Ingredients & Steps
+editor-quick-paste = Quick natural-text entry

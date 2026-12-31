@@ -16,13 +16,23 @@ private struct ToggleShoppingReply: Decodable {
     let previousChecked: Bool
 }
 
-private struct PeekOutboxReply: Decodable {
-    let maxSeq: Int64
-    let ops: [MiseSyncFieldOpDTO]
+public struct MiseOutboxSnapshot: Decodable, Sendable, Equatable {
+    public let maxSeq: Int64
+    public let ops: [MiseSyncFieldOpDTO]
+
+    public init(maxSeq: Int64, ops: [MiseSyncFieldOpDTO]) {
+        self.maxSeq = maxSeq
+        self.ops = ops
+    }
 }
 
 private struct ApplyRemoteReply: Decodable {
     let applied: Int
+}
+
+private struct GenericBridgeAck: Decodable {
+    let ok: Bool
+    let error: String?
 }
 
 public enum MiseRustBridgeError: Error, Sendable {
@@ -141,23 +151,72 @@ public final class MiseRustSyncBridge: Sendable {
         self.executeJson = executeJson
     }
 
-    /// Pushes all pending Rust SQLite outbox deltas to CloudKit and acknowledges only after CloudKit confirms.
-    public func pushPendingOutbox(using transport: CloudKitSyncTransport) async throws -> Int {
+    /// Reads the current pending SQLite sync outbox without clearing it.
+    public func peekOutbox() throws -> MiseOutboxSnapshot {
         let peekReq = #"{"op":"sync.peek_outbox","params":{}}"#
         guard let peekData = executeJson(peekReq).data(using: .utf8) else {
             throw MiseRustBridgeError.decodingFailed("invalid outbox reply")
         }
-        let env = try JSONDecoder().decode(BridgeEnvelope<PeekOutboxReply>.self, from: peekData)
+        let env = try JSONDecoder().decode(BridgeEnvelope<MiseOutboxSnapshot>.self, from: peekData)
         guard env.ok, let payload = env.data else {
             throw MiseRustBridgeError.runtimeError(env.error ?? "peek_outbox failed")
         }
+        return payload
+    }
+
+    /// Returns the number of pending unacknowledged local mutations in Rust's SQLite outbox.
+    public func pendingOutboxCount() throws -> Int {
+        try peekOutbox().ops.count
+    }
+
+    /// Acknowledges outbox entries up to `maxSeq` after remote delivery is confirmed.
+    public func ackOutbox(maxSeq: Int64) throws {
+        let ackReq = "{\"op\":\"sync.ack_outbox\",\"params\":{\"maxSeq\":\(maxSeq)}}"
+        guard let ackData = executeJson(ackReq).data(using: .utf8) else {
+            throw MiseRustBridgeError.decodingFailed("invalid ack_outbox reply")
+        }
+        let env = try JSONDecoder().decode(GenericBridgeAck.self, from: ackData)
+        guard env.ok else {
+            throw MiseRustBridgeError.runtimeError(env.error ?? "ack_outbox failed")
+        }
+    }
+
+    /// Atomically commits a CloudKit exchange receipt (acknowledging up to `maxSeq`,
+    /// merging remote HLC-LWW deltas, and recording `CLOUD_ACCOUNT` / `CLOUD_TIME`) inside Rust SQLite.
+    public func commitCloud(maxSeq: Int64, account: String, ops: [MiseSyncFieldOpDTO]) throws {
+        let opsData = try JSONEncoder().encode(ops)
+        let opsObject = try JSONSerialization.jsonObject(with: opsData)
+        let payload: [String: Any] = [
+            "op": "sync.commit_cloud",
+            "params": [
+                "maxSeq": maxSeq,
+                "account": account,
+                "ops": opsObject,
+            ],
+        ]
+        guard JSONSerialization.isValidJSONObject(payload),
+              let reqData = try? JSONSerialization.data(withJSONObject: payload),
+              let reqStr = String(data: reqData, encoding: .utf8)
+        else {
+            throw MiseRustBridgeError.encodingFailed
+        }
+        guard let replyData = executeJson(reqStr).data(using: .utf8) else {
+            throw MiseRustBridgeError.decodingFailed("invalid commit_cloud reply")
+        }
+        let env = try JSONDecoder().decode(GenericBridgeAck.self, from: replyData)
+        guard env.ok else {
+            throw MiseRustBridgeError.runtimeError(env.error ?? "commit_cloud failed")
+        }
+    }
+
+    /// Pushes all pending Rust SQLite outbox deltas to CloudKit and acknowledges only after CloudKit confirms.
+    public func pushPendingOutbox(using transport: CloudKitSyncTransport) async throws -> Int {
+        let payload = try peekOutbox()
         guard !payload.ops.isEmpty else { return 0 }
 
         try await transport.ensureZone()
         try await transport.pushDeltas(payload.ops)
-
-        let ackReq = "{\"op\":\"sync.ack_outbox\",\"params\":{\"maxSeq\":\(payload.maxSeq)}}"
-        _ = executeJson(ackReq)
+        try ackOutbox(maxSeq: payload.maxSeq)
         return payload.ops.count
     }
 

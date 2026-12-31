@@ -84,8 +84,18 @@ pub fn library_view(
     palette: EditorialPalette,
     layout: LayoutMetrics,
 ) -> WidgetNode {
+    library_view_with_filters(sig, snap, palette, layout, true)
+}
+
+pub fn library_view_with_filters(
+    sig: Signal<MiseUiState>,
+    snap: &MiseUiState,
+    palette: EditorialPalette,
+    layout: LayoutMetrics,
+    show_collection_chips: bool,
+) -> WidgetNode {
     let mut sections = vec![library_search_bar(sig, snap, palette, layout)];
-    if !snap.collections.is_empty() {
+    if show_collection_chips && !snap.collections.is_empty() {
         sections.push(collection_filter_row(sig, snap, palette));
     }
 
@@ -185,8 +195,18 @@ pub fn library_master_detail_view(
     palette: EditorialPalette,
     layout: LayoutMetrics,
 ) -> WidgetNode {
+    library_master_detail_view_with_filters(sig, snap, palette, layout, true)
+}
+
+pub fn library_master_detail_view_with_filters(
+    sig: Signal<MiseUiState>,
+    snap: &MiseUiState,
+    palette: EditorialPalette,
+    layout: LayoutMetrics,
+    show_collection_chips: bool,
+) -> WidgetNode {
     let mut master_children = vec![library_search_bar(sig, snap, palette, layout)];
-    if !snap.collections.is_empty() {
+    if show_collection_chips && !snap.collections.is_empty() {
         master_children.push(collection_filter_row(sig, snap, palette));
     }
 

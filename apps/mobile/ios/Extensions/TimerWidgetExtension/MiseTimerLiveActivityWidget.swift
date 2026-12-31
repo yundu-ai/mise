@@ -3,7 +3,9 @@
 
 #if os(iOS) && canImport(ActivityKit) && canImport(WidgetKit)
 import ActivityKit
+#if canImport(MiseAppleKit)
 import MiseAppleKit
+#endif
 import SwiftUI
 import WidgetKit
 
@@ -14,50 +16,78 @@ public struct MiseTimerLiveActivityWidget: Widget {
     public var body: some WidgetConfiguration {
         ActivityConfiguration(for: MiseCookingTimerAttributes.self) { context in
             HStack(spacing: 12) {
-                Image(systemName: "flame.fill")
+                Image(systemName: context.state.isPaused ? "pause.circle.fill" : "flame.fill")
                     .foregroundStyle(.orange)
+                    .font(.title3)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(context.attributes.recipeTitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text(context.state.label)
+                        .lineLimit(1)
+                    Text(context.state.stepLabel.isEmpty ? context.state.label : context.state.stepLabel)
                         .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
                 }
-                Spacer()
-                Text(timerInterval: Date()...context.state.endDate, countsDown: true)
+                Spacer(minLength: 8)
+                countdownLabel(for: context.state)
                     .monospacedDigit()
                     .font(.title3.weight(.bold))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
+            .widgetURL(context.attributes.deepLinkURL)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Label(context.attributes.recipeTitle, systemImage: "flame.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.orange)
+                        .lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(timerInterval: Date()...context.state.endDate, countsDown: true)
+                    countdownLabel(for: context.state)
                         .monospacedDigit()
                         .font(.headline.weight(.bold))
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(context.state.label)
-                        .font(.subheadline)
-                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(context.state.stepLabel.isEmpty ? context.state.label : context.state.stepLabel)
+                            .font(.subheadline)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if context.state.isPaused {
+                            Text("Paused")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             } compactLeading: {
-                Image(systemName: "timer")
+                Image(systemName: context.state.isPaused ? "pause.fill" : "timer")
                     .foregroundStyle(.orange)
             } compactTrailing: {
-                Text(timerInterval: Date()...context.state.endDate, countsDown: true)
+                countdownLabel(for: context.state)
                     .monospacedDigit()
                     .font(.caption2.weight(.semibold))
             } minimal: {
-                Image(systemName: "timer")
+                Image(systemName: context.state.isPaused ? "pause.fill" : "timer")
                     .foregroundStyle(.orange)
             }
+            .widgetURL(context.attributes.deepLinkURL)
+        }
+    }
+
+    @ViewBuilder
+    private func countdownLabel(for state: MiseCookingTimerAttributes.ContentState) -> some View {
+        let now = Date()
+        if state.isPaused {
+            Text(MiseTimerLiveActivityCoordinator.formatCountdown(state.remainingSecs))
+                .foregroundStyle(.secondary)
+        } else if state.endDate > now {
+            Text(timerInterval: now...state.endDate, countsDown: true)
+        } else {
+            Text("00:00")
+                .foregroundStyle(.orange)
         }
     }
 }

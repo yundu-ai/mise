@@ -17,8 +17,8 @@ use ironside_core::style::{
 use ironside_reactivity::Signal;
 use mise_core::MiseError;
 use mise_features::{
-    AnimClockState, ControlSize, EditorialPalette, MiseScreen, MiseUiState, Space, ThemeAppearance,
-    demo, sync_mise_theme, views,
+    ControlSize, EditorialPalette, MiseScreen, MiseUiState, Space, ThemeAppearance, demo,
+    sync_mise_theme, views,
 };
 use mise_i18n::{AppLocale, LayoutDir};
 
@@ -32,23 +32,15 @@ fn map_layout_dir(dir: LayoutDir) -> LayoutDirection {
 /// Root mobile Ironside `Component` shared across iOS, iPadOS, and future Android/HarmonyOS shells.
 pub struct MobileApp {
     state: Signal<MiseUiState>,
-    anim: Signal<AnimClockState>,
 }
 
 impl MobileApp {
     pub fn new(state: Signal<MiseUiState>) -> Self {
-        Self {
-            state,
-            anim: Signal::new(AnimClockState::default()),
-        }
+        Self { state }
     }
 
     pub fn state_signal(&self) -> Signal<MiseUiState> {
         self.state
-    }
-
-    pub fn anim_signal(&self) -> Signal<AnimClockState> {
-        self.anim
     }
 
     pub fn open_persistent(
@@ -125,7 +117,7 @@ impl Component for MobileApp {
             });
         }
 
-        let mut root_layers = vec![screen_scroll_host(snap.screen, self.state, self.anim)];
+        let mut root_layers = vec![screen_scroll_host(snap.screen, self.state)];
         let uses_native_ios_tabbar = cfg!(target_os = "ios") && layout.is_compact();
         let is_fullscreen = matches!(snap.screen, MiseScreen::Cooking | MiseScreen::Paywall);
         if !snap.tray_timers.is_empty() && !is_fullscreen {
@@ -192,7 +184,6 @@ impl Component for MobileApp {
 /// shorter views like `InboxSync` scrolled off the top edge.
 struct ScreenScrollHost<const SCREEN: usize> {
     state: Signal<MiseUiState>,
-    anim: Signal<AnimClockState>,
 }
 
 impl<const SCREEN: usize> Component for ScreenScrollHost<SCREEN> {
@@ -223,7 +214,6 @@ impl<const SCREEN: usize> Component for ScreenScrollHost<SCREEN> {
         if !layout.is_compact() || !(library || inbox) {
             scroll_children.push(views::render_screen_content(
                 self.state,
-                self.anim,
                 &snap,
                 palette,
                 layout,
@@ -277,21 +267,22 @@ impl Component for CategoryFeed {
 fn scroll_area(mut scroll_children: Vec<WidgetNode>, snap: &MiseUiState) -> WidgetNode {
     let layout = snap.layout_metrics();
     let mut bottom_spacer = 0.0;
-    if cfg!(target_os = "ios") && layout.is_compact() && snap.screen != MiseScreen::Cooking {
-        // Reserve space inside `content_column` (not `scroll_viewport` padding) so Ironside's
-        // `content_extent` counts it: floating TabBar + Home Indicator + breathing room.
-        let bottom_safe = if snap.safe_area_bottom > 0.0 {
-            snap.safe_area_bottom
+    let is_fullscreen = matches!(snap.screen, MiseScreen::Cooking | MiseScreen::Paywall);
+    if layout.is_compact() && !is_fullscreen {
+        let bottom_safe = if cfg!(target_os = "ios") {
+            if snap.safe_area_bottom > 0.0 {
+                snap.safe_area_bottom
+            } else {
+                34.0
+            }
         } else {
-            34.0
+            snap.safe_area_bottom
         };
         bottom_spacer +=
             mise_features::ControlSize::TAB_BAR_HEIGHT + bottom_safe + mise_features::Space::LG;
     }
-    if !snap.tray_timers.is_empty()
-        && !matches!(snap.screen, MiseScreen::Cooking | MiseScreen::Paywall)
-    {
-        bottom_spacer += mise_features::Space::XXL + mise_features::Space::LG;
+    if !snap.tray_timers.is_empty() && !is_fullscreen {
+        bottom_spacer += mise_features::ControlSize::TOUCH_MIN_HEIGHT + mise_features::Space::XL;
     }
     if bottom_spacer > 0.0 {
         scroll_children.push(WidgetNode::container(vec![]).with_style(Style {
@@ -348,21 +339,17 @@ fn tab_scroll_semantic_key(screen: MiseScreen) -> Option<SemanticKey> {
     SemanticKey::new(raw).ok()
 }
 
-fn screen_scroll_host(
-    screen: MiseScreen,
-    state: Signal<MiseUiState>,
-    anim: Signal<AnimClockState>,
-) -> WidgetNode {
+fn screen_scroll_host(screen: MiseScreen, state: Signal<MiseUiState>) -> WidgetNode {
     let wrapped = match screen {
-        MiseScreen::Library => WidgetNode::component(ScreenScrollHost::<0> { state, anim }),
-        MiseScreen::RecipeDetail => WidgetNode::component(ScreenScrollHost::<1> { state, anim }),
-        MiseScreen::Cooking => WidgetNode::component(ScreenScrollHost::<2> { state, anim }),
-        MiseScreen::EditRecipe => WidgetNode::component(ScreenScrollHost::<3> { state, anim }),
-        MiseScreen::DraftReview => WidgetNode::component(ScreenScrollHost::<4> { state, anim }),
-        MiseScreen::MealPlan => WidgetNode::component(ScreenScrollHost::<5> { state, anim }),
-        MiseScreen::Shopping => WidgetNode::component(ScreenScrollHost::<6> { state, anim }),
-        MiseScreen::InboxSync => WidgetNode::component(ScreenScrollHost::<7> { state, anim }),
-        MiseScreen::Paywall => WidgetNode::component(ScreenScrollHost::<8> { state, anim }),
+        MiseScreen::Library => WidgetNode::component(ScreenScrollHost::<0> { state }),
+        MiseScreen::RecipeDetail => WidgetNode::component(ScreenScrollHost::<1> { state }),
+        MiseScreen::Cooking => WidgetNode::component(ScreenScrollHost::<2> { state }),
+        MiseScreen::EditRecipe => WidgetNode::component(ScreenScrollHost::<3> { state }),
+        MiseScreen::DraftReview => WidgetNode::component(ScreenScrollHost::<4> { state }),
+        MiseScreen::MealPlan => WidgetNode::component(ScreenScrollHost::<5> { state }),
+        MiseScreen::Shopping => WidgetNode::component(ScreenScrollHost::<6> { state }),
+        MiseScreen::InboxSync => WidgetNode::component(ScreenScrollHost::<7> { state }),
+        MiseScreen::Paywall => WidgetNode::component(ScreenScrollHost::<8> { state }),
     };
     wrapped.with_style(Style {
         layout: Some(LayoutMode::Flex(FlexLayout {

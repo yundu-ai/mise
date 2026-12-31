@@ -22,10 +22,10 @@
 - **Local-First 单一真源**：本地 SQLite（`SAVEPOINT` 原子写）承载全部菜谱、合集与下厨记录；字段级 HLC-LWW 增量同步与先推后清 outbox，离线编辑自动收敛无冲突副本。
 - **双态食材与实时份量缩放**：结构化数值食材支持实时按目标份数缩放（`scale_ingredients`），同时完整保留“少许 / 适量”等非数值调味备注，不污染原始菜谱。
 - **Copy-on-Write 溯源与独立 `CookLog`**：Fork、导入或 AI 生成的菜谱均为独立副本并通过 `RecipeOrigin` 溯源；每次下厨心得独立追加为 `CookLog` 时间线，零污染菜谱本体。
-- **沉浸式做菜与全局计时托盘**：支持多道菜并行 `CookSession`、大字分步翻页（`PagedArrows`）、弧形刻度盘计时器设定（`ArcDial`）、多路并发 `CookingTimer` 与全页面常驻计时托盘。
+- **沉浸式做菜与全局计时托盘**：支持多道菜并行 `CookSession`、按步精确关联用料速查、多路并发 `CookingTimer` 与全页面常驻计时托盘。
 - **AI `RecipeDraft` 安全守卫**：AI/Agent 提议的菜谱必须先暂存为 `RecipeDraft` 并经人工确认或 `Approval` 核验后方可写入私房库，禁止静默篡改正式数据。
 - **便携 `.mise` 归档与内容寻址媒体**：图片按 SHA-256 存放在外部媒体目录（长边 ≤ 2048px 规范化、自动去重与可达性 GC）；支持 `.mise` ZIP（路径穿越防护 + CRC-32 校验）与 Markdown 双向导入导出。
-- **温暖编辑杂志风纯原生 UI**：自适应 Light（米纸 `#F8F4EC` + 陶土橙 `#C25938`）/ Warm Charcoal Dark（炭底 `#1B1917`），GPU 自绘浏览与做菜视图 + 6 类 `.native()` 原生 OS 表单控件 + 20 个通用 `mise-ui` 控件。
+- **温暖编辑杂志风纯原生 UI**：自适应 Light（米纸 `#F8F4EC` + 陶土橙 `#C25938`）/ Warm Charcoal Dark（炭底 `#1B1917`），GPU 自绘浏览与做菜视图 + 统一 `.native()` 原生 OS 表单控件与 `mise-features` 共享控件。
 
 ---
 
@@ -40,8 +40,8 @@ Mise 采用「共享核心与 UI 库（`crates/`）+ 独立端壳（`apps/`）+ 
 | `crates/kernel` | `mise-kernel` | 无 UI 语义内核（`MiseKernelApp`），提供 JSON Schema Draft 2020-12 类型化 `Action`、8 大语义族 `SemanticTree` 与 AI `Approval` 守卫 |
 | `crates/plugins` | `mise-plugins` | 沙箱插件宿主（`MisePluginHost`）、4 类扩展点与官方 `CookLikeHOC` 参考导入插件 |
 | `crates/runtime` | `mise-runtime` | 无头跨端运行时总控（`MiseRuntime`）：统一持久化启动、组装 Kernel + Plugins + Capabilities、类型化人类写入、1s 计时器时钟与原生 `AppIntents`/CloudKit JSON 桥 |
-| `crates/ui` | `mise-ui` | 与业务无关的 GPU 自绘通用控件库（`charts` / `inputs` / `surfaces` / `overlays` 等，详见 [crates/ui/README.md](crates/ui/README.md)） |
-| `crates/features` | `mise-features` | 共享跨端业务 UI 积木（Light/Dark Design Tokens、内置菜谱纹理注册表、共享多列网格与双栏 Master-Detail 自适应积木、全套业务视图） |
+| `crates/features` | `mise-features` | 共享跨端业务 UI 积木（Light/Dark Design Tokens、共享控件含 `SegmentedPills`、内置菜谱纹理注册表、共享多列网格与双栏 Master-Detail 自适应积木、全套业务视图） |
+| `crates/ui` *(已归档)* | `mise-ui` | 按 ADR-0014 移出默认 Workspace 构建的通用实验控件归档（详见 [crates/ui/README.md](crates/ui/README.md)） |
 | `apps/desktop` | `mise-desktop` | macOS / 桌面工作台壳（左侧常驻 Sidebar、2–3 列菜谱摄影网格、Master-Detail 双栏切换、`WinitHost` + Metal GPU + AppKit `.native()` + 编译期 OS Platform Slice） |
 | `apps/mobile/shell` | `mise-mobile-shell` | 移动端触控优先纯 Rust UI 壳（iPhone 底部 4-Tab + Large Title；iPad 横屏双栏 Master-Detail；零 `winit`、零 C-ABI 符号） |
 | `apps/mobile/ffi` | `mise-mobile-ffi` | 移动 `staticlib` C-ABI 桥接（严格零 `winit`、零 WebView/DOM 依赖） |
@@ -101,7 +101,7 @@ skills/mise-design/scripts/mdsg --json check --out .scratch/visual-audit
 
 ```bash
 # 1. 代码格式化检查
-cargo fmt -p mise-core -p mise-store -p mise-kernel -p mise-plugins -p mise-runtime -p mise-ui -p mise-features -p mise-cli -p mise-desktop -p mise-mobile-shell -p mise-mobile-ffi -p mise-visual-audit -- --check
+cargo fmt -p mise-core -p mise-i18n -p mise-store -p mise-kernel -p mise-plugins -p mise-runtime -p mise-features -p mise-cli -p mise-desktop -p mise-mobile-shell -p mise-mobile-ffi -p mise-visual-audit -- --check
 
 # 2. 全工作区 Clippy 零警告与单元测试
 cargo clippy --workspace --all-targets --offline -- -D warnings

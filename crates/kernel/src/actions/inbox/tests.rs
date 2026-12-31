@@ -74,6 +74,52 @@ fn k1_saved_sources_and_extracted_recipes_remain_distinct_across_review() {
 }
 
 #[test]
+fn plain_text_social_recipe_extracts_title_servings_ingredients_and_steps_without_ai() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut kernel = open(&dir);
+    let payload = "\
+🍅 番茄炒蛋（3人份）
+食材：番茄 2个、鸡蛋 3个、小葱 1根、盐 少许
+步骤：
+1. 鸡蛋打散，热锅凉油炒至凝固盛出。
+2. 番茄切块下锅翻炒3分钟出汁，倒回鸡蛋加盐拌匀出锅。
+#家常菜 #快手晚饭";
+    let out = run(
+        &mut kernel,
+        "mise.submit_inbox_item",
+        json!({"source_kind":"text_paste","raw_payload":payload}),
+    );
+    assert_eq!(out["used_ai"], false);
+    assert_eq!(out["inbox_item"]["status"]["state"], "parsed");
+    let recipe = &out["draft"]["proposed_recipe"];
+    assert_eq!(recipe["title"], "番茄炒蛋（3人份）");
+    assert_eq!(recipe["base_servings"], 3.0);
+    assert_eq!(recipe["ingredients"].as_array().unwrap().len(), 4);
+    assert_eq!(recipe["steps"].as_array().unwrap().len(), 2);
+    assert_eq!(recipe["steps"][1]["suggested_duration_secs"], 180);
+
+    // Pure URL must NEVER fabricate ingredients or steps.
+    let url_out = run(
+        &mut kernel,
+        "mise.submit_inbox_item",
+        json!({"source_kind":"public_url","raw_payload":"https://example.org/only-link"}),
+    );
+    assert_eq!(url_out["inbox_item"]["status"]["state"], "source_saved");
+    assert!(
+        url_out["draft"]["proposed_recipe"]["ingredients"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        url_out["draft"]["proposed_recipe"]["steps"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn k2_dinner_override_scales_fraction_without_editing_the_recipe() {
     let dir = tempfile::tempdir().unwrap();
     let mut kernel = open(&dir);

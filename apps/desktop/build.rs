@@ -24,6 +24,8 @@ fn main() {
     for file in [
         "MiseAppleCapabilities",
         "PlatformActions",
+        "../Intents/MiseIntentStore",
+        "../Bridge/MiseRustBridge",
         "../Sync/CloudKitSyncTransport",
     ] {
         let path = format!("{dir}/{file}.swift");

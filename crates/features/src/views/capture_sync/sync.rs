@@ -64,46 +64,56 @@ pub(super) fn card(
     } else {
         "sync-local-desc"
     });
-    if let Some(when) = snap.runtime.as_ref().and_then(|rt| rt.last_qr_transfer()) {
-        description.push('\n');
-        description.push_str(&i18n.t_one("pair-last", "time", &when));
-    }
-    if mise_runtime::MiseRuntime::cloud_enabled()
-        && let Some(rt) = snap.runtime.as_ref()
-    {
-        description.push('\n');
-        description.push_str(&i18n.t("cloud-desc"));
-        if let Some(count) = rt.pending_cloud_changes() {
+    if let Some(rt) = snap.runtime.as_ref() {
+        let obs = rt.sync_observability();
+        if let Some(when) = obs.qr.last_success_local {
             description.push('\n');
-            description.push_str(&i18n.t_one("cloud-count", "count", &count.to_string()));
+            description.push_str(&i18n.t_one("pair-last", "time", &when));
         }
-        if let Some(when) = rt.last_cloud_sync() {
+        if let Some(err) = obs.qr.last_error {
             description.push('\n');
-            description.push_str(&i18n.t_one("cloud-last", "time", &when));
+            description.push_str(&err);
         }
-        actions.push(TapPill::outlined(
-            i18n.t(if snap.cloud_pending.is_some() {
-                "cloud-busy"
-            } else {
-                "cloud-start"
-            }),
-            palette.surface_muted,
-            palette.ink_primary,
-            palette.divider,
-            move || {
-                sig.update(|st| {
-                    if st.cloud_pending.is_some() {
-                        return;
-                    }
-                    st.cloud_pending = st.runtime.as_ref().and_then(|rt| rt.request_cloud_sync());
-                    st.status_banner = Some(st.i18n.t(if st.cloud_pending.is_some() {
-                        "cloud-busy"
-                    } else {
-                        "cloud-failed"
-                    }));
-                })
-            },
-        ));
+        if obs.cloud.enabled {
+            description.push('\n');
+            description.push_str(&i18n.t("cloud-desc"));
+            if let Some(count) = obs.cloud.pending_changes {
+                description.push('\n');
+                description.push_str(&i18n.t_one("cloud-count", "count", &count.to_string()));
+            }
+            if let Some(when) = obs.cloud.last_success_local {
+                description.push('\n');
+                description.push_str(&i18n.t_one("cloud-last", "time", &when));
+            }
+            if let Some(err) = obs.cloud.last_error {
+                description.push('\n');
+                description.push_str(&err);
+            }
+            actions.push(TapPill::outlined(
+                i18n.t(if snap.cloud_pending.is_some() {
+                    "cloud-busy"
+                } else {
+                    "cloud-start"
+                }),
+                palette.surface_muted,
+                palette.ink_primary,
+                palette.divider,
+                move || {
+                    sig.update(|st| {
+                        if st.cloud_pending.is_some() {
+                            return;
+                        }
+                        st.cloud_pending =
+                            st.runtime.as_ref().and_then(|rt| rt.request_cloud_sync());
+                        st.status_banner = Some(st.i18n.t(if st.cloud_pending.is_some() {
+                            "cloud-busy"
+                        } else {
+                            "cloud-failed"
+                        }));
+                    })
+                },
+            ));
+        }
     }
     WidgetNode::container(vec![
         code,

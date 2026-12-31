@@ -57,7 +57,7 @@ mod tray;
 use ironside_core::component::WidgetNode;
 use ironside_reactivity::Signal;
 
-use crate::state::{AnimClockState, MiseScreen, MiseUiState};
+use crate::state::{MiseScreen, MiseUiState};
 use crate::theme::{EditorialPalette, LayoutMetrics};
 
 pub use capture_sync::inbox_and_sync_view;
@@ -66,8 +66,9 @@ pub use detail::{detail_view, detail_view_embedded};
 pub use drafts::draft_review_view;
 pub use editor::recipe_editor_view;
 pub use library::{
-    collection_filter_row, library_feed, library_master_detail_view, library_search_bar,
-    library_view,
+    collection_filter_row, library_feed, library_master_detail_view,
+    library_master_detail_view_with_filters, library_search_bar, library_view,
+    library_view_with_filters,
 };
 pub use meal_plan::meal_plan_view;
 pub use native_ad::native_ad_card;
@@ -84,30 +85,52 @@ pub use tray::global_timer_tray;
 /// workspace so browsing never loses list context.
 pub fn render_screen_content(
     sig: Signal<MiseUiState>,
-    anim: Signal<AnimClockState>,
     snap: &MiseUiState,
     palette: EditorialPalette,
     layout: LayoutMetrics,
     allow_master_detail: bool,
 ) -> WidgetNode {
+    render_screen_content_with_chrome(sig, snap, palette, layout, allow_master_detail, true)
+}
+
+pub fn render_screen_content_with_chrome(
+    sig: Signal<MiseUiState>,
+    snap: &MiseUiState,
+    palette: EditorialPalette,
+    layout: LayoutMetrics,
+    allow_master_detail: bool,
+    show_collection_chips: bool,
+) -> WidgetNode {
     match snap.screen {
         MiseScreen::Library => {
             if allow_master_detail && layout.uses_split_detail && snap.desktop_split_library {
-                library_master_detail_view(sig, snap, palette, layout)
+                library_master_detail_view_with_filters(
+                    sig,
+                    snap,
+                    palette,
+                    layout,
+                    show_collection_chips,
+                )
             } else {
-                library_view(sig, snap, palette, layout)
+                library_view_with_filters(sig, snap, palette, layout, show_collection_chips)
             }
         }
         MiseScreen::RecipeDetail => {
             if allow_master_detail && layout.uses_split_detail {
-                library_master_detail_view(sig, snap, palette, layout)
+                library_master_detail_view_with_filters(
+                    sig,
+                    snap,
+                    palette,
+                    layout,
+                    show_collection_chips,
+                )
             } else {
                 detail_view(sig, snap, palette, layout)
             }
         }
         MiseScreen::Cooking => cook_session_view(sig, snap, palette, layout),
         MiseScreen::EditRecipe => recipe_editor_view(sig, palette, layout),
-        MiseScreen::DraftReview => draft_review_view(sig, anim, snap, palette, layout),
+        MiseScreen::DraftReview => draft_review_view(sig, snap, palette, layout),
         MiseScreen::MealPlan => meal_plan_view(sig, snap, palette, layout),
         MiseScreen::Shopping => shopping_list_view(sig, snap, palette, layout),
         MiseScreen::InboxSync => inbox_and_sync_view(sig, snap, palette, layout),

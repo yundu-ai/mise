@@ -183,7 +183,12 @@ impl crate::state::MiseUiState {
         if let Some(id) = self.cover_key(recipe) {
             return self.loaded_covers.get(&id).copied();
         }
-        (self.runtime.is_none() || is_builtin(recipe)).then(|| cover_image_for_recipe(recipe))
+        (self
+            .runtime
+            .as_ref()
+            .is_none_or(mise_runtime::MiseRuntime::is_demo)
+            || is_builtin(recipe))
+        .then(|| cover_image_for_recipe(recipe))
     }
 }
 

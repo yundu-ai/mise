@@ -2,7 +2,9 @@
 //! and future native platform bridges directly against the live SQLite `MiseRuntime`.
 
 mod intents;
-mod sync;
+pub(crate) mod sync;
+
+pub use sync::{SyncChannelState, SyncChannelStatus, SyncObservability};
 
 use serde_json::{Value, json};
 

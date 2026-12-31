@@ -5,14 +5,13 @@ use ironside_reactivity::Signal;
 use mise_core::{CookSession, CookingTimer, IngredientLine, NoopPlatformBridge, Recipe};
 
 use crate::{
-    AnimClockState, EditorialPalette, IMG_BEEF_RADISH, IMG_GINGER_NOODLES, IMG_MISO_SALMON,
-    IMG_STEAMED_EGG, MiseScreen, MiseUiState, ThemeAppearance, build_builtin_bitmap_registry, demo,
-    views,
+    EditorialPalette, IMG_BEEF_RADISH, IMG_GINGER_NOODLES, IMG_MISO_SALMON, IMG_STEAMED_EGG,
+    MiseScreen, MiseUiState, ThemeAppearance, build_builtin_bitmap_registry, demo,
+    segment_after_key, views,
 };
 
 struct TestFeatureHost {
     state: Signal<MiseUiState>,
-    anim: Signal<AnimClockState>,
     allow_master_detail: bool,
 }
 
@@ -20,7 +19,6 @@ impl TestFeatureHost {
     fn new(state: Signal<MiseUiState>, allow_master_detail: bool) -> Self {
         Self {
             state,
-            anim: Signal::new(AnimClockState::default()),
             allow_master_detail,
         }
     }
@@ -34,7 +32,6 @@ impl Component for TestFeatureHost {
         let layout = snap.layout_metrics();
         let body = views::render_screen_content(
             self.state,
-            self.anim,
             &snap,
             palette,
             layout,
@@ -188,19 +185,72 @@ fn adaptive_grid_and_master_detail_split_render_across_compact_and_wide_viewport
 }
 
 #[test]
-fn tick_timers_and_anim_clock_advance_independently() {
+fn tick_timers_and_segmented_pills_key_navigation_work() {
     let mut state = MiseUiState::default();
     let timer = CookingTimer::start("Simmer", 10, None, None, 1_000).unwrap();
     state.tray_timers.push(timer);
     assert!(state.tick_timers(1_000));
     assert_eq!(state.tray_timers[0].remaining_ms, 9_000);
 
-    let mut clock = AnimClockState::default();
-    let initial_scan = clock.scan_progress;
-    let initial_secs = clock.clock_secs;
-    clock.advance(50);
-    assert!(clock.clock_secs > initial_secs);
-    assert_ne!(clock.scan_progress, initial_scan);
+    use ironside_core::component::Key;
+    assert_eq!(segment_after_key(0, 4, &Key::ArrowRight), Some(1));
+    assert_eq!(segment_after_key(0, 4, &Key::ArrowLeft), Some(0));
+    assert_eq!(segment_after_key(1, 4, &Key::End), Some(3));
+    assert_eq!(segment_after_key(3, 4, &Key::Home), Some(0));
+    assert_eq!(segment_after_key(0, 0, &Key::ArrowRight), None);
+}
+
+#[test]
+fn natural_ingredient_editor_round_trips_without_pipes_across_reopen() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data_dir = dir.path().join("natural-editor");
+    let rid = {
+        let mut st =
+            MiseUiState::open_persistent(&data_dir, 1040.0, ThemeAppearance::Light).unwrap();
+        st.selected_recipe_id = None;
+        st.edit_form = crate::EditRecipeForm {
+            title: "家常萝卜炖牛腩".into(),
+            servings: 2.0,
+            ingredients: "200g 面粉\n白萝卜 400g 滚刀切块\n生抽 1.5 勺\n盐 少许".into(),
+            steps: "焯水后小火慢炖 40 分钟\n加入白萝卜再炖 15 分钟".into(),
+            ..Default::default()
+        };
+        st.save_edit_form();
+        assert_eq!(st.screen, MiseScreen::RecipeDetail);
+        assert!(
+            !st.edit_form.ingredients.contains('|'),
+            "natural editor formatting must not emit pipe syntax"
+        );
+        st.selected_recipe_id.expect("saved recipe id")
+    };
+
+    let mut reopened =
+        MiseUiState::open_persistent(&data_dir, 1040.0, ThemeAppearance::Light).unwrap();
+    reopened.select_recipe(rid);
+    let recipe = reopened.selected_recipe().expect("reopened recipe").clone();
+    assert_eq!(recipe.ingredients.len(), 4);
+    assert_eq!(recipe.ingredients[0].name, "面粉");
+    assert_eq!(recipe.ingredients[0].quantity, Some(200.0));
+    assert_eq!(recipe.ingredients[0].unit.as_deref(), Some("g"));
+    assert_eq!(recipe.ingredients[1].name, "白萝卜");
+    assert_eq!(recipe.ingredients[1].quantity, Some(400.0));
+    assert_eq!(recipe.ingredients[1].note.as_deref(), Some("滚刀切块"));
+    assert_eq!(recipe.ingredients[2].quantity, Some(1.5));
+    assert_eq!(recipe.ingredients[3].quantity, None);
+    assert_eq!(recipe.ingredients[3].note.as_deref(), Some("少许"));
+
+    assert!(reopened.add_meal_plan(
+        &mise_runtime::local_day(0),
+        mise_core::MealSlot::Dinner,
+        rid,
+        4.0
+    ));
+    let radish = reopened
+        .shopping_list
+        .iter()
+        .find(|i| i.ingredient_name == "白萝卜")
+        .expect("scaled radish in shopping list");
+    assert_eq!(radish.amounts[0].quantity, Some(800.0));
 }
 
 #[test]

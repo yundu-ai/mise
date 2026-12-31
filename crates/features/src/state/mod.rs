@@ -134,47 +134,6 @@ impl Default for EditRecipeForm {
     }
 }
 
-/// Isolated animation-only state stored in its own `Signal` so high-frequency ticks
-/// never rebuild the root Desktop or Mobile shell.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct AnimClockState {
-    pub clock_secs: f32,
-    pub generation_done: bool,
-    pub generation_progress: f32,
-    pub generation_reveal: f32,
-    pub scan_progress: f32,
-}
-
-impl Default for AnimClockState {
-    fn default() -> Self {
-        Self {
-            clock_secs: 0.35,
-            generation_done: false,
-            generation_progress: 0.72,
-            generation_reveal: 0.0,
-            scan_progress: 0.45,
-        }
-    }
-}
-
-impl AnimClockState {
-    pub fn advance(&mut self, dt_ms: u64) {
-        let dt_secs = (dt_ms as f32 / 1_000.0).min(0.1);
-        self.clock_secs += dt_secs;
-        self.scan_progress = (self.clock_secs * 2.2).sin() * 0.5 + 0.5;
-        if !self.generation_done {
-            if self.generation_progress < 1.0 {
-                self.generation_progress = (self.generation_progress + dt_secs * 0.16).min(1.0);
-            } else if self.generation_reveal < 1.0 {
-                self.generation_reveal = (self.generation_reveal + dt_secs * 1.4).min(1.0);
-                if self.generation_reveal >= 1.0 {
-                    self.generation_done = true;
-                }
-            }
-        }
-    }
-}
-
 /// Reactive view-model projected from `MiseRuntime` plus ephemeral UI state.
 #[derive(Debug, Clone)]
 pub struct MiseUiState {
@@ -210,19 +169,14 @@ pub struct MiseUiState {
     pub library_sidebar_slots: Vec<ActiveUiSlotContribution>,
     pub cook_overlay_slots: Vec<ActiveUiSlotContribution>,
     pub detail_servings: f64,
-    pub flavor_profile: usize,
-    pub expanded_step: Option<usize>,
     pub active_cook_step: usize,
-    pub timer_dial_mins: f64,
-    pub selected_bubble: Option<usize>,
-    pub selected_log_day: Option<(i32, u32, u32)>,
-    pub logged_days: Vec<(i32, u32, u32)>,
-    pub action_fan_open: bool,
-    pub action_fan_progress: f32,
+    pub cook_show_all_ingredients: bool,
+    pub expanded_draft_source: Option<mise_core::RecipeDraftId>,
     pub sources: std::collections::BTreeMap<mise_core::RecipeDraftId, String>,
     pub kitchen_profile: KitchenProfile,
     pub onboarding_step: u8,
     pub meal_plan: Vec<MealPlanEntry>,
+    pub last_meal_undo: Option<(mise_core::MealPlanEntryId, String, RecipeId, f64)>,
     pub shopping_list: Vec<ShoppingListItem>,
     pub shopping_options: bool,
     pub last_purchase: Option<(mise_core::ShoppingListItemId, bool)>,
@@ -281,19 +235,14 @@ impl Default for MiseUiState {
             library_sidebar_slots: Vec::new(),
             cook_overlay_slots: Vec::new(),
             detail_servings: 2.0,
-            flavor_profile: 0,
-            expanded_step: Some(0),
             active_cook_step: 0,
-            timer_dial_mins: 5.0,
-            selected_bubble: None,
-            selected_log_day: Some((2026, 12, 26)),
-            logged_days: Vec::new(),
-            action_fan_open: false,
-            action_fan_progress: 1.0,
+            cook_show_all_ingredients: false,
+            expanded_draft_source: None,
             sources: Default::default(),
             kitchen_profile: KitchenProfile::default(),
             onboarding_step: 0,
             meal_plan: Vec::new(),
+            last_meal_undo: None,
             shopping_list: Vec::new(),
             shopping_options: false,
             last_purchase: None,

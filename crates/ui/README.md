@@ -1,4 +1,6 @@
-# `mise-ui` — 通用跨端 Ironside 公共组件库
+# `mise-ui` — 通用跨端 Ironside 公共组件库（已归档）
+
+> **状态（ADR-0014）**：本 crate 已移出默认 Cargo Workspace 构建与门禁链路（根 `Cargo.toml` 设为 `exclude = ["crates/ui"]`）。全仓唯一业务在用的 `SegmentedPills` 已收口至 `crates/features`。本目录仅作历史通用控件参考归档保留。
 
 面向移动与桌面应用的**业务无关**公共 UI 组件库（仅依赖 `ironside-core` / `ironside-engine` / `ironside-reactivity` / `ironside-widget`），零 `mise-core` / `winit` / WebView 依赖。所有组件自动适配 `ironside_widget::current_theme_tokens()`（Light / Dark），图形类控件统一输出 `VectorGraphicData`，并附带完整的 `SemanticRole` 语义树与 `UiTestHarness` 单元测试。
 

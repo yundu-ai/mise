@@ -5,7 +5,7 @@ use ironside_core::geometry::Insets;
 use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Overflow, Style};
 use ironside_reactivity::Signal;
 
-use crate::controls::TapPill;
+use crate::controls::{TapPill, hairline_top};
 use crate::state::MiseUiState;
 use crate::theme::{ControlSize, EditorialPalette, Space};
 
@@ -59,7 +59,9 @@ pub fn global_timer_tray(
         })),
         overflow_y: Some(Overflow::Auto),
         max_height: Some(ControlSize::TOUCH_MIN_HEIGHT * 2.0 + Space::MD),
-        padding: Some(Insets::new(Space::XXS, Space::MD, Space::XS, Space::MD)),
+        background_color: Some(palette.canvas),
+        border_sides: Some(hairline_top(palette)),
+        padding: Some(Insets::new(Space::XS, Space::MD, Space::XS, Space::MD)),
         width_percent: Some(100.0),
         flex_shrink: Some(0.0),
         ..Style::empty()

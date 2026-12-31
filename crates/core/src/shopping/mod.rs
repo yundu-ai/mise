@@ -2,10 +2,12 @@
 //! and plain-text / Reminders export formatting (ADR-0008).
 
 mod aggregate;
+mod aliases;
 #[cfg(test)]
 mod tests;
-pub use aggregate::{
-    build_shopping_list, build_shopping_list_with_aliases, suggested_purchase_name,
+pub use aggregate::{build_shopping_list, build_shopping_list_with_aliases};
+pub use aliases::{
+    PurchaseAliasSuggestion, procurement_base_name, suggest_purchase_alias, suggested_purchase_name,
 };
 use std::collections::BTreeSet;
 

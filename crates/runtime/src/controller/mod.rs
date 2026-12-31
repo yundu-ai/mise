@@ -20,6 +20,7 @@ use crate::bootstrap::{
     PersistentKernelHandle, PluginHostHandle, RuntimeBootstrapOptions, default_data_dir,
     open_demo_kernel, open_persistent_kernel_with_locales,
 };
+use crate::bridge::sync::{SyncChannelState, SyncTracker};
 use crate::snapshot::RuntimeSnapshot;
 
 pub(super) const HUMAN_ACTOR_ID: &str = "local-cook";
@@ -65,6 +66,7 @@ pub struct MiseRuntime {
     pub(super) kernel: PersistentKernelHandle,
     pub(super) plugin_host: PluginHostHandle,
     pub(super) capabilities: Arc<Mutex<Box<dyn PlatformCapabilities>>>,
+    pub(crate) sync_tracker: Arc<Mutex<SyncTracker>>,
 }
 
 impl fmt::Debug for MiseRuntime {
@@ -128,6 +130,7 @@ impl MiseRuntime {
             kernel,
             plugin_host,
             capabilities: Arc::new(Mutex::new(capabilities)),
+            sync_tracker: Arc::new(Mutex::new(SyncTracker::default())),
         }
     }
 
@@ -218,9 +221,19 @@ impl MiseRuntime {
         if !crate::pairing::enabled() {
             return false;
         }
-        self.capabilities
+        let started = self
+            .capabilities
             .lock()
-            .is_ok_and(|mut cap| cap.request_pairing())
+            .is_ok_and(|mut cap| cap.request_pairing());
+        if started {
+            self.record_qr_sync_state(SyncChannelState::Waiting, None);
+        } else {
+            self.record_qr_sync_state(
+                SyncChannelState::Failed,
+                Some("LAN QR pairing unavailable".into()),
+            );
+        }
+        started
     }
 
     pub fn request_pro_purchase(&self, product_id: &str) {

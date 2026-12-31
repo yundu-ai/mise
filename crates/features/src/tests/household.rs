@@ -177,9 +177,17 @@ fn explicit_ingredient_links_override_incidental_words_in_a_step() {
     recipe.ingredients = vec![salt, sugar];
     let mut s = MiseUiState::with_sample_recipe(recipe);
     s.screen = MiseScreen::Cooking;
+    s.viewport_width = 390.0;
     let mut rt = Runtime::new();
-    rt.mount(TestFeatureHost::new(Signal::new(s), false));
+    rt.mount(TestFeatureHost::new(Signal::new(s.clone()), false));
     let tree = rt.widget_tree().unwrap();
     assert!(contains_text(tree, "盐 · 0.25勺"));
     assert!(!contains_text(tree, "糖 · 1.5勺"));
+
+    s.viewport_width = 1040.0;
+    let mut wide_rt = Runtime::new();
+    wide_rt.mount(TestFeatureHost::new(Signal::new(s), false));
+    let wide_tree = wide_rt.widget_tree().unwrap();
+    assert!(contains_text(wide_tree, "0.25勺"));
+    assert!(!contains_text(wide_tree, "1.5勺"));
 }

@@ -19,8 +19,47 @@ private func executeMiseRustBridgeJson(_ request: String) -> String {
     }
 }
 
+@MainActor
+private enum MisePendingPlatformEvents {
+    private static var isHostMounted = false
+    private static var queued: [String] = []
+
+    static func markHostMounted() {
+        isHostMounted = true
+        flush()
+    }
+
+    static func enqueueOrDeliver(_ eventJson: String) {
+        if isHostMounted {
+            platformEvent(eventJson)
+        } else {
+            queued.append(eventJson)
+        }
+    }
+
+    static func flush() {
+        guard isHostMounted, !queued.isEmpty else { return }
+        let items = queued
+        queued.removeAll()
+        for item in items {
+            platformEvent(item)
+        }
+    }
+}
+
 @main
 final class MiseAppDelegate: UIResponder, UIApplicationDelegate {
+    static let sharedInboxStore = MisePendingInboxStore(
+        appGroupIdentifier: MisePendingInboxStore.defaultAppGroupIdentifier
+    )
+    static let sharedInboxBridge = MiseShareInboxBridge(
+        executeJson: { executeMiseRustBridgeJson($0) }
+    )
+    static let sharedCloudSyncCoordinator = MiseCloudSyncCoordinator(
+        configuration: MiseCloudSyncConfiguration.resolve(),
+        bridge: MiseRustSyncBridge(executeJson: { executeMiseRustBridgeJson($0) })
+    )
+
     private func configureMiseDataDirectory() {
         let fm = FileManager.default
         if let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
@@ -61,33 +100,33 @@ final class MiseAppDelegate: UIResponder, UIApplicationDelegate {
             MiseIntentStore.shared.install(bridge: liveIntentBridge)
         }
 
-        drainSharedExtensionInbox()
+        Self.drainSharedExtensionInbox()
+        Self.triggerControlledCloudSync(.launch)
         return true
     }
 
+    func applicationWillEnterForeground(_ application: UIApplication) {
+        Self.drainSharedExtensionInbox()
+        Self.triggerControlledCloudSync(.foreground)
+    }
+
     /// Drains any pending Share Extension captures written to the App Group container
-    /// and forwards them into Rust `MiseRuntime` via `MiseShareInboxBridge`.
-    func drainSharedExtensionInbox() {
-        let fm = FileManager.default
-        guard let container = fm.containerURL(forSecurityApplicationGroupIdentifier: "group.com.mise.shared") else {
-            return
+    /// (`PendingInbox/`) and forwards them into Rust `MiseRuntime` via `MiseShareInboxBridge`.
+    /// Files are deleted only after confirmed `applied == true`, retained on failure for retry,
+    /// and deduplicated across repeated launch/foreground scans.
+    @discardableResult
+    static func drainSharedExtensionInbox() -> MiseInboxDrainReport {
+        guard let store = sharedInboxStore else {
+            return MiseInboxDrainReport()
         }
-        let pendingDir = container.appendingPathComponent("PendingInbox", isDirectory: true)
-        guard let files = try? fm.contentsOfDirectory(at: pendingDir, includingPropertiesForKeys: nil) else {
-            return
-        }
-        let bridge = MiseShareInboxBridge(executeJson: { executeMiseRustBridgeJson($0) })
-        for file in files where file.pathExtension == "json" {
-            guard let data = try? Data(contentsOf: file),
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let payload = obj["raw_payload"] as? String
-            else { continue }
-            let urlStr = (obj["source_url"] as? String) ?? ""
-            let url = urlStr.isEmpty ? nil : URL(string: urlStr)
-            let kind = (obj["source_kind"] as? String) ?? "share_sheet"
-            if (try? bridge.submitSharedRecipe(rawPayload: payload, sourceUrl: url, sourceKind: kind)) != nil {
-                try? fm.removeItem(at: file)
-            }
+        return sharedInboxBridge.drainPendingInbox(from: store)
+    }
+
+    /// Triggers CloudKit sync with throttle protection ONLY when explicitly enabled.
+    /// In normal builds without opt-in configuration, this returns `.skippedDisabled` immediately.
+    static func triggerControlledCloudSync(_ reason: MiseCloudSyncTrigger) {
+        Task {
+            _ = await sharedCloudSyncCoordinator.trigger(reason)
         }
     }
 
@@ -116,7 +155,8 @@ extension MiseAppDelegate: UNUserNotificationCenterDelegate {
               id.hasPrefix(prefix),
               let timer = UUID(uuidString: String(id.dropFirst(prefix.count))) else { return }
         await MainActor.run {
-            platformEvent(#"{"event":"timer-open","timer_id":"\#(timer.uuidString)"}"#)
+            let link = MiseTimerDeepLink(timerId: timer.uuidString)
+            MisePendingPlatformEvents.enqueueOrDeliver(link.platformEventJson())
         }
     }
 
@@ -133,7 +173,46 @@ extension MiseAppDelegate: UNUserNotificationCenterDelegate {
 final class MiseMobileHostController: UIViewController, PHPickerViewControllerDelegate {
     private let ironsideVC = IronsideViewController(registeredAppName: "mise")
     private let capabilities = MiseAppleCapabilities()
-    private lazy var actions = PlatformActions(emit: platformEvent)
+    private let timerCoordinator: MiseTimerLiveActivityCoordinator = {
+        #if os(iOS) && canImport(ActivityKit)
+        if #available(iOS 16.2, *) {
+            return MiseTimerLiveActivityCoordinator(backend: MiseActivityKitBackend())
+        }
+        #endif
+        return MiseTimerLiveActivityCoordinator()
+    }()
+    private lazy var actions = PlatformActions(
+        capabilities: capabilities,
+        onTimerNotificationResult: { [weak self] timerId, result in
+            guard let self else { return }
+            let fallback: MiseTimerNotificationFallbackState
+            switch result {
+            case .scheduled:
+                fallback = .authorized
+            case .deniedFallbackToForeground:
+                fallback = .deniedForegroundOnly(reason: "User denied notification permission")
+            case .failedFallbackToForeground(let reason):
+                fallback = .failedForegroundOnly(reason: reason)
+            case .cancelledBeforeDelivery:
+                return
+            }
+            Task {
+                await self.timerCoordinator.recordNotificationOutcome(
+                    timerId: timerId,
+                    state: fallback
+                )
+            }
+        },
+        onCloudSyncResult: { ok, errorMessage in
+            Task {
+                await MiseAppDelegate.sharedCloudSyncCoordinator.recordExternalExchangeResult(
+                    ok: ok,
+                    errorMessage: errorMessage
+                )
+            }
+        },
+        emit: platformEvent
+    )
     private var lastTick = ContinuousClock.now
     private var glassTabBar: MiseGlassTabBar?
     private var lastReportedWidth: CGFloat = 0
@@ -146,6 +225,7 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
         ironsideVC.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(ironsideVC.view)
         ironsideVC.didMove(toParent: self)
+        MisePendingPlatformEvents.markHostMounted()
 
         glassTabBar = MiseGlassTabBar.install(in: view) { [weak self] tabIndex in
             mise_mobile_set_screen(Int32(tabIndex))
@@ -170,6 +250,7 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
             let delta = lastTick.duration(to: now).components
             lastTick = now
             _ = mise_mobile_tick(UInt64(delta.seconds * 1000 + delta.attoseconds / 1_000_000_000_000_000))
+            MisePendingPlatformEvents.flush()
             self.drainRustHostActions()
             self.syncTabBarState()
         }
@@ -232,30 +313,37 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
                 presentRecipePhotoPicker()
             case "timer_schedule":
                 let timerId = (json["timer_id"] as? String) ?? UUID().uuidString
-                let title = (json["title"] as? String) ?? "Mise Timer"
+                let rawTitle = (json["title"] as? String) ?? "Mise Timer"
                 let secs = TimeInterval((json["fire_after_secs"] as? NSNumber)?.doubleValue ?? 60.0)
-                actions.handle(json)
-                #if os(iOS) && canImport(ActivityKit)
-                if #available(iOS 16.2, *) {
-                    Task {
-                        await MiseTimerLiveActivityHost().startOrUpdate(
-                            timerId: timerId,
-                            recipeTitle: title,
-                            label: title,
-                            remainingSecs: secs,
-                            isPaused: false
-                        )
-                    }
+                let isPaused = (json["is_paused"] as? Bool) ?? false
+                let recipeId = json["recipe_id"] as? String
+                let stepIndex = (json["step_index"] as? NSNumber)?.intValue
+                let display = MiseTimerLiveActivityCoordinator.resolveDisplayFields(
+                    rawTitle: rawTitle,
+                    explicitRecipeTitle: json["recipe_title"] as? String,
+                    explicitStepLabel: json["step_label"] as? String
+                )
+                if !isPaused {
+                    actions.handle(json)
                 }
-                #endif
+                let coordinator = timerCoordinator
+                Task {
+                    _ = await coordinator.startOrUpdate(
+                        timerId: timerId,
+                        recipeId: recipeId,
+                        recipeTitle: display.recipeTitle,
+                        stepIndex: stepIndex,
+                        stepLabel: display.stepLabel,
+                        label: display.label,
+                        remainingSecs: secs,
+                        isPaused: isPaused
+                    )
+                }
             case "timer_cancel":
                 if let timerId = json["timer_id"] as? String {
                     actions.handle(json)
-                    #if os(iOS) && canImport(ActivityKit)
-                    if #available(iOS 16.2, *) {
-                        Task { await MiseTimerLiveActivityHost().end(timerId: timerId) }
-                    }
-                    #endif
+                    let coordinator = timerCoordinator
+                    Task { await coordinator.cancel(timerId: timerId) }
                 }
             default:
                 break
@@ -321,6 +409,24 @@ final class MiseSceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = UIHostingController(rootView: MiseSurface().ignoresSafeArea())
         window.makeKeyAndVisible()
         self.window = window
+        handleIncomingURLContexts(connectionOptions.urlContexts)
+    }
+
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        MiseAppDelegate.drainSharedExtensionInbox()
+        MiseAppDelegate.triggerControlledCloudSync(.foreground)
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        handleIncomingURLContexts(URLContexts)
+    }
+
+    private func handleIncomingURLContexts(_ contexts: Set<UIOpenURLContext>) {
+        for context in contexts {
+            if let deepLink = MiseTimerDeepLink.parse(context.url) {
+                MisePendingPlatformEvents.enqueueOrDeliver(deepLink.platformEventJson())
+            }
+        }
     }
 }
 

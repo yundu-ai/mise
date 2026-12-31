@@ -111,6 +111,50 @@ impl MiseUiState {
         false
     }
 
+    /// Updates a planned meal's servings and records the previous values for one-tap Undo.
+    pub fn revise_meal_servings(
+        &mut self,
+        id: mise_core::MealPlanEntryId,
+        date: &str,
+        recipe_id: RecipeId,
+        servings: f64,
+    ) -> bool {
+        let prev = self
+            .meal_plan
+            .iter()
+            .find(|e| e.id == id)
+            .map(|e| (e.id, e.date.clone(), e.recipe_id, e.servings));
+        if let Some(rt) = self.runtime.as_ref().filter(|rt| !rt.is_demo()).cloned() {
+            if self.apply(rt.revise_meal(id, date, recipe_id, servings)) {
+                self.last_meal_undo = prev;
+                return true;
+            }
+            return false;
+        }
+        if let Some(entry) = self.meal_plan.iter_mut().find(|e| e.id == id) {
+            entry.servings = servings;
+            self.last_meal_undo = prev;
+            return true;
+        }
+        false
+    }
+
+    /// Reverts the most recent meal-plan serving/date edit.
+    pub fn undo_meal_plan_change(&mut self) {
+        let Some((id, date, recipe_id, servings)) = self.last_meal_undo.take() else {
+            return;
+        };
+        if let Some(rt) = self.runtime.as_ref().filter(|rt| !rt.is_demo()).cloned() {
+            let _ = self.apply(rt.revise_meal(id, &date, recipe_id, servings));
+            return;
+        }
+        if let Some(entry) = self.meal_plan.iter_mut().find(|e| e.id == id) {
+            entry.date = date;
+            entry.recipe_id = recipe_id;
+            entry.servings = servings;
+        }
+    }
+
     /// Launches a `CookSession` through `MiseRuntime` and activates foreground keep-awake.
     pub fn start_cooking(&mut self, recipe_id: RecipeId, servings: f64) {
         if let Some(rt) = self.runtime.clone() {

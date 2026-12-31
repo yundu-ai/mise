@@ -58,3 +58,84 @@ fn bilingual_starter_packs_validate_and_reload_in_other_locale_emits_drafts() {
         .collect();
     assert!(still_zh.iter().any(|t| t == "姜葱捞面"));
 }
+
+#[test]
+fn starter_pack_steps_bind_exact_ingredient_ids_in_both_locales() {
+    for (locale, noodle_title, noodle_ing, scallion_ing, ginger_ing, soy_ing, sesame_ing) in [
+        (
+            AppLocale::ZhCn,
+            "姜葱捞面",
+            "鲜碱面",
+            "香葱",
+            "嫩姜",
+            "生抽",
+            "熟白芝麻",
+        ),
+        (
+            AppLocale::EnUs,
+            "Ginger Scallion Noodles",
+            "Fresh wheat noodles",
+            "Scallions",
+            "Young ginger",
+            "Light soy sauce",
+            "Toasted sesame seeds",
+        ),
+    ] {
+        let dir = tempdir().unwrap();
+        let store = MiseStore::open(dir.path().join("mise.db")).unwrap();
+        let media = MediaStore::open(dir.path().join("media")).unwrap();
+        let seed = seed_starter_pack_if_needed_for(&store, &media, locale, 1_000).unwrap();
+        assert!(seed.seeded);
+
+        let recipes = store.search_recipes(&Default::default()).unwrap();
+        assert_eq!(recipes.len(), 4);
+        for recipe in &recipes {
+            assert!(
+                !recipe.steps.is_empty(),
+                "recipe `{}` has no steps",
+                recipe.title
+            );
+            for (idx, step) in recipe.steps.iter().enumerate() {
+                assert!(
+                    !step.ingredient_ids.is_empty(),
+                    "{} step {} missing ingredient_ids",
+                    recipe.title,
+                    idx + 1
+                );
+                for ing_id in &step.ingredient_ids {
+                    assert!(
+                        recipe.ingredients.iter().any(|i| i.id == *ing_id),
+                        "{} step {} references unknown ingredient id {ing_id}",
+                        recipe.title,
+                        idx + 1
+                    );
+                }
+            }
+        }
+
+        let noodles_recipe = recipes
+            .iter()
+            .find(|r| r.title == noodle_title)
+            .expect("noodles starter recipe");
+        let id_of = |name: &str| {
+            noodles_recipe
+                .ingredients
+                .iter()
+                .find(|i| i.name == name)
+                .unwrap_or_else(|| panic!("missing ingredient `{name}` in `{noodle_title}`"))
+                .id
+        };
+        let step1 = &noodles_recipe.steps[0].ingredient_ids;
+        assert!(step1.contains(&id_of(scallion_ing)));
+        assert!(step1.contains(&id_of(ginger_ing)));
+        assert!(
+            !step1.contains(&id_of(noodle_ing)),
+            "frying scallion oil step must NOT bind noodles"
+        );
+
+        let step2 = &noodles_recipe.steps[1].ingredient_ids;
+        assert!(step2.contains(&id_of(noodle_ing)));
+        assert!(step2.contains(&id_of(soy_ing)));
+        assert!(step2.contains(&id_of(sesame_ing)));
+    }
+}

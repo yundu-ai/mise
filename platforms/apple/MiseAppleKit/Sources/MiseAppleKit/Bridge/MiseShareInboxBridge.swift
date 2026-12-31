@@ -51,4 +51,24 @@ public final class MiseShareInboxBridge: Sendable {
         }
         throw MiseRustBridgeError.runtimeError(envelope.error ?? "inbox submit failed")
     }
+
+    /// Drains all pending Share Extension items from `store` into Rust `MiseRuntime` (`inbox.submit`).
+    /// Removes each queue file ONLY when `receipt.applied == true`; retains failed files for retry
+    /// and prevents duplicate drafts on repeated scans.
+    public func drainPendingInbox(
+        from store: MisePendingInboxStore,
+        removeFile: (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
+    ) -> MiseInboxDrainReport {
+        store.drain(
+            using: { record in
+                let receipt = try self.submitSharedRecipe(
+                    rawPayload: record.rawPayload,
+                    sourceUrl: record.parsedSourceURL,
+                    sourceKind: record.sourceKind
+                )
+                return receipt.applied
+            },
+            removeFile: removeFile
+        )
+    }
 }

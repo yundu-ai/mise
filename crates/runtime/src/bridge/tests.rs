@@ -115,3 +115,110 @@ fn cloud_roundtrip_commits_only_confirmed_batches_and_preserves_offline_edits() 
         assert!(last(&rt).is_some());
     }
 }
+
+#[test]
+fn throttled_cloud_sync_noops_when_disabled_and_tracks_all_four_states_when_enabled() {
+    use crate::SyncChannelState;
+    use mise_core::{CookingTimerId, MiseError, PlatformCapabilities, ScheduledNotification};
+    use std::sync::{Arc, Mutex};
+
+    struct CloudCap {
+        accept: Arc<Mutex<bool>>,
+        batches: Arc<Mutex<Vec<String>>>,
+    }
+    impl PlatformCapabilities for CloudCap {
+        fn set_screen_keep_awake(&mut self, _: bool) {}
+        fn schedule_timer_notification(
+            &mut self,
+            _: ScheduledNotification,
+        ) -> Result<(), MiseError> {
+            Ok(())
+        }
+        fn cancel_timer_notification(&mut self, _: CookingTimerId) {}
+        fn request_cloud_sync(&mut self, batch: &str) -> bool {
+            self.batches.lock().unwrap().push(batch.to_string());
+            *self.accept.lock().unwrap()
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let (rt, _) = MiseRuntime::open_persistent(dir.path(), Default::default()).unwrap();
+    let accept = Arc::new(Mutex::new(true));
+    let batches = Arc::new(Mutex::new(Vec::new()));
+    rt.install_capabilities(Box::new(CloudCap {
+        accept: Arc::clone(&accept),
+        batches: Arc::clone(&batches),
+    }));
+
+    // 1. Disabled by default: request_cloud_sync_if_due is a strict no-op.
+    assert!(!MiseRuntime::cloud_enabled());
+    assert_eq!(
+        rt.request_cloud_sync_if_due(MiseRuntime::DEFAULT_CLOUD_SYNC_THROTTLE_MS),
+        None
+    );
+    assert!(batches.lock().unwrap().is_empty());
+    assert_eq!(rt.cloud_sync_status().state, SyncChannelState::Idle);
+
+    // 2. Enable channel in unit test to verify throttling and Waiting/Cancelled/Failed/Completed.
+    rt.sync_tracker.lock().unwrap().cloud_enabled_override = Some(true);
+    let recipe_id = rt.snapshot().recipes[0].id;
+    assert!(
+        rt.add_meal_plan_entry(&local_day(0), MealSlot::Dinner, recipe_id, 2.0)
+            .applied
+    );
+
+    let seq1 = rt
+        .request_cloud_sync_inner(10_000, Some(15_000))
+        .expect("first request starts");
+    assert!(seq1 > 0);
+    assert_eq!(rt.cloud_sync_status().state, SyncChannelState::Waiting);
+    // Duplicate request while Waiting is suppressed.
+    assert_eq!(rt.request_cloud_sync_inner(12_000, Some(15_000)), None);
+
+    // Cancelled callback clears Waiting and marks Cancelled.
+    assert!(!rt.finish_cloud_sync(seq1, &json!({"cancelled": true})));
+    assert_eq!(rt.cloud_sync_status().state, SyncChannelState::Cancelled);
+    assert!(!rt.cloud_sync_status().retryable);
+
+    // Within throttle window (20_000 - 10_000 < 15_000), automatic request is throttled.
+    assert_eq!(rt.request_cloud_sync_inner(20_000, Some(15_000)), None);
+
+    // After throttle window (26_000 - 10_000 >= 15_000), automatic request proceeds.
+    let seq2 = rt
+        .request_cloud_sync_inner(26_000, Some(15_000))
+        .expect("post-throttle request starts");
+    assert!(!rt.finish_cloud_sync(seq2, &json!({"ok": false, "error": "iCloud offline"})));
+    let failed = rt.cloud_sync_status();
+    assert_eq!(failed.state, SyncChannelState::Failed);
+    assert!(failed.retryable);
+    assert_eq!(failed.last_error.as_deref(), Some("iCloud offline"));
+    assert!(failed.pending_changes.unwrap() > 0);
+
+    // Explicit manual retry bypasses throttle and completes cleanly.
+    let seq3 = rt
+        .request_cloud_sync_inner(27_000, None)
+        .expect("manual retry starts");
+    assert!(rt.finish_cloud_sync(
+        seq3,
+        &json!({"ok": true, "maxSeq": seq3, "account": "acct-1", "ops": []})
+    ));
+    let done = rt.cloud_sync_status();
+    assert_eq!(done.state, SyncChannelState::Completed);
+    assert!(!done.retryable);
+    assert_eq!(done.last_error, None);
+    assert_eq!(done.pending_changes, Some(0));
+    assert!(done.last_success_ms.is_some());
+    assert!(done.last_success_local.is_some());
+
+    // Host unavailable marks Failed & retryable.
+    *accept.lock().unwrap() = false;
+    assert_eq!(rt.request_cloud_sync_inner(50_000, None), None);
+    assert_eq!(rt.cloud_sync_status().state, SyncChannelState::Failed);
+    assert!(rt.cloud_sync_status().retryable);
+}
+
+#[test]
+fn unverified_cross_device_transports_stay_gated_off_by_default() {
+    assert!(!MiseRuntime::cloud_enabled());
+    assert!(!crate::pairing::enabled());
+}

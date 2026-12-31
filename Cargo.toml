@@ -7,7 +7,6 @@ members = [
     "crates/kernel",
     "crates/plugins",
     "crates/runtime",
-    "crates/ui",
     "crates/features",
     "apps/cli",
     "apps/desktop",
@@ -15,6 +14,7 @@ members = [
     "apps/mobile/ffi",
     "tools/visual-audit",
 ]
+exclude = ["crates/ui"]
 
 [workspace.package]
 version = "0.1.0"
@@ -41,7 +41,6 @@ mise-store = { path = "crates/store" }
 mise-kernel = { path = "crates/kernel" }
 mise-plugins = { path = "crates/plugins" }
 mise-runtime = { path = "crates/runtime" }
-mise-ui = { path = "crates/ui" }
 mise-features = { path = "crates/features" }
 mise-desktop = { path = "apps/desktop" }
 mise-mobile-shell = { path = "apps/mobile/shell" }

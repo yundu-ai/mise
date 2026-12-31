@@ -264,18 +264,18 @@ impl Elevation {
         if palette.is_dark {
             BoxShadow {
                 offset_x: 0.0,
-                offset_y: 6.0,
-                blur_radius: 18.0,
+                offset_y: 4.0,
+                blur_radius: 14.0,
                 spread_radius: 0.0,
-                color: Color::rgba(0xEB, 0x6D, 0x48, 0x38),
+                color: Color::rgba(0x00, 0x00, 0x00, 0x48),
             }
         } else {
             BoxShadow {
                 offset_x: 0.0,
-                offset_y: 6.0,
-                blur_radius: 18.0,
+                offset_y: 4.0,
+                blur_radius: 14.0,
                 spread_radius: 0.0,
-                color: Color::rgba(0xD4, 0x52, 0x2E, 0x33),
+                color: Color::rgba(0x18, 0x17, 0x15, 0x1C),
             }
         }
     }

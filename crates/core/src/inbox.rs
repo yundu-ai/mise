@@ -118,11 +118,13 @@ pub trait AiProvider: Send {
 }
 
 /// Extracts a Schema.org `Recipe` JSON-LD payload directly from raw JSON or HTML `<script>` blocks
-/// at zero AI token cost.
+/// at zero AI token cost, including `@graph` and top-level JSON-LD arrays.
 pub fn extract_json_ld_recipe_from_html(input: &str) -> Option<String> {
     let trimmed = input.trim();
-    if trimmed.starts_with('{') && trimmed.contains("\"@type\"") && trimmed.contains("Recipe") {
-        return Some(trimmed.to_string());
+    if (trimmed.starts_with('{') || trimmed.starts_with('['))
+        && let Some(recipe_json) = find_recipe_node_in_json_ld(trimmed)
+    {
+        return Some(recipe_json);
     }
     let lower = input.to_ascii_lowercase();
     let mut search_from = 0usize;
@@ -136,12 +138,56 @@ pub fn extract_json_ld_recipe_from_html(input: &str) -> Option<String> {
             break;
         };
         let body = input[body_start..body_start + close_rel].trim();
-        if body.contains("\"@type\"") && body.contains("Recipe") {
-            return Some(body.to_string());
+        if let Some(recipe_json) = find_recipe_node_in_json_ld(body) {
+            return Some(recipe_json);
         }
         search_from = body_start + close_rel + 9;
     }
     None
+}
+
+fn find_recipe_node_in_json_ld(body: &str) -> Option<String> {
+    if !body.contains("\"@type\"") || !body.contains("Recipe") {
+        return None;
+    }
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(body) else {
+        return None;
+    };
+    let context = val.get("@context").cloned();
+    let node = locate_recipe_object(&val)?;
+    let mut obj = node.as_object()?.clone();
+    if !obj.contains_key("@context") {
+        obj.insert(
+            "@context".into(),
+            context.unwrap_or_else(|| serde_json::Value::String("https://schema.org".into())),
+        );
+    }
+    // Normalize `"@type": ["Recipe"]` to `"@type": "Recipe"` for strict Draft 2020-12 contract check.
+    obj.insert("@type".into(), serde_json::Value::String("Recipe".into()));
+    serde_json::to_string(&serde_json::Value::Object(obj)).ok()
+}
+
+fn locate_recipe_object(val: &serde_json::Value) -> Option<&serde_json::Value> {
+    match val {
+        serde_json::Value::Object(map) => {
+            let is_recipe = match map.get("@type") {
+                Some(serde_json::Value::String(s)) => s == "Recipe",
+                Some(serde_json::Value::Array(arr)) => {
+                    arr.iter().any(|v| v.as_str() == Some("Recipe"))
+                }
+                _ => false,
+            };
+            if is_recipe {
+                return Some(val);
+            }
+            if let Some(graph) = map.get("@graph") {
+                return locate_recipe_object(graph);
+            }
+            None
+        }
+        serde_json::Value::Array(arr) => arr.iter().find_map(locate_recipe_object),
+        _ => None,
+    }
 }
 
 /// Deterministic offline `AiProvider` test double supporting quota and failure simulation.

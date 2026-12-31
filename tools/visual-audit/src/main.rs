@@ -265,6 +265,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             locale: AppLocale::ZhCn,
         },
         AuditCase {
+            filename: "mobile-cooking-dark.png",
+            shell: ShellTarget::Mobile,
+            width: 390.0,
+            height: 844.0,
+            scale: 2.0,
+            screen: MiseScreen::Cooking,
+            appearance: ThemeAppearance::WarmCharcoalDark,
+            locale: AppLocale::ZhCn,
+        },
+        AuditCase {
             filename: "ipad-landscape-split-light.png",
             shell: ShellTarget::Mobile,
             width: 1024.0,

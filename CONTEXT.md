@@ -24,8 +24,8 @@
 | `crates/kernel` (`mise-kernel`) | 无 UI `MiseKernelApp`（实现 `ironside_kernel::KernelApp`），承载全部状态机、JSON Schema Draft 2020-12 类型化 `Action`、8 大语义族 `SemanticTree`、多 `CookSession` + 全局 `CookingTimer` 托盘，以及 `RecipeDraft` / `Approval` AI 写入守卫 |
 | `crates/plugins` (`mise-plugins`) | 复用 `ironside-plugins`（静态 Rust + 可选 `wasm-sandbox` Wasmtime Component Model / WIT 沙箱、默认拒绝 `CapabilityPolicy`、运行期撤权与异常/卸载自动幂等回收）与 `KernelPluginBridge`；注册 4 类契约化扩展点（`mise.importer`、`mise.transformer` 强制走 `RecipeDraft`、`mise.tool`、`mise.ui_slot` 3 个原生槽位），并交付官方 `CookLikeHOC` 参考导入插件与 3 个内置示例槽位插件 |
 | `crates/runtime` (`mise-runtime`) | 无头跨端应用运行时总控（ADR-0010）：统一解析数据目录、打开本地 SQLite 与 `StarterPack` 一次播种、组装 `AgentKernel<MiseKernelApp>` + `MisePluginHost` + `PlatformCapabilities`、统一人类 `Action` 写入命令、1s 计时器时钟步进以及面向原生生态（`AppIntents` / `CloudKitSyncTransport`）的窄 JSON 桥接（`dispatch_bridge_json`），由 Desktop / Mobile / CLI 共同复用 |
-| `crates/ui` (`mise-ui`) | 与业务无关的公共通用 GPU 自绘控件库（20 个控件、65 项单测） |
-| `crates/features` (`mise-features`) | 纯共享跨端业务 UI 积木（零端壳、零 `winit`、零 C-ABI）：温暖编辑杂志风 Design Tokens（`theme/`）、内置菜谱摄影与统一 `BitmapTextureRegistry` 构造（`media.rs`）、共享多列网格与双栏 Master-Detail 自适应积木（`adaptive.rs`）、基于 `MiseRuntime` 单一真源投影的视图状态（`state/`）以及全套业务视图（引导/周计划/采购清单/菜谱库/详情/沉浸做菜/6 类 `.native()` 表单/草稿审阅/收件箱与扫码同步/3 个声明式插件槽位） |
+| `crates/ui` (`mise-ui`，已归档移出默认 Workspace) | 历史业务无关通用 GPU 控件实验归档（按 ADR-0014 移出默认构建与门禁链路；唯一业务在用的 `SegmentedPills` 已收口至 `crates/features`） |
+| `crates/features` (`mise-features`) | 纯共享跨端业务 UI 积木（零端壳、零 `winit`、零 C-ABI）：温暖编辑杂志风 Design Tokens（`theme/`）、共享触控/分段控件（`controls/`，含 `SegmentedPills`）、内置菜谱摄影与统一 `BitmapTextureRegistry` 构造（`media.rs`）、共享多列网格与双栏 Master-Detail 自适应积木（`adaptive.rs`）、基于 `MiseRuntime` 单一真源投影的视图状态（`state/`）以及全套业务视图（引导/周计划/采购清单/菜谱库/详情/沉浸做菜/6 类 `.native()` 表单/草稿审阅/收件箱与扫码同步/3 个声明式插件槽位） |
 | `apps/desktop` (`mise-desktop`) | macOS / 桌面原生应用与工作台壳（左侧常驻 Sidebar + 顶部工作区工具栏 + 2–3 列菜谱摄影网格 + Master-Detail 双栏切换 + `WinitHost` 自动同步内置菜谱纹理 + 编译期 `platform/{macos,other}.rs` Platform Slice）：`cargo run -p mise-desktop` |
 | `apps/mobile/shell` (`mise-mobile-shell`) | 移动端触控优先纯 Rust UI 壳（iPhone `< 600pt` Large Title + 固定底部 4-Tab 栏；iPad 横屏 `>= 600pt` 顶部胶囊导航 + 复用共享双栏 Master-Detail，零 `winit`、零 C-ABI 符号） |
 | `apps/mobile/ffi` (`mise-mobile-ffi`) | 移动 `staticlib` C-ABI 桥接（零 `winit`/零 Web DOM）：iOS 链入静态库，Android 将 `libmise_mobile_ffi.a` 与模板热路径 JNI 共同链接进 `libmise_jni.so`；导出 Ironside 渲染桥 + `mise_mobile_register` / `mise_mobile_set_viewport_width` / `mise_mobile_tick` / `mise_mobile_handle_back` / `mise_mobile_set_entitlement` / `mise_mobile_dispatch_bridge_json` / `mise_string_free` |
@@ -39,6 +39,7 @@
 
 ## 3. 当前实施进度
 
+- **2026-12-31 ROI 收口决策**：[ADR-0014](docs/adr/0014-focus-apple-loop-and-prune-unused-surface.md) 按 ROI 排定家庭试用前 5 项强制先后次序：① 25 条真实外部菜谱压测 + iOS Share Extension 挂入 Xcode Target + 自然行编辑替代竖线语法；② 恢复食物摄影封面、修复做菜/买菜/双栏画面硬伤并补齐 `.native()` 真窗截图核验；③ 聚焦 macOS + iOS 主战平台（家庭次周复用达标前冻结 Android/HarmonyOS/WASM/MCP 新需求）、裁撤 `crates/ui` 零引用资产与 `MiseUiState` 孤儿字段、接入 iOS Live Activity Target 与 Mac 横向周历；④ 补齐 Mac/iPhone 三档 Release 真机性能轨迹与双机接续证据；⑤ 按 [docs/agents/pm-skills.md](docs/agents/pm-skills.md) 完成 10 户家庭两周试用并重构 Pro 商业价值锚（永久免费离线闭环 + 买断/轻年费工具层 + 可选 AI 解析额度包）。
 - **2026-12-30 发布决策**：[ADR-0012](docs/adr/0012-household-release-and-monetization.md) 采用内部联调、家庭试用、扩大免费测试、收费试点的顺序。[ADR-0013](docs/adr/0013-cross-platform-task-and-quality-contract.md) 保留共享核心与独立端壳，新增数量一致、采购可靠、跨端接续及真机性能验收要求。现有里程碑只说明当时的实现和测试范围，新要求尚待逐项验收。
 
 - **家庭版内部联调**。收录校对、排餐与采购更新、菜谱摘要和按需详情、计时恢复、分享回执及键盘操作已进入回归。普通启动关闭推广和付费。扫码与 Apple 云同步分别通过调试开关 `MISE_QR_DEVICE_TEST=1`、`MISE_CLOUD_DEVICE_TEST=1` 联调。参见[三餐演练及云同步配置](docs/specs/household-rehearsal.md)。合成数据演练无法替代真机接续、系统回调、读屏、性能和真实家庭试用，继续保留内部联调阶段。
@@ -100,7 +101,8 @@
 ## 4. 关键文档、公开入口与质量门禁
 
 - 术语表：[GLOSSARY.md](GLOSSARY.md)
-- 架构决策：[docs/adr/](docs/adr/)（`0001`–`0013`）
+- 架构决策：[docs/adr/](docs/adr/)（`0001`–`0014`）
+- Agent 适配清单：[docs/agents/pm-skills.md](docs/agents/pm-skills.md) · [docs/agents/android-tooling.md](docs/agents/android-tooling.md)
 - 规格与战略：[产品战略与路线图](docs/specs/product-strategy-and-roadmap.md) · [V1](docs/specs/v1-mise-foundation.md) · [V2](docs/specs/v2-recipe-contracts-plugins-and-agents.md) · [公开菜谱包规范](docs/specs/recipe-bundle-public-spec.md)
 - 权威 JSON Schema（Draft 2020-12 单一真源）：`docs/schemas/recipe.schema.json`、`docs/schemas/bundle-manifest.v2.schema.json`（配套正反例位于 `docs/examples/contracts/`）
 - 公开 Skills（均已软链至 `.agents/skills` 与 `.claude/skills`）：
@@ -110,7 +112,7 @@
 - 设计规范：[DESIGN.md](docs/designs/DESIGN.md)
 - 质量门禁：
   ```bash
-  cargo fmt -p mise-core -p mise-i18n -p mise-store -p mise-kernel -p mise-plugins -p mise-runtime -p mise-ui -p mise-features -p mise-cli -p mise-desktop -p mise-mobile-shell -p mise-mobile-ffi -p mise-visual-audit -- --check
+  cargo fmt -p mise-core -p mise-i18n -p mise-store -p mise-kernel -p mise-plugins -p mise-runtime -p mise-features -p mise-cli -p mise-desktop -p mise-mobile-shell -p mise-mobile-ffi -p mise-visual-audit -- --check
   cargo clippy --workspace --all-targets --offline -- -D warnings
   cargo test --workspace --offline
   ```

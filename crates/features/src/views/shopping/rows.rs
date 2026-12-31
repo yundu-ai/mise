@@ -50,8 +50,8 @@ pub(super) fn aisle_grouped_section(
             let in_pantry = item.in_pantry;
             let name = item.ingredient_name.clone();
             let checked = item.checked || in_pantry;
-            let amount_text = format_amounts(&item.amounts, i18n);
-            let sources = collect_sources(&item.amounts, i18n);
+            let amount_text = format_quantities(&item.amounts, i18n);
+            let subline = collect_sources_and_prep(&item.amounts, i18n);
             let is_last = idx + 1 == count;
             let fallback_list = fallback.clone();
 
@@ -95,18 +95,10 @@ pub(super) fn aisle_grouped_section(
                                 palette.ink_primary
                             }),
                         )];
-                    if !sources.is_empty() {
+                    if !subline.is_empty() {
                         name_children.push(
-                            WidgetNode::text(sources.clone())
+                            WidgetNode::text(subline.clone())
                                 .with_style(Typography::CAPTION.with_color(palette.ink_secondary)),
-                        );
-                    }
-
-                    let long_note = amount_text.chars().count() > 8;
-                    if long_note {
-                        name_children.push(
-                            WidgetNode::text(amount_text.clone())
-                                .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
                         );
                     }
                     let name_col = WidgetNode::container(name_children).with_style(Style {
@@ -117,23 +109,31 @@ pub(super) fn aisle_grouped_section(
                             ..FlexLayout::default()
                         })),
                         flex_grow: Some(1.0),
+                        flex_shrink: Some(1.0),
                         ..Style::empty()
                     });
 
-                    let amount = WidgetNode::text(amount_text.clone()).with_style(
-                        Typography::CALLOUT_STRONG.with_color(if checked {
-                            palette.ink_secondary
-                        } else {
-                            palette.ink_primary
-                        }),
-                    );
-
-                    WidgetNode::container(if long_note {
-                        vec![circle, name_col]
-                    } else {
-                        vec![circle, name_col, amount]
-                    })
+                    let amount_col = WidgetNode::container(vec![
+                        WidgetNode::text(amount_text.clone()).with_style(
+                            Typography::CALLOUT_STRONG.with_color(if checked {
+                                palette.ink_secondary
+                            } else {
+                                palette.ink_primary
+                            }),
+                        ),
+                    ])
                     .with_style(Style {
+                        layout: Some(LayoutMode::Flex(FlexLayout {
+                            direction: FlexDirection::Row,
+                            main_align: FlexAlign::End,
+                            cross_align: FlexAlign::Center,
+                            gap: 0.0,
+                        })),
+                        flex_shrink: Some(0.0),
+                        ..Style::empty()
+                    });
+
+                    WidgetNode::container(vec![circle, name_col, amount_col]).with_style(Style {
                         layout: Some(LayoutMode::Flex(FlexLayout {
                             direction: FlexDirection::Row,
                             cross_align: FlexAlign::Center,
@@ -203,25 +203,49 @@ pub(super) fn aisle_grouped_section(
     })
 }
 
-fn format_amounts(entries: &[ShoppingAmountEntry], i18n: &I18nContext) -> String {
+fn format_quantities(entries: &[ShoppingAmountEntry], i18n: &I18nContext) -> String {
     entries
         .iter()
-        .map(|a| format_amount_compact(a, i18n))
+        .map(|a| {
+            let mut stripped = a.clone();
+            if stripped.quantity.is_some() {
+                stripped.note = None;
+            }
+            format_amount_compact(&stripped, i18n)
+        })
         .collect::<Vec<_>>()
         .join(" + ")
 }
 
-fn collect_sources(entries: &[ShoppingAmountEntry], i18n: &I18nContext) -> String {
+fn collect_sources_and_prep(entries: &[ShoppingAmountEntry], i18n: &I18nContext) -> String {
     let mut names = Vec::new();
+    let mut notes = Vec::new();
     for entry in entries {
         for src in entry.merged_aliases.iter().chain(&entry.source_recipes) {
             if !names.contains(src) {
                 names.push(src.clone());
             }
         }
+        if entry.quantity.is_some()
+            && let Some(note) = entry
+                .note
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            && !notes.contains(&note.to_string())
+        {
+            notes.push(note.to_string());
+        }
     }
     let sep = if i18n.is_zh() { "、" } else { ", " };
-    names.join(sep)
+    let mut parts = Vec::new();
+    if !names.is_empty() {
+        parts.push(names.join(sep));
+    }
+    if !notes.is_empty() {
+        parts.push(notes.join(sep));
+    }
+    parts.join(" · ")
 }
 
 fn options(

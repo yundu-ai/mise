@@ -43,7 +43,7 @@ pub use contract::{
 };
 pub use cook_log::CookLog;
 pub use cooking::{CookSession, CookingTimer, TimerStatus};
-pub use draft::{DraftStatus, RecipeDraft};
+pub use draft::{DraftReadiness, DraftStatus, RecipeDraft};
 pub use duration::{format_iso8601_duration_secs, parse_iso8601_duration_secs};
 pub use entitlement::{
     AdScreenContext, EntitlementTier, NativeAdCard, NativeAdPlacement, NativeAdPolicy,
@@ -57,7 +57,10 @@ pub use inbox::{
     AiProvider, AiProviderConfig, DeterministicMockAiProvider, InboxSourceKind, InboxStatus,
     RecipeInboxItem, extract_json_ld_recipe_from_html,
 };
-pub use ingredient::{IngredientLine, ScaledIngredientLine, scale_ingredients};
+pub use ingredient::{
+    IngredientLine, ScaledIngredientLine, format_natural_ingredient_line,
+    parse_natural_ingredient_line, scale_ingredients,
+};
 pub use meal_plan::{MealPlanEntry, MealSlot, validate_iso_date};
 pub use media::{MAX_MEDIA_LONG_EDGE, MediaAsset};
 pub use nutrition::NutritionProfile;
@@ -65,9 +68,10 @@ pub use order::position_between;
 pub use profile::{CookingRole, KITCHEN_PROFILE_ENTITY_ID, KitchenProfile};
 pub use recipe::{Recipe, RecipeOrigin, RecipeSummary, Visibility};
 pub use shopping::{
-    AisleCategory, PantryStaple, ShoppingAmountEntry, ShoppingListItem, build_shopping_list,
-    build_shopping_list_with_aliases, format_shopping_list_text, normalize_ingredient_key,
-    shopping_list_reminder_items, suggested_purchase_name,
+    AisleCategory, PantryStaple, PurchaseAliasSuggestion, ShoppingAmountEntry, ShoppingListItem,
+    build_shopping_list, build_shopping_list_with_aliases, format_shopping_list_text,
+    normalize_ingredient_key, procurement_base_name, shopping_list_reminder_items,
+    suggest_purchase_alias, suggested_purchase_name,
 };
 pub use step::CookStep;
 pub use sync::{

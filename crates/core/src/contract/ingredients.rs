@@ -2,7 +2,10 @@
 
 use serde_json::Value;
 
-use crate::{CookStep, IngredientLine, MediaId, MiseError, parse_iso8601_duration_secs};
+use crate::{
+    CookStep, IngredientLine, MediaId, MiseError, parse_iso8601_duration_secs,
+    parse_natural_ingredient_line,
+};
 
 pub(super) fn extract_media_id(raw: &str) -> Option<MediaId> {
     let candidate = raw.strip_prefix("media/").unwrap_or(raw);
@@ -100,200 +103,10 @@ pub(super) fn trim_num(v: f64) -> String {
 }
 
 fn parse_ingredient_string(raw: &str, position: f64) -> Result<Option<IngredientLine>, MiseError> {
-    let mut s = raw.trim();
-    if s.is_empty() {
+    if raw.trim().is_empty() {
         return Ok(None);
     }
-    let mut group = None;
-    if let Some(rest) = s.strip_prefix('[') {
-        if let Some((g, after)) = rest.split_once(']') {
-            let gt = g.trim();
-            if !gt.is_empty() {
-                group = Some(gt.to_string());
-            }
-            s = after.trim();
-        }
-    }
-
-    let (body, note) = extract_trailing_note(s);
-    if let Some((qty, unit, name)) = parse_leading_quantity(body) {
-        let mut line = IngredientLine::new(name, position)?.with_amount(qty, unit)?;
-        if let Some(g) = group {
-            line = line.with_group(g);
-        }
-        if let Some(n) = note {
-            line = line.with_note(n);
-        }
-        return Ok(Some(line));
-    }
-
-    if let Some((name, qty, unit)) = parse_trailing_quantity(body) {
-        let mut line = IngredientLine::new(name, position)?.with_amount(qty, unit)?;
-        if let Some(g) = group {
-            line = line.with_group(g);
-        }
-        if let Some(n) = note {
-            line = line.with_note(n);
-        }
-        return Ok(Some(line));
-    }
-
-    let (name, extra_note) = split_non_numeric(body);
-    let mut line = IngredientLine::new(name, position)?;
-    if let Some(g) = group {
-        line = line.with_group(g);
-    }
-    let combined_note = match (extra_note, note) {
-        (Some(a), Some(b)) => Some(format!("{a}; {b}")),
-        (Some(a), None) => Some(a),
-        (None, Some(b)) => Some(b),
-        (None, None) => None,
-    };
-    if let Some(n) = combined_note {
-        line = line.with_note(n);
-    }
-    Ok(Some(line))
-}
-
-fn extract_trailing_note(s: &str) -> (&str, Option<String>) {
-    for (open, close) in [('(', ')'), ('（', '）')] {
-        if let Some(without_close) = s.strip_suffix(close) {
-            if let Some((head, inner)) = without_close.rsplit_once(open) {
-                let h = head.trim();
-                let n = inner.trim();
-                if !h.is_empty() && !n.is_empty() {
-                    return (h, Some(n.to_string()));
-                }
-            }
-        }
-    }
-    (s, None)
-}
-
-fn parse_leading_quantity(body: &str) -> Option<(f64, String, String)> {
-    let mut idx = 0;
-    for (byte_i, ch) in body.char_indices() {
-        if ch.is_ascii_digit() || ch == '.' {
-            idx = byte_i + ch.len_utf8();
-        } else {
-            break;
-        }
-    }
-    if idx == 0 {
-        return None;
-    }
-    let qty: f64 = body[..idx].parse().ok()?;
-    if !qty.is_finite() || qty <= 0.0 {
-        return None;
-    }
-    let rest = body[idx..].trim();
-    if rest.is_empty() {
-        return None;
-    }
-    let parts: Vec<&str> = rest.split_whitespace().collect();
-    if parts.len() >= 2 && is_known_unit(parts[0]) {
-        Some((qty, parts[0].to_string(), parts[1..].join(" ")))
-    } else {
-        Some((qty, String::new(), rest.to_string()))
-    }
-}
-
-fn parse_trailing_quantity(body: &str) -> Option<(String, f64, String)> {
-    let tokens: Vec<&str> = body.split_whitespace().collect();
-    if tokens.len() < 2 {
-        return None;
-    }
-    let last = tokens[tokens.len() - 1];
-    if let Some((q, u)) = split_num_and_unit(last) {
-        let name = tokens[..tokens.len() - 1].join(" ");
-        if !name.is_empty() {
-            return Some((name, q, u));
-        }
-    }
-    if tokens.len() >= 3 {
-        if let Ok(q) = tokens[tokens.len() - 2].parse::<f64>() {
-            if q.is_finite() && q > 0.0 {
-                let name = tokens[..tokens.len() - 2].join(" ");
-                let unit = tokens[tokens.len() - 1].to_string();
-                if !name.is_empty() {
-                    return Some((name, q, unit));
-                }
-            }
-        }
-    }
-    None
-}
-
-fn split_num_and_unit(token: &str) -> Option<(f64, String)> {
-    let mut idx = 0;
-    for (byte_i, ch) in token.char_indices() {
-        if ch.is_ascii_digit() || ch == '.' {
-            idx = byte_i + ch.len_utf8();
-        } else {
-            break;
-        }
-    }
-    if idx == 0 {
-        return None;
-    }
-    let q: f64 = token[..idx].parse().ok()?;
-    if !q.is_finite() || q <= 0.0 {
-        return None;
-    }
-    Some((q, token[idx..].trim().to_string()))
-}
-
-fn split_non_numeric(body: &str) -> (String, Option<String>) {
-    let tokens: Vec<&str> = body.split_whitespace().collect();
-    if tokens.len() >= 2 {
-        let last = tokens[tokens.len() - 1];
-        if matches!(last, "适量" | "少许" | "若干" | "按需") {
-            return (tokens[..tokens.len() - 1].join(" "), Some(last.to_string()));
-        }
-    }
-    (body.to_string(), None)
-}
-
-fn is_known_unit(token: &str) -> bool {
-    matches!(
-        token.to_ascii_lowercase().as_str(),
-        "g" | "kg"
-            | "mg"
-            | "ml"
-            | "l"
-            | "tsp"
-            | "tbsp"
-            | "cup"
-            | "cups"
-            | "oz"
-            | "lb"
-            | "lbs"
-            | "pcs"
-            | "clove"
-            | "cloves"
-            | "克"
-            | "千克"
-            | "公斤"
-            | "斤"
-            | "两"
-            | "毫升"
-            | "升"
-            | "勺"
-            | "汤匙"
-            | "茶匙"
-            | "个"
-            | "只"
-            | "根"
-            | "片"
-            | "块"
-            | "瓣"
-            | "颗"
-            | "袋"
-            | "包"
-            | "盒"
-            | "瓶"
-            | "把"
-    )
+    Ok(Some(parse_natural_ingredient_line(raw, position)?))
 }
 
 fn append_instruction_item(item: &Value, out: &mut Vec<CookStep>) -> Result<(), MiseError> {

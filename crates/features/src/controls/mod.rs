@@ -2,7 +2,9 @@
 //! across Desktop and Mobile shells.
 
 mod interaction;
+mod segmented_pills;
 use interaction::{accessible_control, attach_tap_handler};
+pub use segmented_pills::{SegmentStyle, SegmentedPills, segment_after_key};
 use std::rc::Rc;
 
 use ironside_core::component::{BuildContext, Component, WidgetNode};

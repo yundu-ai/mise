@@ -11,7 +11,6 @@ use mise_features::{ThemeAppearance, build_builtin_bitmap_registry};
 
 const TICK_IDLE: u8 = 0;
 const TICK_TIMER_1HZ: u8 = 1;
-const TICK_ANIM_60HZ: u8 = 2;
 
 enum HostTick {
     Navigation,
@@ -64,21 +63,14 @@ fn main() -> Result<(), ironside_ui::Error> {
         });
     let navigation_focus = app.navigation_focus();
     let state_tick = app.state_signal();
-    let fan_open_tick = app.fan_open_signal();
 
     let state_resize = app.state_signal();
 
     let ticker = Arc::new(TickerControl::new());
     let ticker_effect = Arc::clone(&ticker);
     let _tick_mode_effect = Effect::new(move || {
-        let is_fan_open = fan_open_tick.get();
         let mode = state_tick.with(|st| {
-            let fan_animating = (is_fan_open && !st.action_fan_open)
-                || (!is_fan_open && st.action_fan_open)
-                || (is_fan_open && st.action_fan_progress < 1.0);
-            if fan_animating {
-                TICK_ANIM_60HZ
-            } else if st.tray_timers.iter().any(|t| t.remaining_ms > 0) {
+            if st.tray_timers.iter().any(|t| t.remaining_ms > 0) {
                 TICK_TIMER_1HZ
             } else {
                 TICK_IDLE
@@ -127,11 +119,7 @@ fn main() -> Result<(), ironside_ui::Error> {
                             last = Instant::now();
                             continue;
                         }
-                        let interval = if mode == TICK_ANIM_60HZ {
-                            Duration::from_millis(16)
-                        } else {
-                            Duration::from_millis(250)
-                        };
+                        let interval = Duration::from_millis(250);
                         if let Ok(guard) = ticker.gate.lock() {
                             drop(ticker.wake.wait_timeout(guard, interval));
                         }
@@ -168,15 +156,8 @@ fn main() -> Result<(), ironside_ui::Error> {
                     && desktop_app.flush_external_updates()
             }
             HostTick::Frame(dt_ms) => {
-                let mut needs_flush = false;
-                let is_fan_open = fan_open_tick.get_untracked();
-                let (fan_needs_update, has_active_timers) = state_tick.with_untracked(|st| {
-                    let fan_dirty = (is_fan_open && !st.action_fan_open)
-                        || (!is_fan_open && st.action_fan_open)
-                        || (is_fan_open && st.action_fan_progress < 1.0);
-                    let timers = st.tray_timers.iter().any(|t| t.remaining_ms > 0);
-                    (fan_dirty, timers)
-                });
+                let has_active_timers = state_tick
+                    .with_untracked(|st| st.tray_timers.iter().any(|t| t.remaining_ms > 0));
 
                 if has_active_timers {
                     timer_accum_ms += dt_ms;
@@ -184,35 +165,10 @@ fn main() -> Result<(), ironside_ui::Error> {
                     timer_accum_ms = 0;
                 }
                 let timer_due = has_active_timers && timer_accum_ms >= 1_000;
-                let timer_dt = if timer_due {
+                let flushed = if timer_due {
                     let elapsed = timer_accum_ms;
                     timer_accum_ms = 0;
-                    elapsed
-                } else {
-                    0
-                };
-
-                if fan_needs_update || timer_due {
-                    state_tick.update(|st| {
-                        if is_fan_open && !st.action_fan_open {
-                            st.action_fan_open = true;
-                            st.action_fan_progress = 0.0;
-                        } else if !is_fan_open && st.action_fan_open {
-                            st.action_fan_open = false;
-                            st.action_fan_progress = 1.0;
-                        } else if is_fan_open && st.action_fan_progress < 1.0 {
-                            let dt_secs = (dt_ms.min(100) as f32 / 1_000.0).min(0.1);
-                            st.action_fan_progress =
-                                (st.action_fan_progress + dt_secs * 4.5).min(1.0);
-                        }
-                        if timer_dt > 0 {
-                            st.tick_timers(timer_dt);
-                        }
-                    });
-                    needs_flush = true;
-                }
-
-                let flushed = if needs_flush {
+                    state_tick.update(|st| st.tick_timers(elapsed));
                     desktop_app.flush_external_updates()
                 } else {
                     false

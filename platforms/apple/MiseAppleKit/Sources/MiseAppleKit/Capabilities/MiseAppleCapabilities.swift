@@ -15,15 +15,74 @@ import AppKit
 import IOKit.pwr_mgt
 #endif
 
+public enum MiseNotificationScheduleResult: Sendable, Equatable {
+    case scheduled
+    case deniedFallbackToForeground
+    case failedFallbackToForeground(String)
+    case cancelledBeforeDelivery
+}
+
+public protocol MiseTimerNotificationScheduler: Sendable {
+    func requestAuthorization() async -> Bool
+    func addNotificationRequest(
+        identifier: String,
+        title: String,
+        body: String,
+        afterSeconds: TimeInterval
+    ) async throws
+    func removeNotifications(identifiers: [String])
+}
+
+public struct MiseSystemNotificationScheduler: MiseTimerNotificationScheduler {
+    public init() {}
+
+    public func requestAuthorization() async -> Bool {
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true
+    }
+
+    public func addNotificationRequest(
+        identifier: String,
+        title: String,
+        body: String,
+        afterSeconds: TimeInterval
+    ) async throws {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(
+            timeInterval: max(1, afterSeconds),
+            repeats: false
+        )
+        let request = UNNotificationRequest(
+            identifier: identifier,
+            content: content,
+            trigger: trigger
+        )
+        try await UNUserNotificationCenter.current().add(request)
+    }
+
+    public func removeNotifications(identifiers: [String]) {
+        let center = UNUserNotificationCenter.current()
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+}
+
 public final class MiseAppleCapabilities {
     #if os(macOS)
     private var sleepAssertionID: IOPMAssertionID = 0
     private var sleepAssertionActive = false
     #endif
 
+    private let notificationScheduler: any MiseTimerNotificationScheduler
     private var pendingAuthorizations: [String: UUID] = [:]
 
-    public init() {}
+    public init(
+        notificationScheduler: any MiseTimerNotificationScheduler = MiseSystemNotificationScheduler()
+    ) {
+        self.notificationScheduler = notificationScheduler
+    }
 
     public func setScreenKeepAwake(_ enabled: Bool) {
         #if os(iOS)
@@ -47,52 +106,90 @@ public final class MiseAppleCapabilities {
         #endif
     }
 
-    @MainActor public func scheduleTimerNotification(timerId: String, title: String, fireAfterSecs: TimeInterval, onFailure: @escaping () -> Void = {}) {
-        let content = UNMutableNotificationContent()
+    @MainActor public func scheduleTimerNotification(
+        timerId: String,
+        title: String,
+        fireAfterSecs: TimeInterval,
+        onFailure: @escaping () -> Void = {}
+    ) {
+        scheduleTimerNotification(
+            timerId: timerId,
+            title: title,
+            fireAfterSecs: fireAfterSecs,
+            onResult: { result in
+                switch result {
+                case .deniedFallbackToForeground, .failedFallbackToForeground:
+                    onFailure()
+                case .scheduled, .cancelledBeforeDelivery:
+                    break
+                }
+            }
+        )
+    }
+
+    @MainActor public func scheduleTimerNotification(
+        timerId: String,
+        title: String,
+        fireAfterSecs: TimeInterval,
+        onResult: @escaping @MainActor (MiseNotificationScheduleResult) -> Void
+    ) {
         #if SWIFT_PACKAGE
         let locBundle: Bundle = .module
         #else
         let locBundle: Bundle = .main
         #endif
-        content.title = NSLocalizedString("Mise Timer Complete", bundle: locBundle, comment: "Timer alert title")
-        content.body = title
-        content.sound = .default
-
+        let alertTitle = NSLocalizedString("Mise Timer Complete", bundle: locBundle, comment: "Timer alert title")
+        let identifier = "mise.timer.\(timerId)"
+        let scheduler = notificationScheduler
         let deadline = ContinuousClock.now + .seconds(fireAfterSecs)
         let token = UUID()
         pendingAuthorizations[timerId] = token
+
         Task { @MainActor in
-            let center = UNUserNotificationCenter.current()
-            let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) == true
-            guard self.pendingAuthorizations[timerId] == token else { return }
+            let granted = await scheduler.requestAuthorization()
+            guard self.pendingAuthorizations[timerId] == token else {
+                onResult(.cancelledBeforeDelivery)
+                return
+            }
             defer {
                 if self.pendingAuthorizations[timerId] == token {
                     self.pendingAuthorizations.removeValue(forKey: timerId)
                 }
             }
-            guard granted else { onFailure(); return }
+            guard granted else {
+                onResult(.deniedFallbackToForeground)
+                return
+            }
             let remaining = ContinuousClock.now.duration(to: deadline).components
             let seconds = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
-            guard seconds > 0 else { return }
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false)
-            let request = UNNotificationRequest(identifier: "mise.timer.\(timerId)", content: content, trigger: trigger)
+            guard seconds > 0 else {
+                onResult(.cancelledBeforeDelivery)
+                return
+            }
             do {
-                try await center.add(request)
+                try await scheduler.addNotificationRequest(
+                    identifier: identifier,
+                    title: alertTitle,
+                    body: title,
+                    afterSeconds: max(1, seconds)
+                )
                 if self.pendingAuthorizations[timerId] == nil {
-                    center.removePendingNotificationRequests(withIdentifiers: [request.identifier])
+                    scheduler.removeNotifications(identifiers: [identifier])
+                    onResult(.cancelledBeforeDelivery)
+                    return
                 }
+                onResult(.scheduled)
             } catch {
-                if self.pendingAuthorizations[timerId] == token { onFailure() }
+                if self.pendingAuthorizations[timerId] == token {
+                    onResult(.failedFallbackToForeground(error.localizedDescription))
+                }
             }
         }
     }
 
     @MainActor public func cancelTimerNotification(timerId: String) {
         pendingAuthorizations.removeValue(forKey: timerId)
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["mise.timer.\(timerId)"])
-        UNUserNotificationCenter.current().removePendingNotificationRequests(
-            withIdentifiers: ["mise.timer.\(timerId)"]
-        )
+        notificationScheduler.removeNotifications(identifiers: ["mise.timer.\(timerId)"])
     }
 
     /// Exports active `ShoppingList` lines into Apple Reminders for one-tap partner grocery runs.

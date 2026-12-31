@@ -1,9 +1,14 @@
 //! Typed `RecipeInbox` multi-source capture and embedded `AiProvider` micro-tool actions.
 //! Every write proposal lands as a reviewable `RecipeDraft` under ADR-0003.
 
+mod heuristics;
+mod parse;
+#[cfg(test)]
+mod tests;
+
 use ironside_core::agent::{ActionDescriptor, ActionError, ActionRequest, ActionRisk};
 use mise_core::{
-    InboxSourceKind, InboxStatus, RecipeDraft, RecipeInboxItem, RecipeInboxItemId,
+    InboxSourceKind, InboxStatus, RecipeDraft, RecipeInboxItem, RecipeInboxItemId, RecipeOrigin,
     extract_json_ld_recipe_from_html, schema_org_to_recipe,
 };
 use serde_json::{Value, json};
@@ -113,51 +118,80 @@ fn handle_submit(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
     };
 
     // Fast path: deterministic zero-AI-cost Schema.org JSON-LD parsing.
-    if let Some(json_ld) = extract_json_ld_recipe_from_html(&raw_payload) {
-        if let Ok(doc) = serde_json::from_str::<Value>(&json_ld) {
-            if let Ok(imported) = schema_org_to_recipe(&doc, "recipe-inbox", now) {
-                let draft = RecipeDraft::new(
-                    None,
-                    imported.recipe,
-                    "recipe-inbox:json-ld",
-                    "Parsed deterministically from Schema.org JSON-LD",
-                    now,
-                );
-
-                stage(app, &mut item, &draft)?;
-                return Ok(json!({
-                    "inbox_item": item,
-                    "draft": draft,
-                    "used_ai": false
-                }));
-            }
-        }
+    if let Some(json_ld) = extract_json_ld_recipe_from_html(&raw_payload)
+        && let Ok(doc) = serde_json::from_str::<Value>(&json_ld)
+        && let Ok(imported) = schema_org_to_recipe(&doc, "recipe-inbox", now)
+    {
+        let draft = RecipeDraft::new(
+            None,
+            imported.recipe,
+            "recipe-inbox:json-ld",
+            "Parsed deterministically from Schema.org JSON-LD",
+            now,
+        );
+        stage(app, &mut item, &draft)?;
+        return Ok(json!({
+            "inbox_item": item,
+            "draft": draft,
+            "used_ai": false
+        }));
     }
 
-    // Fallback path: delegate unstructured text / OCR to pluggable AiProvider -> RecipeDraft.
     let profile = app.kitchen_profile();
     let first = raw_payload.trim();
-    let bare_url = !first.contains(char::is_whitespace)
-        && ["https://", "http://"].iter().any(|scheme| {
-            first
-                .get(..scheme.len())
-                .is_some_and(|head| head.eq_ignore_ascii_case(scheme))
-        });
-    if bare_url && item.source_url.is_none() {
-        item.source_url = Some(first.to_owned());
-    }
-    if app.ai_provider.is_none() || bare_url {
-        let title = raw_payload
-            .lines()
-            .map(str::trim)
-            .find(|line| !line.is_empty())
-            .unwrap_or_default();
-        let recipe =
-            mise_core::Recipe::new(title, profile.default_servings(), now).map_err(map_err)?;
+    let bare_url = parse::is_bare_url(first);
+    if bare_url {
+        if item.source_url.is_none() {
+            item.source_url = Some(first.to_owned());
+        }
+        let mut recipe =
+            mise_core::Recipe::new(first, profile.default_servings(), now).map_err(map_err)?;
+        recipe.origin = RecipeOrigin::Imported {
+            source_label: "recipe-inbox:url".into(),
+            source_recipe_id: item.source_url.clone(),
+            source_content_hash: None,
+        };
         let draft = RecipeDraft::new(None, recipe, "recipe-inbox:manual", "", now);
         stage(app, &mut item, &draft)?;
         return Ok(json!({"inbox_item":item,"draft":draft,"used_ai":false}));
     }
+
+    // Zero-AI deterministic plain-text / social-media / OCR extraction when no AiProvider is attached.
+    if app.ai_provider.is_none() {
+        let parsed = parse::parse_plain_text_recipe(
+            &raw_payload,
+            source_kind,
+            item.source_url.as_deref(),
+            profile.default_servings(),
+            now,
+        )
+        .map_err(map_err)?;
+        if item.source_url.is_none()
+            && let Some(url) = parsed.extracted_url
+        {
+            item.source_url = Some(url);
+        }
+        let (recipe, proposed_by, rationale) = if parsed.structured {
+            (
+                parsed.recipe,
+                "recipe-inbox:text",
+                "Parsed deterministically from structured recipe text",
+            )
+        } else {
+            // Unstructured notes without section headers or steps stay strictly source-only
+            // (K1 contract: `source_saved` must never fabricate ingredients or steps).
+            let mut shell =
+                mise_core::Recipe::new(parsed.recipe.title, parsed.recipe.base_servings, now)
+                    .map_err(map_err)?;
+            shell.origin = parsed.recipe.origin;
+            (shell, "recipe-inbox:manual", "")
+        };
+        let draft = RecipeDraft::new(None, recipe, proposed_by, rationale, now);
+        stage(app, &mut item, &draft)?;
+        return Ok(json!({"inbox_item":item,"draft":draft,"used_ai":false}));
+    }
+
+    // Configured AiProvider path -> RecipeDraft guardrail.
     let ai_result = match app.ai_provider.as_mut() {
         Some(provider) => {
             let name = provider.provider_name().to_string();
@@ -179,7 +213,6 @@ fn handle_submit(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
                 "Extracted from RecipeInbox via embedded AI micro-tool",
                 now,
             );
-
             stage(app, &mut item, &draft)?;
             Ok(json!({
                 "inbox_item": item,

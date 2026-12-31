@@ -21,38 +21,41 @@ pub(super) fn build_fixtures() -> DemoTuple {
         .unwrap()
         .with_note("劲道不糊汤");
     let wheat_id = wheat.id;
-    noodles.ingredients = vec![
-        wheat,
-        IngredientLine::new("小葱段", 2048.0)
-            .unwrap()
-            .with_group("葱油")
-            .with_amount(60.0, "g")
-            .unwrap(),
-        IngredientLine::new("生抽老抽混合汁", 3072.0)
-            .unwrap()
-            .with_group("调味")
-            .with_amount(30.0, "ml")
-            .unwrap(),
-        IngredientLine::new("嫩姜丝", 4096.0)
-            .unwrap()
-            .with_group("葱油")
-            .with_note("少许提香"),
-    ];
+    let scallion = IngredientLine::new("小葱段", 2048.0)
+        .unwrap()
+        .with_group("葱油")
+        .with_amount(60.0, "g")
+        .unwrap();
+    let scallion_id = scallion.id;
+    let sauce = IngredientLine::new("生抽老抽混合汁", 3072.0)
+        .unwrap()
+        .with_group("调味")
+        .with_amount(30.0, "ml")
+        .unwrap();
+    let sauce_id = sauce.id;
+    let ginger = IngredientLine::new("嫩姜丝", 4096.0)
+        .unwrap()
+        .with_group("葱油")
+        .with_note("少许提香");
+    let ginger_id = ginger.id;
+    noodles.ingredients = vec![wheat, scallion, sauce, ginger];
     noodles.steps = vec![
         CookStep::new(
             "冷锅入花生油，小火慢炸小葱段与姜丝 5 分钟至微焦发香",
             1024.0,
         )
         .unwrap()
-        .with_ingredients(vec![wheat_id])
+        .with_ingredients(vec![scallion_id, ginger_id])
         .with_duration_secs(300)
         .unwrap(),
         CookStep::new("淋入生抽老抽混合汁微沸 30 秒关火，葱油酱即成", 2048.0)
             .unwrap()
+            .with_ingredients(vec![sauce_id])
             .with_duration_secs(30)
             .unwrap(),
         CookStep::new("沸水下细面煮 3 分钟捞出沥干，趁热拌匀葱油开吃", 3072.0)
             .unwrap()
+            .with_ingredients(vec![wheat_id])
             .with_duration_secs(180)
             .unwrap(),
     ];
@@ -150,8 +153,14 @@ pub(super) fn build_fixtures() -> DemoTuple {
     ];
 
     let session = CookSession::start(&noodles, 2.0, 1_200).expect("session");
-    let timer =
-        CookingTimer::start("小火熬葱油", 300, Some(session.id), None, 1_200).expect("timer");
+    let timer = CookingTimer::start(
+        "小火熬葱油",
+        300,
+        Some(session.id),
+        Some(noodles.steps[0].id),
+        1_200,
+    )
+    .expect("timer");
 
     let mut ai_recipe = Recipe::new("味噌黄油烤三文鱼 (AI 提议)", 2.0, 1_300).expect("ai recipe");
     ai_recipe.subtitle = Some("根据冰箱剩余白味噌与三文鱼生成".into());

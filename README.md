@@ -22,10 +22,10 @@
 - **Local-First Single Source of Truth**: Local SQLite (`SAVEPOINT` atomic writes) stores all recipes, collections, and cook logs; field-level HLC-LWW incremental sync with push-then-ack outbox converges offline edits deterministically without conflict copies.
 - **Dual-State Ingredients & Live Servings Scaling**: Structured numeric ingredient lines scale dynamically to any target serving count (`scale_ingredients`) while preserving free-form seasoning notes (e.g. "a pinch", "to taste") without mutating the stored recipe.
 - **Copy-on-Write Provenance & Isolated `CookLog`**: Forked, imported, or AI-generated recipes are independent owned copies linked via `RecipeOrigin`; cooking notes append to an isolated `CookLog` timeline without dirtying the parent recipe.
-- **Immersive Cooking & Persistent Timer Tray**: Multi-dish `CookSession` orchestration, hands-free step-by-step paging (`PagedArrows`), curved dial timer setup (`ArcDial`), concurrent `CookingTimer` instances, and a global timer tray visible across all screens.
+- **Immersive Cooking & Persistent Timer Tray**: Multi-dish `CookSession` orchestration, step-linked ingredient hints, concurrent `CookingTimer` instances, and a global timer tray visible across all screens.
 - **AI `RecipeDraft` Approval Guard**: Any recipe proposed by an AI chef or agent is staged as a `RecipeDraft` and requires explicit human confirmation or `Approval` before writing to the personal library.
 - **Portable `.mise` Archives & Content-Addressed Media**: Images are stored outside SQLite by SHA-256 `MediaId` (normalized to `<= 2048px`, deduplicated, reachability-GC'd); bidirectional `.mise` ZIP (path-traversal safe + CRC-32 verified) and Markdown import/export.
-- **Warm Editorial Native UI**: Adaptive Light (Warm Paper `#F8F4EC` + Terracotta `#C25938`) and Warm Charcoal Dark (`#1B1917`), GPU-rendered browsing and cooking views, 6 unified `.native()` OS form controls, and 20 reusable `mise-ui` controls.
+- **Warm Editorial Native UI**: Adaptive Light (Warm Paper `#F8F4EC` + Terracotta `#C25938`) and Warm Charcoal Dark (`#1B1917`), GPU-rendered browsing and cooking views, unified `.native()` OS form controls, and shared editorial primitives in `mise-features`.
 
 ---
 
@@ -40,8 +40,8 @@ Mise follows a strictly unidirectional five-layer Cargo workspace: shared Rust c
 | `crates/kernel` | `mise-kernel` | Headless semantic kernel (`MiseKernelApp`) with JSON Schema Draft 2020-12 typed `Action`s, 8-family `SemanticTree`, and AI `Approval` guard |
 | `crates/plugins` | `mise-plugins` | Sandboxed plugin host (`MisePluginHost`), extension points, and official `CookLikeHOC` importer |
 | `crates/runtime` | `mise-runtime` | Headless cross-platform application runtime (`MiseRuntime`) assembling `AgentKernel` + `MisePluginHost` + `PlatformCapabilities`, unified human action dispatch, 1s timer ticks, and JSON native intent/sync bridge |
-| `crates/ui` | `mise-ui` | Domain-agnostic GPU-rendered UI controls (`charts`, `inputs`, `surfaces`, `overlays`, and more; see [crates/ui/README.md](crates/ui/README.md)) |
-| `crates/features` | `mise-features` | Shared cross-platform business UI features, editorial Light/Dark Design Tokens, built-in dish texture registry, and shared multi-column grid + two-pane Master-Detail adaptive primitives |
+| `crates/features` | `mise-features` | Shared cross-platform business UI features, editorial Light/Dark Design Tokens, shared controls (`TapPill`, `SegmentedPills`), built-in dish texture registry, and adaptive grid + Master-Detail primitives |
+| `crates/ui` *(archived)* | `mise-ui` | Excluded from default workspace build per ADR-0014; retained as archived experimental controls (see [crates/ui/README.md](crates/ui/README.md)) |
 | `apps/desktop` | `mise-desktop` | macOS / desktop native workspace shell (persistent sidebar, 2–3 column photo grid, Master-Detail split toggle, `WinitHost` + Metal GPU + AppKit `.native()` + compile-time OS slice) |
 | `apps/mobile/shell` | `mise-mobile-shell` | Touch-first mobile UI shell (iPhone 4-Tab bottom bar + Large Title; iPad landscape two-pane Master-Detail; zero `winit`, zero C-ABI symbols) |
 | `apps/mobile/ffi` | `mise-mobile-ffi` | Mobile `staticlib` C-ABI bridge (strictly zero `winit`, zero WebView/DOM dependencies) |
@@ -97,7 +97,7 @@ skills/mise-design/scripts/mdsg --json check --out .scratch/visual-audit
 
 ```bash
 # 1. Format check
-cargo fmt -p mise-core -p mise-store -p mise-kernel -p mise-plugins -p mise-runtime -p mise-ui -p mise-features -p mise-cli -p mise-desktop -p mise-mobile-shell -p mise-mobile-ffi -p mise-visual-audit -- --check
+cargo fmt -p mise-core -p mise-i18n -p mise-store -p mise-kernel -p mise-plugins -p mise-runtime -p mise-features -p mise-cli -p mise-desktop -p mise-mobile-shell -p mise-mobile-ffi -p mise-visual-audit -- --check
 
 # 2. Zero-warning Clippy & full workspace tests
 cargo clippy --workspace --all-targets --offline -- -D warnings

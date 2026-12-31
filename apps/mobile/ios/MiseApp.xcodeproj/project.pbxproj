@@ -18,7 +18,6 @@
 		A10000090000000000000009 /* IronsideTextInputBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000130000000000000013 /* IronsideTextInputBridge.swift */; };
 		A10000100000000000000010 /* IronsidePlatformViewDtos.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000140000000000000014 /* IronsidePlatformViewDtos.swift */; };
 		A10000110000000000000011 /* IronsidePlatformViewHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000150000000000000015 /* IronsidePlatformViewHost.swift */; };
-		A10000120000000000000012 /* IronsideGlassTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000160000000000000016 /* IronsideGlassTabBar.swift */; };
 		A10000130000000000000013 /* CloudKitSyncTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000170000000000000017 /* CloudKitSyncTransport.swift */; };
 		A10000140000000000000014 /* MiseAppleCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000180000000000000018 /* MiseAppleCapabilities.swift */; };
 		A1FA00140000000000000014 /* PlatformActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1FA00180000000000000018 /* PlatformActions.swift */; };
@@ -32,10 +31,50 @@
 		A10000220000000000000022 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = B10000260000000000000026 /* AppShortcuts.strings */; };
 		A10000230000000000000023 /* App/MiseGlassTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000290000000000000029 /* App/MiseGlassTabBar.swift */; };
 		A10000420000000000000042 /* MiseShareInboxBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000420000000000000042 /* MiseShareInboxBridge.swift */; };
+		A10000430000000000000043 /* MisePendingInboxStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000430000000000000043 /* MisePendingInboxStore.swift */; };
 		A10000410000000000000041 /* MiseTimerLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000410000000000000041 /* MiseTimerLiveActivity.swift */; };
 		A10000400000000000000040 /* MiseNativeAdHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000400000000000000040 /* MiseNativeAdHost.swift */; };
 		A10000240000000000000024 /* App/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000300000000000000030 /* App/Assets.xcassets */; };
+		A10000500000000000000050 /* Extensions/ShareExtension/MiseShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000500000000000000050 /* Extensions/ShareExtension/MiseShareViewController.swift */; };
+		A10000510000000000000051 /* MisePendingInboxStore.swift in Sources (ShareExtension) */ = {isa = PBXBuildFile; fileRef = B10000430000000000000043 /* MisePendingInboxStore.swift */; };
+		A10000520000000000000052 /* MiseShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B10000520000000000000052 /* MiseShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000600000000000000060 /* Extensions/TimerWidgetExtension/MiseTimerWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000600000000000000060 /* Extensions/TimerWidgetExtension/MiseTimerWidgetBundle.swift */; };
+		A10000610000000000000061 /* Extensions/TimerWidgetExtension/MiseTimerLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000610000000000000061 /* Extensions/TimerWidgetExtension/MiseTimerLiveActivityWidget.swift */; };
+		A10000620000000000000062 /* MiseTimerLiveActivity.swift in Sources (TimerWidgetExtension) */ = {isa = PBXBuildFile; fileRef = B10000410000000000000041 /* MiseTimerLiveActivity.swift */; };
+		A10000630000000000000063 /* MiseTimerWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B10000630000000000000063 /* MiseTimerWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		D20000010000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E00000010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E10000020000000000000002;
+			remoteInfo = MiseShareExtension;
+		};
+		D20000020000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E00000010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E10000030000000000000003;
+			remoteInfo = MiseTimerWidgetExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C30000010000000000000001 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A10000520000000000000052 /* MiseShareExtension.appex in Embed Foundation Extensions */,
+				A10000630000000000000063 /* MiseTimerWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		B10000010000000000000001 /* App/MiseAppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/MiseAppDelegate.swift; sourceTree = "<group>"; };
@@ -45,6 +84,7 @@
 		B10000050000000000000005 /* MiseBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MiseBridge.h; sourceTree = "<group>"; };
 		B10000060000000000000006 /* App/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = App/Info.plist; sourceTree = "<group>"; };
 		B10000070000000000000007 /* MiseApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MiseApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10000080000000000000008 /* App/MiseApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App/MiseApp.entitlements; sourceTree = "<group>"; };
 		B10000090000000000000009 /* Generated/IronsideControlPlane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/Generated/IronsideControlPlane.swift; sourceTree = "<group>"; };
 		B10000100000000000000010 /* IronsideMetalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsideMetalView.swift; sourceTree = "<group>"; };
 		B10000110000000000000011 /* IronsideKeyboardInsetAnimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsideKeyboardInsetAnimator.swift; sourceTree = "<group>"; };
@@ -52,7 +92,6 @@
 		B10000130000000000000013 /* IronsideTextInputBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsideTextInputBridge.swift; sourceTree = "<group>"; };
 		B10000140000000000000014 /* IronsidePlatformViewDtos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsidePlatformViewDtos.swift; sourceTree = "<group>"; };
 		B10000150000000000000015 /* IronsidePlatformViewHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsidePlatformViewHost.swift; sourceTree = "<group>"; };
-		B10000160000000000000016 /* IronsideGlassTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../../ironside/platform-shells/ios/IronsideGlassTabBar.swift; sourceTree = "<group>"; };
 		B10000170000000000000017 /* CloudKitSyncTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Sync/CloudKitSyncTransport.swift; sourceTree = "<group>"; };
 		B10000180000000000000018 /* MiseAppleCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Capabilities/MiseAppleCapabilities.swift; sourceTree = "<group>"; };
 		B1FA00180000000000000018 /* PlatformActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Capabilities/PlatformActions.swift; sourceTree = "<group>"; };
@@ -68,9 +107,19 @@
 		B10000280000000000000028 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Resources/zh-Hans.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		B10000290000000000000029 /* App/MiseGlassTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/MiseGlassTabBar.swift; sourceTree = "<group>"; };
 		B10000420000000000000042 /* MiseShareInboxBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Bridge/MiseShareInboxBridge.swift; sourceTree = "<group>"; };
+		B10000430000000000000043 /* MisePendingInboxStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Bridge/MisePendingInboxStore.swift; sourceTree = "<group>"; };
 		B10000410000000000000041 /* MiseTimerLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Capabilities/MiseTimerLiveActivity.swift; sourceTree = "<group>"; };
 		B10000400000000000000040 /* MiseNativeAdHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Capabilities/MiseNativeAdHost.swift; sourceTree = "<group>"; };
 		B10000300000000000000030 /* App/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = App/Assets.xcassets; sourceTree = "<group>"; };
+		B10000500000000000000050 /* Extensions/ShareExtension/MiseShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Extensions/ShareExtension/MiseShareViewController.swift; sourceTree = "<group>"; };
+		B10000510000000000000051 /* Extensions/ShareExtension/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Extensions/ShareExtension/Info.plist; sourceTree = "<group>"; };
+		B10000520000000000000052 /* MiseShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MiseShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10000530000000000000053 /* Extensions/ShareExtension/MiseShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Extensions/ShareExtension/MiseShareExtension.entitlements; sourceTree = "<group>"; };
+		B10000600000000000000060 /* Extensions/TimerWidgetExtension/MiseTimerWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Extensions/TimerWidgetExtension/MiseTimerWidgetBundle.swift; sourceTree = "<group>"; };
+		B10000610000000000000061 /* Extensions/TimerWidgetExtension/MiseTimerLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Extensions/TimerWidgetExtension/MiseTimerLiveActivityWidget.swift; sourceTree = "<group>"; };
+		B10000620000000000000062 /* Extensions/TimerWidgetExtension/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Extensions/TimerWidgetExtension/Info.plist; sourceTree = "<group>"; };
+		B10000630000000000000063 /* MiseTimerWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MiseTimerWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10000640000000000000064 /* Extensions/TimerWidgetExtension/MiseTimerWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Extensions/TimerWidgetExtension/MiseTimerWidgetExtension.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -82,6 +131,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000020000000000000002 /* Frameworks (ShareExtension) */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000030000000000000003 /* Frameworks (TimerWidgetExtension) */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -90,7 +153,9 @@
 			children = (
 				B10000010000000000000001 /* App/MiseAppDelegate.swift */,
 				B10000290000000000000029 /* App/MiseGlassTabBar.swift */,
+				B10000080000000000000008 /* App/MiseApp.entitlements */,
 				B10000420000000000000042 /* MiseShareInboxBridge.swift */,
+				B10000430000000000000043 /* MisePendingInboxStore.swift */,
 				B10000410000000000000041 /* MiseTimerLiveActivity.swift */,
 				B10000400000000000000040 /* MiseNativeAdHost.swift */,
 				B10000300000000000000030 /* App/Assets.xcassets */,
@@ -102,6 +167,13 @@
 				B10000210000000000000021 /* MiseAppShortcuts.swift */,
 				B10000220000000000000022 /* MiseEntities.swift */,
 				B10000230000000000000023 /* MiseIntentStore.swift */,
+				B10000500000000000000050 /* Extensions/ShareExtension/MiseShareViewController.swift */,
+				B10000510000000000000051 /* Extensions/ShareExtension/Info.plist */,
+				B10000530000000000000053 /* Extensions/ShareExtension/MiseShareExtension.entitlements */,
+				B10000600000000000000060 /* Extensions/TimerWidgetExtension/MiseTimerWidgetBundle.swift */,
+				B10000610000000000000061 /* Extensions/TimerWidgetExtension/MiseTimerLiveActivityWidget.swift */,
+				B10000620000000000000062 /* Extensions/TimerWidgetExtension/Info.plist */,
+				B10000640000000000000064 /* Extensions/TimerWidgetExtension/MiseTimerWidgetExtension.entitlements */,
 				B10000020000000000000002 /* IronsideViewController.swift */,
 				B10000030000000000000003 /* IronsideAccessibility.swift */,
 				B10000090000000000000009 /* Generated/IronsideControlPlane.swift */,
@@ -111,7 +183,6 @@
 				B10000130000000000000013 /* IronsideTextInputBridge.swift */,
 				B10000140000000000000014 /* IronsidePlatformViewDtos.swift */,
 				B10000150000000000000015 /* IronsidePlatformViewHost.swift */,
-				B10000160000000000000016 /* IronsideGlassTabBar.swift */,
 				B10000050000000000000005 /* MiseBridge.h */,
 				B10000060000000000000006 /* App/Info.plist */,
 				B10000240000000000000024 /* InfoPlist.xcstrings */,
@@ -134,6 +205,8 @@
 			isa = PBXGroup;
 			children = (
 				B10000070000000000000007 /* MiseApp.app */,
+				B10000520000000000000052 /* MiseShareExtension.appex */,
+				B10000630000000000000063 /* MiseTimerWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -148,15 +221,52 @@
 				E20000010000000000000001 /* Sources */,
 				C10000010000000000000001 /* Frameworks */,
 				C20000010000000000000001 /* Resources */,
+				C30000010000000000000001 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				D30000010000000000000001 /* PBXTargetDependency */,
+				D30000020000000000000002 /* PBXTargetDependency */,
 			);
 			name = MiseApp;
 			productName = MiseApp;
 			productReference = B10000070000000000000007 /* MiseApp.app */;
 			productType = "com.apple.product-type.application";
+		};
+		E10000020000000000000002 /* MiseShareExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F10000030000000000000003 /* Build configuration list for PBXNativeTarget "MiseShareExtension" */;
+			buildPhases = (
+				E20000020000000000000002 /* Sources */,
+				C10000020000000000000002 /* Frameworks (ShareExtension) */,
+				C20000020000000000000002 /* Resources (ShareExtension) */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MiseShareExtension;
+			productName = MiseShareExtension;
+			productReference = B10000520000000000000052 /* MiseShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		E10000030000000000000003 /* MiseTimerWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F10000040000000000000004 /* Build configuration list for PBXNativeTarget "MiseTimerWidgetExtension" */;
+			buildPhases = (
+				E20000030000000000000003 /* Sources */,
+				C10000030000000000000003 /* Frameworks (TimerWidgetExtension) */,
+				C20000030000000000000003 /* Resources (TimerWidgetExtension) */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MiseTimerWidgetExtension;
+			productName = MiseTimerWidgetExtension;
+			productReference = B10000630000000000000063 /* MiseTimerWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -183,6 +293,8 @@
 			projectRoot = "";
 			targets = (
 				E10000010000000000000001 /* MiseApp */,
+				E10000020000000000000002 /* MiseShareExtension */,
+				E10000030000000000000003 /* MiseTimerWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -199,6 +311,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C20000020000000000000002 /* Resources (ShareExtension) */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C20000030000000000000003 /* Resources (TimerWidgetExtension) */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -209,6 +335,7 @@
 				A10000010000000000000001 /* App/MiseAppDelegate.swift in Sources */,
 				A10000230000000000000023 /* App/MiseGlassTabBar.swift in Sources */,
 				A10000420000000000000042 /* MiseShareInboxBridge.swift in Sources */,
+				A10000430000000000000043 /* MisePendingInboxStore.swift in Sources */,
 				A10000410000000000000041 /* MiseTimerLiveActivity.swift in Sources */,
 				A10000400000000000000040 /* MiseNativeAdHost.swift in Sources */,
 				A10000130000000000000013 /* CloudKitSyncTransport.swift in Sources */,
@@ -228,11 +355,42 @@
 				A10000090000000000000009 /* IronsideTextInputBridge.swift in Sources */,
 				A10000100000000000000010 /* IronsidePlatformViewDtos.swift in Sources */,
 				A10000110000000000000011 /* IronsidePlatformViewHost.swift in Sources */,
-				A10000120000000000000012 /* IronsideGlassTabBar.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E20000020000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000500000000000000050 /* Extensions/ShareExtension/MiseShareViewController.swift in Sources */,
+				A10000510000000000000051 /* MisePendingInboxStore.swift in Sources (ShareExtension) */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E20000030000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000600000000000000060 /* Extensions/TimerWidgetExtension/MiseTimerWidgetBundle.swift in Sources */,
+				A10000610000000000000061 /* Extensions/TimerWidgetExtension/MiseTimerLiveActivityWidget.swift in Sources */,
+				A10000620000000000000062 /* MiseTimerLiveActivity.swift in Sources (TimerWidgetExtension) */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		D30000010000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E10000020000000000000002 /* MiseShareExtension */;
+			targetProxy = D20000010000000000000001 /* PBXContainerItemProxy */;
+		};
+		D30000020000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E10000030000000000000003 /* MiseTimerWidgetExtension */;
+			targetProxy = D20000020000000000000002 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		F20000010000000000000001 /* Debug */ = {
@@ -263,6 +421,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/MiseApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -309,6 +468,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/MiseApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -351,6 +511,100 @@
 			};
 			name = Release;
 		};
+		F20000050000000000000005 /* Debug (ShareExtension) */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Extensions/ShareExtension/MiseShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Extensions/ShareExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mise.app.yonjay.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F20000060000000000000006 /* Release (ShareExtension) */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Extensions/ShareExtension/MiseShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Extensions/ShareExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mise.app.yonjay.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		F20000070000000000000007 /* Debug (TimerWidgetExtension) */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Extensions/TimerWidgetExtension/MiseTimerWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Extensions/TimerWidgetExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mise.app.yonjay.timer-widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F20000080000000000000008 /* Release (TimerWidgetExtension) */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Extensions/TimerWidgetExtension/MiseTimerWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Extensions/TimerWidgetExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mise.app.yonjay.timer-widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -368,6 +622,24 @@
 			buildConfigurations = (
 				F20000030000000000000003 /* Debug */,
 				F20000040000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F10000030000000000000003 /* Build configuration list for PBXNativeTarget "MiseShareExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F20000050000000000000005 /* Debug (ShareExtension) */,
+				F20000060000000000000006 /* Release (ShareExtension) */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F10000040000000000000004 /* Build configuration list for PBXNativeTarget "MiseTimerWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F20000070000000000000007 /* Debug (TimerWidgetExtension) */,
+				F20000080000000000000008 /* Release (TimerWidgetExtension) */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

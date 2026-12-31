@@ -1,24 +1,14 @@
 use super::{EditRecipeForm, MiseScreen, MiseUiState};
-use mise_core::{CookStep, IngredientLine, Recipe, RecipeDraftId};
+use mise_core::{
+    CookStep, Recipe, RecipeDraftId, format_natural_ingredient_line, parse_natural_ingredient_line,
+};
 
 impl EditRecipeForm {
     pub(crate) fn from_recipe(r: &Recipe, keep_awake: bool) -> Self {
         let ingredients = r
             .ingredients
             .iter()
-            .map(|i| {
-                let mut line = i.name.clone();
-                if let Some(q) = i.quantity {
-                    line.push_str(&format!(" | {q} {}", i.unit.as_deref().unwrap_or("")));
-                }
-                if let Some(note) = &i.note {
-                    if i.quantity.is_none() {
-                        line.push_str(" |");
-                    }
-                    line.push_str(&format!(" | {note}"));
-                }
-                line
-            })
+            .map(format_natural_ingredient_line)
             .collect::<Vec<_>>()
             .join("\n");
         let steps = r
@@ -53,37 +43,12 @@ impl EditRecipeForm {
                 .map(str::trim)
                 .filter(|l| !l.is_empty())
             {
-                let mut parts = line.splitn(3, ['|', '｜']).map(str::trim);
-                let name = parts.next()?;
                 let pos = (r.ingredients.len() + 1) as f64 * 1024.;
-                let mut ing = IngredientLine::new(name, pos).ok()?;
-                if let Some(idx) = old.iter().position(|i| i.name == name) {
+                let mut ing = parse_natural_ingredient_line(line, pos).ok()?;
+                if let Some(idx) = old.iter().position(|i| i.name == ing.name) {
                     let prev = old.remove(idx);
                     ing.id = prev.id;
                     ing.group = prev.group;
-                }
-                if let Some(amount) = parts.next().filter(|s| !s.is_empty()) {
-                    let end = amount
-                        .find(|c: char| !c.is_ascii_digit() && c != '.')
-                        .unwrap_or(amount.len());
-                    if end == 0 {
-                        if amount.starts_with('-') {
-                            return None;
-                        }
-                        ing = ing.with_note(amount);
-                    } else {
-                        let unit = amount[end..].trim();
-                        if unit.starts_with('/') || unit.starts_with(',') || unit.starts_with('-') {
-                            return None;
-                        }
-                        ing = ing.with_amount(amount[..end].parse().ok()?, unit).ok()?;
-                    }
-                }
-                if let Some(note) = parts.next() {
-                    if ing.note.is_some() {
-                        return None;
-                    }
-                    ing = ing.with_note(note);
                 }
                 r.ingredients.push(ing);
             }
