@@ -9,7 +9,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use mise_core::MealSlot;
+use mise_core::{CookStep, IngredientLine, MealSlot, Recipe};
 use mise_features::{MiseScreen, MiseUiState, ThemeAppearance};
 
 use crate::{MOBILE_PLACEHOLDER_WIDTH, MobilePlatformCapabilities, UI_HANDLES, runtime_slot};
@@ -44,6 +44,13 @@ fn validated_perf_dir(dir_utf8: *const c_char) -> Option<PathBuf> {
 }
 
 pub(crate) fn seed_base_dir(dir: &Path) -> bool {
+    seed_tier(dir, 4)
+}
+
+pub(crate) fn seed_tier(dir: &Path, count: u32) -> bool {
+    if !matches!(count, 4 | 340 | 3000) {
+        return false;
+    }
     if !dir.join(".performance").is_file() || dir.join("mise.db").symlink_metadata().is_ok() {
         return false;
     }
@@ -63,7 +70,28 @@ pub(crate) fn seed_base_dir(dir: &Path) -> bool {
     if !state.add_meal_plan("2026-12-30", MealSlot::Dinner, first_id, 2.0) {
         return false;
     }
-    !state.shopping_list.is_empty()
+    let Some(runtime) = state.runtime.as_ref() else {
+        return false;
+    };
+    for i in 4..count {
+        let Ok(mut recipe) = Recipe::new(format!("测试菜 {i:04}"), 2., i64::from(i)) else {
+            return false;
+        };
+        let Ok(line) = IngredientLine::new("青菜", 1.).and_then(|line| line.with_amount(200., "g"))
+        else {
+            return false;
+        };
+        let Ok(step) = CookStep::new("煮熟", 1.) else {
+            return false;
+        };
+        recipe.ingredients.push(line);
+        recipe.steps.push(step);
+        if !runtime.save_editor(&recipe, true, None).applied {
+            return false;
+        }
+    }
+    let snapshot = runtime.library_snapshot();
+    snapshot.recipes.len() == count as usize && !snapshot.shopping_list.is_empty()
 }
 
 /// Seeds a fresh isolated `.performance` directory with the 4 StarterPack recipes,
@@ -80,6 +108,19 @@ pub unsafe extern "C" fn mise_mobile_perf_seed_base(dir_utf8: *const c_char) -> 
             return false;
         };
         seed_base_dir(&dir)
+    }))
+    .unwrap_or(false)
+}
+
+/// Creates a verified benchmark tier using the same actions as the recipe editor.
+///
+/// # Safety
+/// `dir_utf8` must be a valid NUL-terminated UTF-8 string naming an isolated directory.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mise_mobile_perf_seed_tier(dir_utf8: *const c_char, count: u32) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        validated_perf_dir(dir_utf8).is_some_and(|dir| seed_tier(&dir, count))
     }))
     .unwrap_or(false)
 }

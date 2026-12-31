@@ -110,6 +110,8 @@ fn perf_seed_base_requires_sentinel_and_seeds_isolated_sqlite() {
     // Refuses to touch any directory without a `.performance` sentinel.
     assert!(!crate::perf::seed_base_dir(dir.path()));
     std::fs::write(dir.path().join(".performance"), b"").expect("sentinel");
+    assert!(!crate::perf::seed_tier(dir.path(), 341));
+    assert!(!dir.path().join("mise.db").exists());
     assert!(crate::perf::seed_base_dir(dir.path()));
     assert!(dir.path().join("mise.db").is_file());
     assert!(!crate::perf::seed_base_dir(dir.path()));
@@ -167,4 +169,26 @@ fn benchmark_actions_cannot_edit_an_ordinary_ui_session() {
     assert!(!switched);
     assert!(!accepted);
     assert_eq!(query, "保留我的搜索");
+}
+
+#[test]
+fn benchmark_tier_reopens_with_complete_recipes_and_a_planned_dinner() {
+    for size in [4, 340, 3000] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(".performance"), []).unwrap();
+        assert!(crate::perf::seed_tier(dir.path(), size));
+        let (rt, _) = MiseRuntime::open_persistent(dir.path(), Default::default()).unwrap();
+        let snapshot = rt.snapshot();
+        assert_eq!(snapshot.recipes.len(), size as usize);
+        assert_eq!(snapshot.meal_plan.len(), 1);
+        assert!(!snapshot.shopping_list.is_empty());
+        if size > 4 {
+            let title = format!("测试菜 {:04}", size - 1);
+            let recipe = snapshot.recipes.iter().find(|r| r.title == title).unwrap();
+            assert_eq!(recipe.ingredients[0].name, "青菜");
+            assert_eq!(recipe.ingredients[0].quantity, Some(200.0));
+            assert_eq!(recipe.ingredients[0].unit.as_deref(), Some("g"));
+            assert_eq!(recipe.steps[0].instruction, "煮熟");
+        }
+    }
 }

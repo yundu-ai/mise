@@ -2,7 +2,6 @@ import Foundation
 import Metal
 import ObjectiveC.runtime
 import QuartzCore
-import SQLite3
 import UIKit
 
 /// Controlled physical-device Release performance harness.
@@ -247,78 +246,20 @@ final class MisePerfHostViewController: UIViewController {
         }
     }
 
-    private func seedTier(root: URL, n: Int) throws -> URL {
+    private func seedTier(root: URL, n: Int) async throws -> URL {
         let fm = FileManager.default
         let dir = root.appendingPathComponent("tier-\(n)", isDirectory: true)
-        try? fm.removeItem(at: dir)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let sentinel = dir.appendingPathComponent(".performance")
-        fm.createFile(atPath: sentinel.path, contents: Data())
-        let seeded = dir.path.withCString { mise_mobile_perf_seed_base($0) }
+        try Data().write(to: sentinel, options: .withoutOverwriting)
+        let count = UInt32(n)
+        let seeded = await Task.detached(priority: .userInitiated) {
+            dir.path.withCString { mise_mobile_perf_seed_tier($0, count) }
+        }.value
         guard seeded else {
-            throw NSError(domain: "MisePerf", code: 1, userInfo: [NSLocalizedDescriptionKey: "seed_base failed"])
+            throw NSError(domain: "MisePerf", code: 1, userInfo: [NSLocalizedDescriptionKey: "seed tier failed"])
         }
-        let dbPath = dir.appendingPathComponent("mise.db").path
-        var db: OpaquePointer?
-        guard sqlite3_open(dbPath, &db) == SQLITE_OK, let db else {
-            throw NSError(domain: "MisePerf", code: 2, userInfo: [NSLocalizedDescriptionKey: "sqlite3_open failed"])
-        }
-        defer { sqlite3_close(db) }
-        func check(_ result: Int32, _ expected: Int32 = SQLITE_OK) throws {
-            guard result == expected else {
-                throw NSError(domain: "MisePerf.SQLite", code: Int(result),
-                              userInfo: [NSLocalizedDescriptionKey: String(cString: sqlite3_errmsg(db))])
-            }
-        }
-        if n > 4 {
-            try check(sqlite3_exec(db, "BEGIN IMMEDIATE;", nil, nil, nil))
-            let recipeSql = "INSERT INTO recipes (id,title,subtitle,base_servings,cover_media_id,visibility,origin_json,created_at_ms,updated_at_ms) VALUES (?,?,NULL,2,NULL,'private','{\"kind\":\"original\"}',?,?);"
-            let ingSql = "INSERT INTO ingredient_lines (id,recipe_id,group_name,name,quantity,unit,note,position) VALUES (?,?,NULL,'青菜',200,'g',NULL,1);"
-            let stepSql = "INSERT INTO cook_steps (id,recipe_id,instruction,position) VALUES (?,?,'煮熟',1);"
-            var rStmt: OpaquePointer?
-            var iStmt: OpaquePointer?
-            var sStmt: OpaquePointer?
-            defer {
-                sqlite3_finalize(rStmt)
-                sqlite3_finalize(iStmt)
-                sqlite3_finalize(sStmt)
-            }
-            try check(sqlite3_prepare_v2(db, recipeSql, -1, &rStmt, nil))
-            try check(sqlite3_prepare_v2(db, ingSql, -1, &iStmt, nil))
-            try check(sqlite3_prepare_v2(db, stepSql, -1, &sStmt, nil))
-            let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-            for i in 4..<n {
-                let rid = String(format: "00000000-0000-0000-0000-%012x", i)
-                let title = String(format: "测试菜 %04d", i)
-                try check(sqlite3_reset(rStmt))
-                try check(sqlite3_bind_text(rStmt, 1, rid, -1, transient))
-                try check(sqlite3_bind_text(rStmt, 2, title, -1, transient))
-                try check(sqlite3_bind_int64(rStmt, 3, Int64(i)))
-                try check(sqlite3_bind_int64(rStmt, 4, Int64(i)))
-                try check(sqlite3_step(rStmt), SQLITE_DONE)
-
-                try check(sqlite3_reset(iStmt))
-                try check(sqlite3_bind_text(iStmt, 1, rid, -1, transient))
-                try check(sqlite3_bind_text(iStmt, 2, rid, -1, transient))
-                try check(sqlite3_step(iStmt), SQLITE_DONE)
-
-                try check(sqlite3_reset(sStmt))
-                try check(sqlite3_bind_text(sStmt, 1, rid, -1, transient))
-                try check(sqlite3_bind_text(sStmt, 2, rid, -1, transient))
-                try check(sqlite3_step(sStmt), SQLITE_DONE)
-            }
-            try check(sqlite3_exec(db, "COMMIT;", nil, nil, nil))
-        }
-        var count: OpaquePointer?
-        defer { sqlite3_finalize(count) }
-        try check(sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM recipes", -1, &count, nil))
-        try check(sqlite3_step(count), SQLITE_ROW)
-        let actual = Int(sqlite3_column_int64(count, 0))
-        guard actual == n else {
-            throw NSError(domain: "MisePerf", code: 3,
-                          userInfo: [NSLocalizedDescriptionKey: "expected \(n) recipes, found \(actual)"])
-        }
-        print("MISE_PERF_SEED recipes=\(actual)")
+        print("MISE_PERF_SEED recipes=\(count)")
         return dir
     }
 
@@ -548,7 +489,7 @@ final class MisePerfHostViewController: UIViewController {
 
         let trials = MisePerfConfig.trials
         for n in [3000, 340, 4] {
-            guard let sourceDir = try? seedTier(root: scratchRoot, n: n) else {
+            guard let sourceDir = try? await seedTier(root: scratchRoot, n: n) else {
                 print("MISE_PERF_FAIL seed tier \(n)")
                 return 2
             }

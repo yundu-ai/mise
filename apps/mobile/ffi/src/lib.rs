@@ -22,6 +22,7 @@ pub use host_actions::{
 };
 pub use perf::{
     mise_mobile_perf_action, mise_mobile_perf_reset_data_dir, mise_mobile_perf_seed_base,
+    mise_mobile_perf_seed_tier,
 };
 
 use std::cell::RefCell;

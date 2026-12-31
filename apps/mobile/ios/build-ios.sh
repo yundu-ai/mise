@@ -73,6 +73,7 @@ void mise_mobile_set_entitlement(bool is_pro, bool family_shared);
 char *mise_mobile_dispatch_bridge_json(const char *request_utf8);
 void mise_string_free(char *ptr);
 bool mise_mobile_perf_seed_base(const char *dir_utf8);
+bool mise_mobile_perf_seed_tier(const char *dir_utf8, uint32_t count);
 bool mise_mobile_perf_reset_data_dir(const char *dir_utf8);
 bool mise_mobile_perf_action(const char *action_utf8);
 #ifdef __cplusplus
