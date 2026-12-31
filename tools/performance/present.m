@@ -25,6 +25,7 @@
     }
     id<CAMetalDrawable> drawable = [self miseTraceDrawable];
     double acquired = CACurrentMediaTime();
+    fprintf(stderr, "ACQUIRE %.9f\n", acquired);
     [drawable addPresentedHandler:^(id<MTLDrawable> frame) {
         struct rusage usage;
         getrusage(RUSAGE_SELF, &usage);

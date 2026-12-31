@@ -40,20 +40,26 @@ def seed(path, n):
 def measure(work, lib):
     events = queue.Queue()
     frames = []
+    acquisitions = {}
     receipts = []
     marks = {'cold': now()}
     p = sp.Popen([exe], cwd=work, env=dict(os.environ, DYLD_INSERT_LIBRARIES=str(lib)),
                  stdin=sp.PIPE, stderr=sp.PIPE, text=True)
 
     def collect():
+        action = 'cold'
         for line in p.stderr:
             if os.getenv('TRACE') and line.startswith(('ACK', 'FRAME')):
                 print(line.rstrip(), file=sys.stderr)
-            if line.startswith('FRAME '):
+            if line.startswith('ACQUIRE '):
+                acquisitions[float(line.split()[1])] = action
+            elif line.startswith('FRAME '):
                 _, acquired, shown, rss = line.split()
                 frames.append((float(acquired), float(shown), int(rss)))
                 events.put('frame')
             elif line.startswith('ACK '):
+                if line.strip() in ('ACK shop true', 'ACK check true', 'ACK restore true', 'ACK input true'):
+                    action = line.split()[1]
                 receipts.append((now(), line.strip()))
                 events.put(line.strip())
             else:
@@ -81,7 +87,7 @@ def measure(work, lib):
                 raise RuntimeError(action)
             if event == f'ACK {action} true':
                 ack = True
-            if ack and any(a >= marks[action] and t >= a for a, t, _ in frames):
+            if ack and any(a >= marks[action] and t >= a and acquisitions.get(a) == action for a, t, _ in frames):
                 return
 
     reader = threading.Thread(target=collect)
@@ -114,7 +120,7 @@ def measure(work, lib):
             raise
         reader.join()
     assert p.returncode == 0
-    return dict(marks=marks, frames=frames, receipts=receipts)
+    return dict(marks=marks, frames=frames, receipts=receipts, acquisitions=list(acquisitions.items()))
 
 
 def main():

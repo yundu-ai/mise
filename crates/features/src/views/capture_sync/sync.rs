@@ -7,8 +7,8 @@ pub(super) fn card(
     let i18n = &snap.i18n;
     let code = if let Some(id) = snap.qr {
         WidgetNode::image_with_alt(id, i18n.t("sync-card-title")).with_style(Style {
-            width: Some(248.0),
-            height: Some(248.0),
+            width: Some(ControlSize::PAIRING_CODE_SIZE),
+            height: Some(ControlSize::PAIRING_CODE_SIZE),
             ..Style::empty()
         })
     } else {

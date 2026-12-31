@@ -305,6 +305,7 @@ impl Elevation {
 pub struct ControlSize;
 
 impl ControlSize {
+    pub const PAIRING_CODE_SIZE: f32 = 248.0;
     /// Apple HIG minimum touch target height across iOS / touchscreens.
     pub const TOUCH_MIN_HEIGHT: f32 = 44.0;
     /// Enlarged primary cooking action height (covers M3 48dp target for kitchen ergonomics).

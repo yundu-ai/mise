@@ -8,12 +8,13 @@ def metrics(row):
     marks = row['marks']
     frames = row['frames']
     ack = row['receipts']
+    actions = dict(row["acquisitions"])
     shown = sorted((a, t) for a, t, _ in frames if t >= a)
     assert not any(msg == 'DIRECT' for _, msg in ack), 'state-only input'
     result = {}
     for event in ('cold', 'shop', 'check', 'restore', 'input'):
         start = marks[event]
-        end = min(t for a, t in shown if a >= start)
+        end = min(t for a, t in shown if a >= start and (event == "cold" or actions.get(a) == event))
         result[event] = 1000 * (end - start)
         if event != 'cold':
             receipt = next(at for at, msg in ack if msg == f'ACK {event} true')
