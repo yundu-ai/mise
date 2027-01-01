@@ -271,3 +271,86 @@ fn kernel_cook_log_actions_do_not_mutate_parent_recipe() {
         ))
         .expect("delete log");
 }
+
+#[test]
+fn two_hosts_keep_paused_timers_and_cancel_only_the_requested_one_after_restart() {
+    use ironside_kernel::KernelApp;
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("cooking.db");
+    let mut first = MiseKernelApp::open(&db).unwrap();
+    let mut second = MiseKernelApp::open(&db).unwrap();
+    let start = |label| {
+        ActionRequest::new(
+            Actor::human("cook"),
+            "mise.start_timer",
+            json!({"label":label, "duration_secs":90}),
+        )
+    };
+    let a = first.execute(&start("A")).unwrap()["timer"]["id"].clone();
+    let b = second.execute(&start("B")).unwrap()["timer"]["id"].clone();
+    let control = |id, command| {
+        ActionRequest::new(
+            Actor::human("cook"),
+            "mise.control_timer",
+            json!({"timer_id":id,"command":command}),
+        )
+    };
+    let paused = first.execute(&control(a, "pause")).unwrap();
+    second.execute(&control(b, "cancel")).unwrap();
+    let restored = MiseKernelApp::open(&db).unwrap();
+    assert_eq!(restored.timers().len(), 1);
+    let timer = restored.timers().values().next().unwrap();
+    assert_eq!(timer.label, "A");
+    assert_eq!(timer.status, mise_core::TimerStatus::Paused);
+    assert_eq!(
+        timer.remaining_ms,
+        paused["timer"]["remaining_ms"].as_u64().unwrap()
+    );
+}
+
+#[test]
+fn elapsed_time_while_closed_expires_only_running_timers() {
+    use ironside_kernel::KernelApp;
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("timers.db");
+    let mut app = MiseKernelApp::open(&db).unwrap();
+    for label in ["running", "paused"] {
+        let out = app
+            .execute(&ActionRequest::new(
+                Actor::human("cook"),
+                "mise.start_timer",
+                json!({"label":label,"duration_secs":60}),
+            ))
+            .unwrap();
+        if label == "paused" {
+            app.execute(&ActionRequest::new(
+                Actor::human("cook"),
+                "mise.control_timer",
+                json!({"timer_id":out["timer"]["id"],"command":"pause"}),
+            ))
+            .unwrap();
+        }
+    }
+    drop(app);
+    let mut reopened = MiseKernelApp::open(&db).unwrap();
+    let before = reopened
+        .timers()
+        .values()
+        .find(|t| t.label == "paused")
+        .unwrap()
+        .remaining_ms;
+    // Simulate a later cold launch without sleeping or changing the system clock.
+    reopened.cooking_checkpoint = None;
+    reopened
+        .restore_cooking(reopened.clock_ms + 120_000)
+        .unwrap();
+    assert_eq!(reopened.timers().len(), 2);
+    for timer in reopened.timers().values() {
+        if timer.label == "paused" {
+            assert_eq!(timer.remaining_ms, before);
+        } else {
+            assert_eq!(timer.status, mise_core::TimerStatus::Completed);
+            assert_eq!(timer.remaining_ms, 0);
+        }
+    }
+}

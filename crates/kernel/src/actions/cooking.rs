@@ -116,17 +116,33 @@ pub(super) fn try_dispatch(
     app: &mut MiseKernelApp,
     request: &ActionRequest,
 ) -> Option<Result<Value, ActionError>> {
-    match request.action.as_str() {
-        "mise.start_cook_session" => Some(start_cook_session(app, &request.params)),
-        "mise.toggle_session_ingredient" => Some(toggle_session_ingredient(app, &request.params)),
-        "mise.toggle_session_step" => Some(toggle_session_step(app, &request.params)),
-        "mise.switch_cook_session" => Some(switch_cook_session(app, &request.params)),
-        "mise.finish_cook_session" => Some(finish_cook_session(app, &request.params)),
-        "mise.start_timer" => Some(start_timer(app, &request.params)),
-        "mise.control_timer" => Some(control_timer(app, &request.params)),
-        "mise.tick_timers" => Some(tick_timers(app, &request.params)),
-        _ => None,
+    let action = match request.action.as_str() {
+        "mise.start_cook_session" => start_cook_session,
+        "mise.toggle_session_ingredient" => toggle_session_ingredient,
+        "mise.toggle_session_step" => toggle_session_step,
+        "mise.switch_cook_session" => switch_cook_session,
+        "mise.finish_cook_session" => finish_cook_session,
+        "mise.start_timer" => start_timer,
+        "mise.control_timer" => control_timer,
+        // Reconstruct elapsed wall time on launch instead of writing SQLite every frame.
+        "mise.tick_timers" => return Some(tick_timers(app, &request.params)),
+        _ => return None,
+    };
+    let previous = (
+        app.sessions.clone(),
+        app.active_session_id,
+        app.timers.clone(),
+    );
+    let result = action(app, &request.params).and_then(|out| {
+        if request.action != "mise.finish_cook_session" {
+            app.save_cooking(None).map_err(map_err)?;
+        }
+        Ok(out)
+    });
+    if result.is_err() {
+        (app.sessions, app.active_session_id, app.timers) = previous;
     }
+    Some(result)
 }
 
 fn start_cook_session(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
@@ -210,15 +226,6 @@ fn finish_cook_session(app: &mut MiseKernelApp, params: &Value) -> Result<Value,
     } else {
         let now = app.next_timestamp_ms();
         let log = CookLog::new(recipe_id, now, None, "", Vec::new()).map_err(map_err)?;
-        app.store
-            .atomic(|| {
-                app.store
-                    .ensure_synced_recipe(recipe_id, &mut app.hlc_clock, now)?;
-                app.store
-                    .record_cook_log_append(&log, &mut app.hlc_clock, now)?;
-                Ok(())
-            })
-            .map_err(map_err)?;
         Some(log)
     };
     app.sessions.remove(&sid);
@@ -234,6 +241,7 @@ fn finish_cook_session(app: &mut MiseKernelApp, params: &Value) -> Result<Value,
     if app.active_session_id == Some(sid) {
         app.active_session_id = app.sessions.keys().next().copied();
     }
+    app.save_cooking(log.as_ref()).map_err(map_err)?;
     Ok(
         json!({ "session_id": sid, "finished": log.is_some(), "cook_log": log, "cancelled_timer_ids":cancelled }),
     )

@@ -2,6 +2,7 @@
 
 mod actions;
 pub use actions::{CLOUD_ACCOUNT, CLOUD_TIME, LAST_QR};
+mod recovery;
 mod semantic;
 #[cfg(test)]
 mod tests;
@@ -116,6 +117,7 @@ pub struct MiseKernelApp {
     data_version: std::cell::Cell<i64>,
     pub(crate) active_search_text: Option<String>,
     pub(crate) active_collection_filter: Option<CollectionId>,
+    cooking_checkpoint: Option<String>,
     pub(crate) sessions: BTreeMap<CookSessionId, CookSession>,
     pub(crate) active_session_id: Option<CookSessionId>,
     pub(crate) timers: BTreeMap<CookingTimerId, CookingTimer>,
@@ -150,6 +152,7 @@ impl MiseKernelApp {
         app.hlc_clock = app.store.restore_clock(app.clock_ms)?;
         app.store.backfill_shopping_range(app.hlc_clock.node_id())?;
         app.restore_inbox_drafts()?;
+        app.restore_cooking(app.clock_ms)?;
         Ok(app)
     }
 
@@ -178,6 +181,7 @@ impl MiseKernelApp {
             clock_ms: 1_700_000_000_000,
             active_search_text: None,
             active_collection_filter: None,
+            cooking_checkpoint: None,
             sessions: BTreeMap::new(),
             active_session_id: None,
             timers: BTreeMap::new(),
@@ -311,6 +315,7 @@ impl KernelApp for MiseKernelApp {
             let version = self.store.data_version().map_err(map_err)?;
             if version != self.data_version.get() {
                 self.hlc_clock = self.store.restore_clock(now).map_err(map_err)?;
+                self.restore_cooking(now).map_err(map_err)?;
                 self.data_version.set(version);
             }
             self.hlc_clock.tick(now);

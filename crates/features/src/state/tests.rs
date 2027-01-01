@@ -262,6 +262,8 @@ fn timer_response_returns_to_its_step_and_only_completion_logs_a_meal() {
     s.start_step_timer("B", 40);
     assert!(logs().is_empty());
     s.tick_timers(16000);
+    drop(s);
+    let mut s = open(&dir);
     s.platform_event(&json!({"event":"timer-open","timer_id":timer.id}));
     assert_eq!(s.cooking_id, timer.session_id);
     assert_eq!(s.selected_recipe_id, Some(first.id));
