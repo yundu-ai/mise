@@ -31,6 +31,7 @@
 		A10000220000000000000022 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = B10000260000000000000026 /* AppShortcuts.strings */; };
 		A10000230000000000000023 /* App/MiseGlassTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000290000000000000029 /* App/MiseGlassTabBar.swift */; };
 		A10000990000000000000099 /* App/MisePerfHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000990000000000000099 /* App/MisePerfHarness.swift */; };
+		A10000980000000000000098 /* App/MiseProcessRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000980000000000000098 /* App/MiseProcessRun.swift */; };
 		A10000420000000000000042 /* MiseShareInboxBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000420000000000000042 /* MiseShareInboxBridge.swift */; };
 		A10000430000000000000043 /* MisePendingInboxStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000430000000000000043 /* MisePendingInboxStore.swift */; };
 		A10000410000000000000041 /* MiseTimerLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000410000000000000041 /* MiseTimerLiveActivity.swift */; };
@@ -108,6 +109,7 @@
 		B10000280000000000000028 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Resources/zh-Hans.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		B10000290000000000000029 /* App/MiseGlassTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/MiseGlassTabBar.swift; sourceTree = "<group>"; };
 		B10000990000000000000099 /* App/MisePerfHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/MisePerfHarness.swift; sourceTree = "<group>"; };
+		B10000980000000000000098 /* App/MiseProcessRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/MiseProcessRun.swift; sourceTree = "<group>"; };
 		B10000420000000000000042 /* MiseShareInboxBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Bridge/MiseShareInboxBridge.swift; sourceTree = "<group>"; };
 		B10000430000000000000043 /* MisePendingInboxStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Bridge/MisePendingInboxStore.swift; sourceTree = "<group>"; };
 		B10000410000000000000041 /* MiseTimerLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../platforms/apple/MiseAppleKit/Sources/MiseAppleKit/Capabilities/MiseTimerLiveActivity.swift; sourceTree = "<group>"; };
@@ -156,6 +158,7 @@
 				B10000010000000000000001 /* App/MiseAppDelegate.swift */,
 				B10000290000000000000029 /* App/MiseGlassTabBar.swift */,
 				B10000990000000000000099 /* App/MisePerfHarness.swift */,
+				B10000980000000000000098 /* App/MiseProcessRun.swift */,
 				B10000080000000000000008 /* App/MiseApp.entitlements */,
 				B10000420000000000000042 /* MiseShareInboxBridge.swift */,
 				B10000430000000000000043 /* MisePendingInboxStore.swift */,
@@ -338,6 +341,7 @@
 				A10000010000000000000001 /* App/MiseAppDelegate.swift in Sources */,
 				A10000230000000000000023 /* App/MiseGlassTabBar.swift in Sources */,
 				A10000990000000000000099 /* App/MisePerfHarness.swift in Sources */,
+				A10000980000000000000098 /* App/MiseProcessRun.swift in Sources */,
 				A10000420000000000000042 /* MiseShareInboxBridge.swift in Sources */,
 				A10000430000000000000043 /* MisePendingInboxStore.swift in Sources */,
 				A10000410000000000000041 /* MiseTimerLiveActivity.swift in Sources */,

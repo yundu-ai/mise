@@ -358,7 +358,7 @@ final class MisePerfHostViewController: UIViewController {
         receipts.append(contentsOf: wheelReceipts)
     }
 
-    private func runTrial(n: Int, run: Int, sourceDir: URL, scratchRoot: URL) async -> [String: Any]? {
+    private func runTrial(n: Int, run: Int, sourceDir: URL, scratchRoot: URL, processStart: Double? = nil) async -> [String: Any]? {
         let fm = FileManager.default
         let workDir = scratchRoot.appendingPathComponent("work-\(n)-\(run)", isDirectory: true)
         try? fm.removeItem(at: workDir)
@@ -377,7 +377,7 @@ final class MisePerfHostViewController: UIViewController {
         guard resetOk else { print("MISE_PERF_REASON reset_failed"); return nil }
 
         MiseMetalProbeState.shared.reset(action: "cold")
-        var marks: [String: Double] = ["cold": CACurrentMediaTime()]
+        var marks: [String: Double] = ["cold": processStart ?? CACurrentMediaTime()]
         var receipts: [(Double, String)] = []
 
         let (_, handle) = mountChild()
@@ -453,21 +453,6 @@ final class MisePerfHostViewController: UIViewController {
 
     private func runMatrix() async throws -> Int32 {
         let fm = FileManager.default
-        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
-        let name = MisePerfConfig.outputFileName
-        guard name.hasPrefix("mise-"), name.hasSuffix(".jsonl"), !name.contains("/") else {
-            return 2
-        }
-        let outUrl = docs.appendingPathComponent(name)
-        guard !fm.fileExists(atPath: outUrl.path) else {
-            print("MISE_PERF_FAIL output already exists")
-            return 2
-        }
-
-        let scratchRoot = fm.temporaryDirectory.appendingPathComponent("mise-perf-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: scratchRoot, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: scratchRoot) }
-
         defer { _ = mise_mobile_perf_reset_data_dir(nil) }
         #if DEBUG
         let profile = "debug"
@@ -487,6 +472,26 @@ final class MisePerfHostViewController: UIViewController {
             "git": MisePerfConfig.gitRevision,
             "bundle_id": Bundle.main.bundleIdentifier ?? "unknown",
         ]
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("--process-run") {
+            guard let process = MiseProcessRun(arguments: args) else { return 2 }
+            return try await process.execute(meta: meta, seed: seedTier, measure: runTrial)
+        }
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let name = MisePerfConfig.outputFileName
+        guard name.hasPrefix("mise-"), name.hasSuffix(".jsonl"), !name.contains("/") else {
+            return 2
+        }
+        let outUrl = docs.appendingPathComponent(name)
+        guard !fm.fileExists(atPath: outUrl.path) else {
+            print("MISE_PERF_FAIL output already exists")
+            return 2
+        }
+
+        let scratchRoot = fm.temporaryDirectory.appendingPathComponent("mise-perf-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: scratchRoot, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: scratchRoot) }
+
         try appendJsonLine(meta, to: outUrl)
         print("MISE_PERF_META model=\(MisePerfConfig.hardwareModel()) system=\(UIDevice.current.systemVersion) hz=\(maxHz) profile=\(profile)")
 
