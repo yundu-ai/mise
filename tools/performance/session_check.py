@@ -13,3 +13,8 @@ def require_visible_session():
                and user.get('kCGSSessionUserID', os.getuid()) == os.getuid()
                and not user.get('CGSSessionScreenIsLocked') for user in users):
         raise SystemExit('Metal capture stopped: unlock the active Mac session before measuring.')
+
+
+def require_progress(consecutive_failures):
+    if consecutive_failures >= 3:
+        raise SystemExit('Metal capture stopped after three consecutive incomplete trials.')

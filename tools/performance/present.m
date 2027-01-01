@@ -25,21 +25,20 @@ void mise_perf_begin_activity(void) {
     }
 }
 
-static void miseEnsureWindowVisible(BOOL discarded) {
+static void miseEnsureWindowVisible(BOOL force) {
     dispatch_async(dispatch_get_main_queue(), ^{
         for (NSWindow *w in NSApp.windows) {
             if ([w.title isEqualToString:@"Mise Performance"]) {
                 BOOL visible = (w.occlusionState & NSWindowOcclusionStateVisible) != 0;
                 char state[128];
                 int length = snprintf(state, sizeof(state), "WINDOW %.9f %d %d %d %d %d\n",
-                                      CACurrentMediaTime(), discarded, w.isVisible, visible,
+                                      CACurrentMediaTime(), force, w.isVisible, visible,
                                       w.isOnActiveSpace, w.isKeyWindow);
                 miseWriteLine(state, length);
-                if (!w.isOnActiveSpace || !w.isVisible || !visible) {
-                    if (!w.isOnActiveSpace) {
-                        w.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace |
-                                               NSWindowCollectionBehaviorFullScreenAuxiliary;
-                    }
+                if (w.level != NSFloatingWindowLevel || !w.isVisible || !visible) {
+                    w.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
+                                           NSWindowCollectionBehaviorFullScreenAuxiliary;
+                    w.level = NSFloatingWindowLevel;
                     [w orderFrontRegardless];
                 }
                 gMiseWindowRaised = YES;

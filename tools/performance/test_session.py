@@ -18,3 +18,10 @@ class SessionTest(unittest.TestCase):
         with patch('session_check.plistlib.loads', return_value={'IOConsoleUsers': users}), \
                 patch('session_check.sp.check_output', return_value=b''):
             require_visible_session()
+
+    def test_mac_stops_after_three_consecutive_unpresented_trials(self):
+        from session_check import require_progress
+        require_progress(0)
+        require_progress(2)
+        with self.assertRaises(SystemExit):
+            require_progress(3)

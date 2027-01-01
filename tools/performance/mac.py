@@ -14,7 +14,7 @@ import time
 
 from report import metrics as validate_row_metrics
 
-from session_check import require_visible_session
+from session_check import require_progress, require_visible_session
 
 now = ctypes.CDLL('/System/Library/Frameworks/QuartzCore.framework/QuartzCore').CACurrentMediaTime
 now.restype = ctypes.c_double
@@ -163,6 +163,7 @@ def main():
             seed(source, n)
             requested = int(sys.argv[1]) if len(sys.argv) > 1 else 30
             completed = 0
+            consecutive_failures = 0
             for attempt in range(requested + max(15, requested)):
                 require_visible_session()
                 work = root / 'run'
@@ -176,9 +177,12 @@ def main():
                         row['failure'] = str(exc) or type(exc).__name__
                 if 'failure' in row:
                     print(json.dumps(dict(n=n, attempt=attempt, **row)), flush=True)
-                    print(f'{n}/attempt={attempt}: incomplete trace ({row["failure"]}), retry', file=sys.stderr)
+                    print(f'{n}/attempt={attempt}: incomplete trace ({row["failure"]})', file=sys.stderr)
+                    consecutive_failures += 1
+                    require_progress(consecutive_failures)
                     continue
                 print(json.dumps(dict(n=n, run=completed, attempt=attempt, **row)), flush=True)
+                consecutive_failures = 0
                 completed += 1
                 if completed == requested:
                     break
