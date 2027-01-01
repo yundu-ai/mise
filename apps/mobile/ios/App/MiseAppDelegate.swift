@@ -251,7 +251,7 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
         },
         emit: platformEvent
     )
-    private var lastTick = ContinuousClock.now
+    private var tickClock = MiseTimerTickClock()
     private var glassTabBar: MiseGlassTabBar?
     private var lastReportedWidth: Float = 0
     private var tickTimer: Timer?
@@ -280,10 +280,15 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
         }
         syncTabBarState(animated: false)
 
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(sceneResuming(_:)),
+            name: UIScene.willEnterForegroundNotification, object: nil
+        )
         tickTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             // viewDidLoad schedules this timer on the main run loop.
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.advanceTimers()
                 if let handle = input?.appHandle {
                     if self.pendingTimerProbe && ironside_app_state(handle) == 2 {
                         self.pendingTimerProbe = false
@@ -291,15 +296,22 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
                     }
                     mise_mobile_load_covers(handle)
                 }
-                let now = ContinuousClock.now
-                let delta = self.lastTick.duration(to: now).components
-                self.lastTick = now
-                _ = mise_mobile_tick(UInt64(delta.seconds * 1000 + delta.attoseconds / 1_000_000_000_000_000))
                 MisePendingPlatformEvents.flush()
                 self.drainRustHostActions()
                 self.syncTabBarState()
             }
         }
+    }
+
+    @objc private func sceneResuming(_ notification: Notification) {
+        guard let scene = notification.object as? UIWindowScene,
+              scene === viewIfLoaded?.window?.windowScene else { return }
+        advanceTimers()
+    }
+
+    private func advanceTimers() {
+        let elapsed = tickClock.takeMilliseconds(at: .now)
+        if elapsed > 0 { _ = mise_mobile_tick(elapsed) }
     }
 
     override func viewDidLayoutSubviews() {

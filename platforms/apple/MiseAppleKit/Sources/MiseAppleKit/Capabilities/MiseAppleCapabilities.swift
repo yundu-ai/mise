@@ -15,6 +15,23 @@ import AppKit
 import IOKit.pwr_mgt
 #endif
 
+struct MiseTimerTickClock {
+    private var anchor: ContinuousClock.Instant
+
+    init(start: ContinuousClock.Instant = .now) {
+        anchor = start
+    }
+
+    mutating func takeMilliseconds(at now: ContinuousClock.Instant) -> UInt64 {
+        guard now > anchor else { return 0 }
+        let delta = anchor.duration(to: now).components
+        let milliseconds = delta.seconds * 1_000 + delta.attoseconds / 1_000_000_000_000_000
+        // Keep the fractional millisecond for the next poll.
+        anchor += .milliseconds(milliseconds)
+        return UInt64(milliseconds)
+    }
+}
+
 public enum MiseNotificationScheduleResult: Sendable, Equatable {
     case scheduled
     case deniedFallbackToForeground

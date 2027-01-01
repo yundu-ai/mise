@@ -218,3 +218,19 @@ private actor ExpiryBackend: MiseTimerLiveActivityBackend {
     }
     func endActivity(timerId: String) async { ended.append(timerId) }
 }
+
+extension TimerNotificationTests {
+    func testTickClockCarriesSubMillisecondTimeAcrossSleepAndImmediatePoll() {
+        let start = ContinuousClock.now
+        var clock = MiseTimerTickClock(start: start)
+        var total: UInt64 = 0
+        for i in 1...4_000 {
+            total += clock.takeMilliseconds(at: start + .microseconds(249_750 * i))
+        }
+        XCTAssertEqual(total, 999_000)
+        let resumed = start + .seconds(1_060)
+        XCTAssertEqual(clock.takeMilliseconds(at: resumed), 61_000)
+        XCTAssertEqual(clock.takeMilliseconds(at: resumed), 0)
+        XCTAssertEqual(clock.takeMilliseconds(at: resumed + .milliseconds(250)), 250)
+    }
+}
