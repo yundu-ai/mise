@@ -36,7 +36,20 @@ pub fn import_mise_bundle(
     source_label: impl Into<String>,
     now_ms: i64,
 ) -> Result<BundleImportReport, MiseError> {
-    import_mise_bundle_with_policy(store, media, zip_bytes, source_label, now_ms, false)
+    import_mise_bundle_with_policy(
+        store,
+        media,
+        zip_bytes,
+        source_label,
+        now_ms,
+        ImportPolicy::External,
+    )
+}
+
+pub(crate) enum ImportPolicy {
+    External,
+    Seed,
+    Reload,
 }
 
 /// Same atomic import as [`import_mise_bundle`], optionally routing every hash-mismatched
@@ -47,7 +60,7 @@ pub(crate) fn import_mise_bundle_with_policy(
     zip_bytes: &[u8],
     source_label: impl Into<String>,
     now_ms: i64,
-    force_draft_on_conflict: bool,
+    policy: ImportPolicy,
 ) -> Result<BundleImportReport, MiseError> {
     let verified = prevalidate_zip_and_manifest(zip_bytes)?;
     let manifest = verified.manifest;
@@ -105,7 +118,7 @@ pub(crate) fn import_mise_bundle_with_policy(
                     continue;
                 }
 
-                if existing.locally_modified || force_draft_on_conflict {
+                if existing.locally_modified || matches!(policy, ImportPolicy::Reload) {
                     let proposed = build_updated_copy(
                         &existing,
                         &orig,
@@ -146,6 +159,15 @@ pub(crate) fn import_mise_bundle_with_policy(
             }
 
             let mut copy = orig.fork(None, now_ms);
+            // Only the locally constructed pack may claim reserved identities.
+            if !matches!(policy, ImportPolicy::External) {
+                crate::starter_pack::assign_ids(&mut copy, &effective_source_id)?;
+                if store.get_recipe(copy.id)?.is_some() {
+                    return Err(MiseError::Storage(
+                        "starter identity already occupied".into(),
+                    ));
+                }
+            }
             copy.visibility = Visibility::Private;
             copy.collection_ids = mapped_cols;
             copy.locally_modified = false;

@@ -139,3 +139,40 @@ fn starter_pack_steps_bind_exact_ingredient_ids_in_both_locales() {
         assert!(step2.contains(&id_of(sesame_ing)));
     }
 }
+
+#[test]
+fn starter_identity_and_step_bindings_match_across_locales_only_for_builtin_seeds() {
+    let identities = |locale, external| {
+        let dir = tempdir().unwrap();
+        let store = MiseStore::open(dir.path().join("mise.db")).unwrap();
+        let media = MediaStore::open(dir.path().join("media")).unwrap();
+        if external {
+            let bytes = build_starter_pack_bundle_bytes_for(locale).unwrap();
+            crate::import_mise_bundle(&store, &media, &bytes, super::STARTER_PACK_SOURCE_LABEL, 1)
+                .unwrap();
+        } else {
+            seed_starter_pack_if_needed_for(&store, &media, locale, 1).unwrap();
+        }
+        store
+            .search_recipes(&Default::default())
+            .unwrap()
+            .into_iter()
+            .map(|r| {
+                let slug = r.origin.external_source().unwrap().1.to_owned();
+                let ingredients = r.ingredients.iter().map(|i| i.id).collect::<Vec<_>>();
+                let steps = r
+                    .steps
+                    .into_iter()
+                    .map(|s| (s.id, s.ingredient_ids))
+                    .collect::<Vec<_>>();
+                (slug, (r.id, ingredients, steps))
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let built_in = identities(AppLocale::ZhCn, false);
+    assert_eq!(built_in.len(), 4);
+    assert_eq!(built_in, identities(AppLocale::EnUs, false));
+    for (slug, (id, _, _)) in identities(AppLocale::ZhCn, true) {
+        assert_ne!(built_in[&slug].0, id);
+    }
+}

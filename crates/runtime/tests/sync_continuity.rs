@@ -295,6 +295,11 @@ fn two_store_lan_qr_session_convergence_observability_and_offline_open_exports()
 
     // 2. First LAN QR transfer: Mac <-> iPhone.
     run_qr_pair();
+    assert_eq!(
+        phone.snapshot().recipes.len(),
+        recipes.len(),
+        "shared starter recipes"
+    );
     assert!(mac.last_qr_transfer_ms().is_some());
     assert!(phone.last_qr_transfer_ms().is_some());
     assert_eq!(phone.qr_sync_status().state, SyncChannelState::Completed);

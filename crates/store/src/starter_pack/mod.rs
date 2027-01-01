@@ -14,8 +14,8 @@ use mise_core::{
 use mise_i18n::AppLocale;
 use serde::{Deserialize, Serialize};
 
-use crate::bundle::import_mise_bundle_with_policy;
-use crate::{BundleImportReport, MediaStore, MiseStore, import_mise_bundle, pack_manifest_to_zip};
+use crate::bundle::{ImportPolicy, import_mise_bundle_with_policy};
+use crate::{BundleImportReport, MediaStore, MiseStore, pack_manifest_to_zip};
 
 pub const META_STARTER_PACK_SEEDED: &str = "starter_pack_seeded";
 pub const STARTER_PACK_SOURCE_LABEL: &str = "mise.starter_pack";
@@ -95,7 +95,14 @@ pub fn seed_starter_pack_if_needed_for(
     }
 
     let bytes = build_starter_pack_bundle_bytes_for(locale)?;
-    let report = import_mise_bundle(store, media, &bytes, STARTER_PACK_SOURCE_LABEL, now_ms)?;
+    let report = import_mise_bundle_with_policy(
+        store,
+        media,
+        &bytes,
+        STARTER_PACK_SOURCE_LABEL,
+        now_ms,
+        ImportPolicy::Seed,
+    )?;
     store.set_app_meta(META_STARTER_PACK_SEEDED, "1")?;
 
     Ok(StarterPackSeedReport {
@@ -132,7 +139,7 @@ pub fn reload_starter_pack_for(
         &bytes,
         STARTER_PACK_SOURCE_LABEL,
         now_ms,
-        true,
+        ImportPolicy::Reload,
     )?;
     store.set_app_meta(META_STARTER_PACK_SEEDED, "1")?;
     Ok(report)
@@ -159,4 +166,33 @@ pub(super) fn attach_starter_origin(recipe: &mut Recipe, slug: &str) {
         source_recipe_id: Some(slug.into()),
         source_content_hash: Some(hash),
     };
+}
+
+// Slots and child positions are persistent across locales. Never reuse a slot.
+pub(crate) fn assign_ids(recipe: &mut Recipe, slug: &str) -> Result<(), MiseError> {
+    use mise_core::{CookStepId, IngredientLineId, RecipeId};
+    let slot = match slug {
+        "starter/ginger-scallion-noodles" => 1,
+        "starter/miso-citrus-salmon" => 2,
+        "starter/braised-beef-daikon" => 3,
+        "starter/silky-steamed-egg" => 4,
+        _ => return Err(MiseError::Storage("unknown starter recipe".into())),
+    };
+    let uuid = |kind: u8, index: usize| format!("2000000{kind}-0000-4000-800{slot}-{index:012x}");
+    recipe.id = RecipeId::parse(&uuid(0, 0)).map_err(crate::storage_err)?;
+    let mut lines = BTreeMap::new();
+    for (index, line) in recipe.ingredients.iter_mut().enumerate() {
+        let old = line.id;
+        line.id = IngredientLineId::parse(&uuid(1, index)).map_err(crate::storage_err)?;
+        lines.insert(old, line.id);
+    }
+    for (index, step) in recipe.steps.iter_mut().enumerate() {
+        step.id = CookStepId::parse(&uuid(2, index)).map_err(crate::storage_err)?;
+        for id in &mut step.ingredient_ids {
+            *id = *lines
+                .get(id)
+                .ok_or_else(|| MiseError::Storage("missing starter ingredient".into()))?;
+        }
+    }
+    Ok(())
 }
