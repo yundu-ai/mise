@@ -1,5 +1,7 @@
 # Release 性能基线报告（Mac + iPhone 17 Pro 分口径实测归档）
 
+> 下列为历史批次。最新结论见[进程冷启动与滚动复测](process-start.md)。旧版 iPhone 冷启动数字测量同进程重挂载，不能替代独立进程启动。
+
 > 口径声明：本报告严格区分三种独立测量口径——**(A) iPhone 17 Pro 物理真机 Release Metal 呈现回调口径**、**(B) macOS 桌面 Release Metal 呈现回调口径**、**(C) 既有 macOS Host 无头运行时 + `WidgetTree` 口径**。不同口径分列报告，绝不以无头基线或模拟器替代真机呈现结论。
 
 ---

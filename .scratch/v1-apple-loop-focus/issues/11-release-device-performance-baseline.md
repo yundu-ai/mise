@@ -6,6 +6,8 @@
 
 **Status:** ready-for-human
 
+最新验收以[独立进程与窗口记录](../../../docs/reviews/performance/process-start.md)为准。下列勾选记录保留原批次口径。新 iPhone 独立进程 90 轮达到数值门槛，程序校验值仅留存于主机。Mac 滚动 P95 达标，另有两次冷启动未呈现。暂不关闭本工单。
+
 对应规格中的用户故事 31，落地工程接缝 3（Release 性能压测）。
 
 - [x] 在 iPhone 17 Pro (`iPhone18,1`, iOS 27.2.1, 120 Hz) Release 真机建立同口径隔离 SQLite 测量链路（`tools/performance/ios.py` + `MisePerfHarness.swift` + `apps/mobile/ffi/src/perf.rs`），完成 4 / 340 / 3,000 条三档各 30 轮实测并落盘 `docs/reviews/performance/ios-iphone17pro-metal.jsonl`：三档全部离散交互 `P95 < 61 ms`（远低于 `< 100 ms` 门槛），90 轮 5,220 帧连续滚动全部达成 `hitch_ms_s P50/P95/max = 0.00 / 0.00 / 0.00 ms/s`（`longest_ms = 16.67 ms`），`report.py` 退出码 `0`。
