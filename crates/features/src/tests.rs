@@ -393,3 +393,21 @@ fn starter_pack_persistent_recipes_always_resolve_builtin_cover_images() {
 }
 
 mod household;
+
+#[test]
+fn timer_tick_keeps_paused_timer_and_completes_running_peer() {
+    let mut state = MiseUiState::default();
+    let mut paused = CookingTimer::start("Soup", 10, None, None, 0).unwrap();
+    paused.pause(0);
+    state.tray_timers.push(paused.clone());
+    state
+        .tray_timers
+        .push(CookingTimer::start("Tea", 1, None, None, 0).unwrap());
+    assert!(state.tick_timers(1_000));
+    assert_eq!(state.tray_timers[0], paused);
+    assert_eq!(
+        state.tray_timers[1].status,
+        mise_core::TimerStatus::Completed
+    );
+    assert!(!state.tick_timers(1_000));
+}

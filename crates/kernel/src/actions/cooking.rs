@@ -299,7 +299,6 @@ fn control_timer(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
     let tid =
         CookingTimerId::parse(req_str(params, "timer_id")?).map_err(|e| invalid(e.to_string()))?;
     let command = req_str(params, "command")?;
-    let now = app.next_timestamp_ms();
     let timer = app
         .timers
         .get_mut(&tid)
@@ -307,6 +306,8 @@ fn control_timer(app: &mut MiseKernelApp, params: &Value) -> Result<Value, Actio
             reason: format!("timer `{tid}` not found"),
         })?;
 
+    // Only explicit ticks advance countdowns. Other actions increment the logical write clock.
+    let now = timer.last_tick_ms;
     match command {
         "pause" => timer.pause(now),
         "resume" => timer.resume(now),

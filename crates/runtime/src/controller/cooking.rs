@@ -142,11 +142,12 @@ impl MiseRuntime {
         if elapsed_ms == 0 {
             return false;
         }
-        let has_running = self
-            .kernel
-            .lock()
-            .ok()
-            .is_some_and(|k| k.app().timers().values().any(|t| t.remaining_ms > 0));
+        let has_running = self.kernel.lock().ok().is_some_and(|k| {
+            k.app()
+                .timers()
+                .values()
+                .any(mise_core::CookingTimer::is_running)
+        });
         if !has_running {
             return false;
         }

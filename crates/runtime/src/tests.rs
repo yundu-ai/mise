@@ -470,10 +470,13 @@ fn timer_controls_keep_system_alerts_in_sync() {
     let id = rt.visible_timers()[0].id;
     rt.tick_timers(1250);
     assert!(rt.control_timer(id, "pause", None).applied);
+    assert_eq!(rt.visible_timers()[0].remaining_ms, 58_750);
+    assert!(!rt.tick_timers(60_000));
     assert!(rt.control_timer(id, "adjust", Some(5)).applied);
     assert_eq!(rec.inner.lock().unwrap().scheduled.len(), 1);
     assert!(rt.control_timer(id, "resume", None).applied);
     assert!(rt.control_timer(id, "adjust", Some(-10)).applied);
+    assert_eq!(rt.visible_timers()[0].remaining_ms, 53_750);
     assert!(rt.control_timer(id, "reset", None).applied);
     let bridge = rec.inner.lock().unwrap();
     assert_eq!(

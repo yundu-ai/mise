@@ -206,3 +206,37 @@ fn k2_meal_servings_override_preserves_identity_scales_fractions_and_feeds_cook_
         .clone();
     assert_eq!(next_entry["servings"], 2.0);
 }
+
+#[test]
+fn timer_controls_only_charge_explicit_elapsed_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut kernel = open(&dir.path().join("timers.sqlite"));
+    let start = run(
+        &mut kernel,
+        "mise.start_timer",
+        json!({"label":"汤", "duration_secs":2}),
+    );
+    let id = &start["timer"]["id"];
+    run(&mut kernel, "mise.tick_timers", json!({"elapsed_ms":999}));
+    run(
+        &mut kernel,
+        "mise.start_timer",
+        json!({"label":"茶", "duration_secs":60}),
+    );
+    let pause = run(
+        &mut kernel,
+        "mise.control_timer",
+        json!({"timer_id":id,"command":"pause"}),
+    );
+    assert_eq!(pause["timer"]["remaining_ms"], 1001);
+    run(&mut kernel, "mise.tick_timers", json!({"elapsed_ms":30000}));
+    run(
+        &mut kernel,
+        "mise.control_timer",
+        json!({"timer_id":id,"command":"resume"}),
+    );
+    let tick = run(&mut kernel, "mise.tick_timers", json!({"elapsed_ms":1000}));
+    assert_eq!(tick["expired_timer_ids"], json!([]));
+    let tick = run(&mut kernel, "mise.tick_timers", json!({"elapsed_ms":1}));
+    assert_eq!(tick["expired_timer_ids"], json!([id]));
+}

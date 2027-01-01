@@ -187,6 +187,10 @@ impl CookingTimer {
         self.status = TimerStatus::Cancelled;
     }
 
+    pub fn is_running(&self) -> bool {
+        self.status == TimerStatus::Running && self.remaining_ms > 0
+    }
+
     pub fn is_visible_in_tray(&self) -> bool {
         matches!(
             self.status,

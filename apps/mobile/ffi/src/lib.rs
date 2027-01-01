@@ -301,7 +301,7 @@ pub extern "C" fn mise_mobile_tick(dt_ms: u64) -> bool {
             let running = handles.state.with_untracked(|s| {
                 s.tray_timers
                     .iter()
-                    .any(|t| t.status == mise_core::TimerStatus::Running)
+                    .any(mise_core::CookingTimer::is_running)
             });
             let mut changed = host_actions::poll_pairing(handles.state);
             if let Some(elapsed) = accumulate_tick(&mut handles.timer_accum_ms, running, dt_ms) {

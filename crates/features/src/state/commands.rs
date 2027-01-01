@@ -428,9 +428,10 @@ impl MiseUiState {
         }
         let mut changed = false;
         for timer in &mut self.tray_timers {
-            if timer.remaining_ms > 0 {
+            if timer.is_running() {
                 let before_sec = timer.remaining_ms / 1_000;
-                timer.remaining_ms = timer.remaining_ms.saturating_sub(dt_ms);
+                let elapsed = i64::try_from(dt_ms).unwrap_or(i64::MAX);
+                timer.advance_to(timer.last_tick_ms.saturating_add(elapsed));
                 if timer.remaining_ms / 1_000 != before_sec || timer.remaining_ms == 0 {
                     changed = true;
                 }

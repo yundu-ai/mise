@@ -70,7 +70,11 @@ fn main() -> Result<(), ironside_ui::Error> {
     let ticker_effect = Arc::clone(&ticker);
     let _tick_mode_effect = Effect::new(move || {
         let mode = state_tick.with(|st| {
-            if st.tray_timers.iter().any(|t| t.remaining_ms > 0) {
+            if st
+                .tray_timers
+                .iter()
+                .any(mise_core::CookingTimer::is_running)
+            {
                 TICK_TIMER_1HZ
             } else {
                 TICK_IDLE
@@ -156,8 +160,11 @@ fn main() -> Result<(), ironside_ui::Error> {
                     && desktop_app.flush_external_updates()
             }
             HostTick::Frame(dt_ms) => {
-                let has_active_timers = state_tick
-                    .with_untracked(|st| st.tray_timers.iter().any(|t| t.remaining_ms > 0));
+                let has_active_timers = state_tick.with_untracked(|st| {
+                    st.tray_timers
+                        .iter()
+                        .any(mise_core::CookingTimer::is_running)
+                });
 
                 if has_active_timers {
                     timer_accum_ms += dt_ms;
