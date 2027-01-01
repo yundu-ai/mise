@@ -144,6 +144,11 @@ fn feature_views_render_native_form_and_persistent_timer_tray() {
     let dark_tree = runtime.widget_tree().expect("updated tree");
     assert!(contains_text(dark_tree, "退出"));
     assert!(contains_text(dark_tree, "07:00"));
+    sig.update(|s| assert!(s.tick_timers(419_250)));
+    runtime.update();
+    let last_second = runtime.widget_tree().unwrap();
+    assert!(contains_text(last_second, "00:01"));
+    assert!(!contains_text(last_second, "00:00"));
 }
 
 #[test]

@@ -169,7 +169,7 @@ fn main() -> Result<(), ironside_ui::Error> {
             }
             HostTick::Frame => {
                 let flushed = if let Some(elapsed) = ticker_ev.elapsed(Instant::now()) {
-                    state_tick.update(|st| st.tick_timers(elapsed));
+                    state_tick.update(|st| st.tick_host_timers(elapsed));
                     desktop_app.flush_external_updates()
                 } else {
                     false

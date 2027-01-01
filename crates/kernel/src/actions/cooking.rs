@@ -105,7 +105,15 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
             "Deterministically advance active CookingTimers by elapsed_ms",
             ActionRisk::Write,
             object_schema(
-                json!({ "elapsed_ms": { "type": "integer", "minimum": 0 } }),
+                json!({
+                    "elapsed_ms": { "type": "integer", "minimum": 0 },
+                    "elapsed_by_timer_ms": {
+                        "type": "object",
+                        "description": "Time running within this tick, at most elapsed_ms. Omitted timers use the full tick.",
+                        "propertyNames": {"format": "uuid"},
+                        "additionalProperties": {"type": "integer", "minimum": 0}
+                    }
+                }),
                 &["elapsed_ms"],
             ),
         ),
@@ -333,11 +341,28 @@ fn tick_timers(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionE
     if elapsed_ms < 0 {
         return Err(invalid("elapsed_ms must be non-negative"));
     }
+    let mut overrides = std::collections::BTreeMap::new();
+    if let Some(values) = params.get("elapsed_by_timer_ms") {
+        let values = values
+            .as_object()
+            .ok_or_else(|| invalid("elapsed_by_timer_ms must be an object"))?;
+        for (key, value) in values {
+            let id = CookingTimerId::parse(key).map_err(|e| invalid(e.to_string()))?;
+            let duration = value
+                .as_i64()
+                .filter(|ms| (0..=elapsed_ms).contains(ms))
+                .ok_or_else(|| invalid("timer elapsed time must be an integer within the tick"))?;
+            if overrides.insert(id, duration).is_some() {
+                return Err(invalid("duplicate timer id in elapsed_by_timer_ms"));
+            }
+        }
+    }
     let now = app.advance_clock_ms(elapsed_ms);
     let mut expired_ids = Vec::new();
     for timer in app.timers.values_mut() {
         // Action timestamps also advance on unrelated writes. Only count elapsed clock time.
-        if timer.advance_to(timer.last_tick_ms.saturating_add(elapsed_ms)) {
+        let delta = overrides.get(&timer.id).copied().unwrap_or(elapsed_ms);
+        if timer.advance_to(timer.last_tick_ms.saturating_add(delta)) {
             expired_ids.push(timer.id);
         }
     }

@@ -137,6 +137,40 @@ impl MiseRuntime {
         receipt
     }
 
+    /// The first host interval may have begun before a timer started or resumed.
+    pub fn tick_host_timers(&self, elapsed_ms: u64) -> bool {
+        self.tick_host_at(elapsed_ms, std::time::SystemTime::now())
+    }
+
+    pub(super) fn tick_host_at(&self, elapsed_ms: u64, now: std::time::SystemTime) -> bool {
+        let Ok(mut kernel) = self.kernel.lock() else {
+            return false;
+        };
+        if elapsed_ms == 0 || !kernel.app().timers().values().any(CookingTimer::is_running) {
+            return false;
+        }
+        let Ok(mut starts) = self.timer_starts.lock() else {
+            return false;
+        };
+        let mut params = json!({"elapsed_ms": elapsed_ms});
+        for (id, start) in starts.iter() {
+            let age = now.duration_since(*start).unwrap_or_default().as_millis();
+            if age < u128::from(elapsed_ms) {
+                params["elapsed_by_timer_ms"][id.to_string()] = json!(age as u64);
+            }
+        }
+        let result = kernel.dispatch(ironside_core::agent::ActionRequest::new(
+            ironside_core::agent::Actor::human(super::HUMAN_ACTOR_ID),
+            "mise.tick_timers",
+            params,
+        ));
+        if matches!(result, Ok(DispatchOutcome::Applied(_))) {
+            starts.clear();
+            return true;
+        }
+        false
+    }
+
     /// Advances active kernel timers by `elapsed_ms`. Returns `true` when any visible timer changed.
     pub fn tick_timers(&self, elapsed_ms: u64) -> bool {
         if elapsed_ms == 0 {

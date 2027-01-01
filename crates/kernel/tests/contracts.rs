@@ -240,3 +240,64 @@ fn timer_controls_only_charge_explicit_elapsed_time() {
     let tick = run(&mut kernel, "mise.tick_timers", json!({"elapsed_ms":1}));
     assert_eq!(tick["expired_timer_ids"], json!([id]));
 }
+
+#[test]
+fn timer_tick_only_charges_the_running_part_of_a_staggered_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut kernel = open(&dir.path().join("timers.sqlite"));
+    let first = run(
+        &mut kernel,
+        "mise.start_timer",
+        json!({"label":"汤", "duration_secs":1}),
+    );
+    let second = run(
+        &mut kernel,
+        "mise.start_timer",
+        json!({"label":"茶", "duration_secs":1}),
+    );
+    let late_id = second["timer"]["id"].as_str().unwrap();
+    let tick = run(
+        &mut kernel,
+        "mise.tick_timers",
+        json!({
+            "elapsed_ms": 1000, "elapsed_by_timer_ms": {(late_id): 250}
+        }),
+    );
+    assert_eq!(tick["expired_timer_ids"], json!([first["timer"]["id"]]));
+    let tick = run(&mut kernel, "mise.tick_timers", json!({"elapsed_ms":749}));
+    assert_eq!(tick["expired_timer_ids"], json!([]));
+    let tick = run(&mut kernel, "mise.tick_timers", json!({"elapsed_ms":1}));
+    assert_eq!(tick["expired_timer_ids"], json!([late_id]));
+}
+
+#[test]
+fn timer_tick_rejects_invalid_overrides_before_advancing_any_clock() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut kernel = open(&dir.path().join("timers.sqlite"));
+    let start = run(
+        &mut kernel,
+        "mise.start_timer",
+        json!({"label":"汤", "duration_secs":10}),
+    );
+    let id = start["timer"]["id"].as_str().unwrap();
+    let before = run(&mut kernel, "mise.tick_timers", json!({"elapsed_ms":0}));
+    for overrides in [
+        json!(null),
+        json!([]),
+        json!({"invalid": 50}),
+        json!({(id): -1}),
+        json!({(id): 0.5}),
+        json!({(id): 1001}),
+    ] {
+        let result = kernel.dispatch(ActionRequest::new(
+            Actor::human("cook"),
+            "mise.tick_timers",
+            json!({"elapsed_ms":1000, "elapsed_by_timer_ms": overrides}),
+        ));
+        assert!(!matches!(result, Ok(DispatchOutcome::Applied(_))));
+        assert_eq!(
+            run(&mut kernel, "mise.tick_timers", json!({"elapsed_ms":0})),
+            before
+        );
+    }
+}

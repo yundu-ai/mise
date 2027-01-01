@@ -6,9 +6,11 @@ mod export;
 mod plugins;
 pub use export::RecipeExport;
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use ironside_core::agent::{ActionRequest, Actor, DispatchOutcome};
 use mise_core::{
@@ -65,6 +67,7 @@ impl CommandReceipt {
 #[derive(Clone)]
 pub struct MiseRuntime {
     demo: bool,
+    timer_starts: Arc<Mutex<BTreeMap<mise_core::CookingTimerId, SystemTime>>>,
     pub(super) kernel: PersistentKernelHandle,
     pub(super) plugin_host: PluginHostHandle,
     pub(super) capabilities: Arc<Mutex<Box<dyn PlatformCapabilities>>>,
@@ -129,6 +132,7 @@ impl MiseRuntime {
     ) -> Self {
         Self {
             demo: false,
+            timer_starts: Default::default(),
             kernel,
             plugin_host,
             capabilities: Arc::new(Mutex::new(capabilities)),
@@ -333,12 +337,49 @@ impl MiseRuntime {
             .kernel
             .lock()
             .map_err(|_| "kernel lock poisoned".to_string())?;
-        kernel
+        let resume = action == "mise.control_timer"
+            && params["command"] == "resume"
+            && params["timer_id"]
+                .as_str()
+                .and_then(|id| mise_core::CookingTimerId::parse(id).ok())
+                .and_then(|id| kernel.app().timers().get(&id))
+                .is_some_and(|timer| timer.status == mise_core::TimerStatus::Paused);
+        let outcome = kernel
             .dispatch(ActionRequest::new(
                 Actor::human(HUMAN_ACTOR_ID),
                 action,
                 params,
             ))
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        if let DispatchOutcome::Applied(result) = &outcome
+            && matches!(
+                action,
+                "mise.start_timer"
+                    | "mise.control_timer"
+                    | "mise.finish_cook_session"
+                    | "mise.tick_timers"
+            )
+            && let Ok(mut starts) = self.timer_starts.lock()
+        {
+            let timers = kernel.app().timers();
+            starts.retain(|id, _| {
+                action != "mise.tick_timers"
+                    && timers
+                        .get(id)
+                        .is_some_and(mise_core::CookingTimer::is_running)
+            });
+            if (action == "mise.start_timer" || resume)
+                && let Ok(id) = serde_json::from_value(result.output["timer"]["id"].clone())
+                && timers
+                    .get(&id)
+                    .is_some_and(mise_core::CookingTimer::is_running)
+            {
+                starts.insert(id, SystemTime::now());
+            }
+        }
+        Ok(outcome)
     }
 }
+
+#[cfg(test)]
+mod cooking_tests;

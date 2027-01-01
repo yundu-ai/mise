@@ -157,7 +157,7 @@ pub(super) fn build_timer_row(
     palette: EditorialPalette,
 ) -> WidgetNode {
     let id = timer.id;
-    let rem = timer.remaining_ms / 1_000;
+    let rem = timer.remaining_ms.div_ceil(1_000);
     let progress = if timer.total_duration_ms > 0 {
         (timer.remaining_ms as f32 / timer.total_duration_ms as f32).clamp(0.0, 1.0)
     } else {

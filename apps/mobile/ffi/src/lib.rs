@@ -307,7 +307,7 @@ pub extern "C" fn mise_mobile_tick(dt_ms: u64) -> bool {
             if let Some(elapsed) = accumulate_tick(&mut handles.timer_accum_ms, running, dt_ms) {
                 handles
                     .state
-                    .update(|st| changed |= st.tick_timers(elapsed));
+                    .update(|st| changed |= st.tick_host_timers(elapsed));
             }
             changed
         })

@@ -53,7 +53,7 @@ impl MiseUiState {
         let _ = bridge.schedule_timer_notification(ScheduledNotification {
             timer_id: timer.id,
             title,
-            fire_after_secs: timer.remaining_ms / 1_000,
+            fire_after_secs: timer.remaining_ms.div_ceil(1_000),
         });
         self.tray_timers.push(timer);
     }
@@ -417,6 +417,18 @@ impl MiseUiState {
         self.i18n = I18nContext::new(resolved);
     }
 
+    /// Platform polling may include time before an individual countdown began.
+    pub fn tick_host_timers(&mut self, dt_ms: u64) -> bool {
+        let Some(rt) = &self.runtime else {
+            return self.tick_timers(dt_ms);
+        };
+        if !rt.tick_host_timers(dt_ms) {
+            return false;
+        }
+        self.tray_timers = rt.visible_timers();
+        true
+    }
+
     /// Advances live `CookingTimer` countdowns by `dt_ms` through `MiseRuntime` when attached.
     pub fn tick_timers(&mut self, dt_ms: u64) -> bool {
         if let Some(rt) = self.runtime.clone() {
@@ -429,10 +441,10 @@ impl MiseUiState {
         let mut changed = false;
         for timer in &mut self.tray_timers {
             if timer.is_running() {
-                let before_sec = timer.remaining_ms / 1_000;
+                let before_sec = timer.remaining_ms.div_ceil(1_000);
                 let elapsed = i64::try_from(dt_ms).unwrap_or(i64::MAX);
                 timer.advance_to(timer.last_tick_ms.saturating_add(elapsed));
-                if timer.remaining_ms / 1_000 != before_sec || timer.remaining_ms == 0 {
+                if timer.remaining_ms.div_ceil(1_000) != before_sec || timer.remaining_ms == 0 {
                     changed = true;
                 }
             }
