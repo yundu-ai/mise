@@ -294,27 +294,31 @@ final class MisePerfHostViewController: UIViewController {
 
     private func waitForPresented(action: String, since start: Double, handle: OpaquePointer?, timeout: Double = 8.0) async -> Bool {
         let deadline = CACurrentMediaTime() + timeout
-        // Give the mounted surface its own presentation interval. A process launch
-        // can already be older than 150 ms when its first drawable is submitted.
         var lastNudge = CACurrentMediaTime()
-        var retriedLayout = false
+        var recovery = FirstFrameRecovery(submitted: lastNudge)
         while CACurrentMediaTime() < deadline {
             if MiseMetalProbeState.shared.hasPresented(action: action, since: start) {
                 return true
             }
-            if let handle, CACurrentMediaTime() - lastNudge > 0.15 {
-                lastNudge = CACurrentMediaTime()
-                // A discarded initial drawable leaves no dirty scene for render_frame.
-                // Re-layout once, keeping the original start time and timeout.
-                if action == "cold", !retriedLayout,
-                   let metal = activeChild?.view as? IronsideMetalView,
-                   metal.window?.windowScene?.activationState == .foregroundActive {
-                    retriedLayout = true
-                    print("MISE_PERF_LAYOUT_RETRY")
-                    metal.resizeSurface(handle: handle)
+            let now = CACurrentMediaTime()
+            if let handle {
+                var redraw = false
+                if action == "cold", let metal = activeChild?.view as? IronsideMetalView {
+                    let active = metal.window?.windowScene?.activationState == .foregroundActive
+                    let trace = MiseMetalProbeState.shared.snapshot()
+                    let discarded = !trace.frames.isEmpty && trace.frames.count == trace.acquisitions.count
+                        && trace.frames.allSatisfy { $0.1 <= 0 }
+                    if recovery.shouldRetry(now: now, active: active, discarded: discarded) {
+                        print("MISE_PERF_LAYOUT_RETRY")
+                        metal.resizeSurface(handle: handle)
+                        redraw = true
+                    }
                 }
-                _ = ironside_app_sync_if_dirty(handle)
-                _ = ironside_app_render_frame(handle)
+                if redraw || now - lastNudge > 0.15 {
+                    lastNudge = now
+                    _ = ironside_app_sync_if_dirty(handle)
+                    _ = ironside_app_render_frame(handle)
+                }
             }
             try? await Task.sleep(nanoseconds: 5_000_000)
         }

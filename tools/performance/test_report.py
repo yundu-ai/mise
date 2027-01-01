@@ -1,6 +1,9 @@
+import io
+import json
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 
-from report import aggregate, metrics, validate_summary
+from report import aggregate, metrics, summarize, validate_summary
 
 
 def _make_row(n=4, run=0, hitch_gap=None, shop_ms=40.0):
@@ -147,6 +150,28 @@ class PresentationTest(unittest.TestCase):
         row['frames'] = [(a, 0 if a >= 6 else t, rss) for a, t, rss in row['frames']]
         tier = aggregate([row, _make_row()])[4]
         self.assertEqual((tier['trials'], tier['incomplete']), (1, 1))
+
+    def test_process_archive_requires_unique_launch_evidence_across_tiers(self):
+        meta = dict(platform='ios', profile='release', system='iOS', model='iPhone', max_hz=120,
+                    harness='ios-process-metal-present-callback', cold_origin='kernel-process-start')
+        rows = [dict(_make_row(n, i), pid=n * 100 + i, launch_id=f'{n}-{i}')
+                for n in (4, 340, 3000) for i in range(30)]
+        def check():
+            records = iter(json.dumps(row) for row in [meta, *rows])
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                summarize(records)
+        check()
+        for key in ('pid', 'launch_id'):
+            previous = rows[-1].pop(key)
+            with self.assertRaises(SystemExit):
+                check()
+            rows[-1][key] = rows[0][key]
+            with self.assertRaises(SystemExit):
+                check()
+            rows[-1][key] = previous
+        meta['cold_origin'] = 'remount'
+        with self.assertRaises(SystemExit):
+            check()
 
     def test_aggregate_skips_failed_retry_rows(self):
         rows = [_make_row(n=4, run=0), {'n': 4, 'run': 99, 'failure': 'shop', 'marks': {}}]

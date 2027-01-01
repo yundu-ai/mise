@@ -82,3 +82,21 @@ struct MiseProcessRun {
         return 0
     }
 }
+
+/// Re-submit a blank surface with bounded backoff. The original launch clock and
+/// deadline stay unchanged. Do not consume an attempt while the scene is inactive.
+struct FirstFrameRecovery {
+    private var lastSubmission: Double
+    private var attempts = 0
+
+    init(submitted: Double) { lastSubmission = submitted }
+
+    mutating func shouldRetry(now: Double, active: Bool, discarded: Bool) -> Bool {
+        guard active, attempts < 5 else { return false }
+        let delay = 0.04 * Double(1 << attempts)
+        guard now - lastSubmission >= (discarded ? delay : max(0.15, delay)) else { return false }
+        attempts += 1
+        lastSubmission = now
+        return true
+    }
+}

@@ -69,9 +69,8 @@ class ProcessCaptureTest(unittest.TestCase):
         self.assertEqual(trace[-1]['failure'], 'cold')
         self.assertTrue(trace[-1]['frames'])
 
-
     def test_preserves_cold_timeout_diagnostic_without_device_console(self):
-        self.rows = [dict(n=3000, run=i, pid=i+1, launch_id=str(i), failure='incomplete trial')
+        self.rows = [dict(n=3000, run=i, pid=i + 1, launch_id=str(i), failure='incomplete trial')
                      for i in range(3)]
         ok, trace = self.collect(30)
         self.assertFalse(ok)

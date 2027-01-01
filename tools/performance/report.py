@@ -143,6 +143,27 @@ def validate_summary(meta, tiers, min_trials=REQUIRED_TRIALS):
     return errors
 
 
+def process_errors(meta, rows):
+    """Recheck independent launches when replaying an archived iOS matrix."""
+    if meta.get('harness') != 'ios-process-metal-present-callback':
+        return []
+    errors = []
+    if meta.get('cold_origin') != 'kernel-process-start' or meta.get('profile') != 'release':
+        errors.append('expected Release process birth clock')
+    pids, launches = set(), set()
+    for row in rows:
+        if 'failure' in row:
+            continue
+        pid, launch = row.get('pid'), row.get('launch_id')
+        if (type(pid) is not int or pid <= 0 or not isinstance(launch, str) or not launch
+                or pid in pids or launch in launches):
+            errors.append(f"tier {row['n']} run {row['run']}: missing or repeated process identity")
+            continue
+        pids.add(pid)
+        launches.add(launch)
+    return errors
+
+
 def summarize(stream, enforce_thresholds=True):
     meta = json.loads(next(stream))
     print(meta)
@@ -158,7 +179,7 @@ def summarize(stream, enforce_thresholds=True):
             print(
                 f'{key:18} {stat["p50"]:8.2f} {stat["p95"]:8.2f} {stat["max"]:8.2f}'
             )
-    errors = validate_summary(meta, tiers)
+    errors = validate_summary(meta, tiers) + process_errors(meta, rows)
     if errors and enforce_thresholds:
         for err in errors:
             print(f'FAIL: {err}', file=sys.stderr)
