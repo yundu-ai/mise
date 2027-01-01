@@ -32,6 +32,7 @@ def measure(work, lib):
     frames = []
     acquisitions = {}
     receipts = []
+    windows = []
     marks = {'cold': now()}
     p = sp.Popen([exe], cwd=work, env=dict(os.environ, DYLD_INSERT_LIBRARIES=str(lib)),
                  stdin=sp.PIPE, stderr=sp.PIPE, text=True)
@@ -43,6 +44,11 @@ def measure(work, lib):
                 print(line.rstrip(), file=sys.stderr)
             if line.startswith('ACQUIRE '):
                 acquisitions[float(line.split()[1])] = action
+            elif line.startswith('WINDOW '):
+                _, at, dropped, visible, unoccluded, active_space, key = line.split()
+                windows.append(dict(at=float(at), dropped=bool(int(dropped)), visible=bool(int(visible)),
+                                    unoccluded=bool(int(unoccluded)), active_space=bool(int(active_space)),
+                                    key=bool(int(key))))
             elif line.startswith('FRAME '):
                 _, acquired, shown, rss = line.split()
                 frames.append((float(acquired), float(shown), int(rss)))
@@ -124,7 +130,8 @@ def measure(work, lib):
         reader.join()
     if p.returncode != 0 and not failure:
         failure = f'exit {p.returncode}'
-    row = dict(marks=marks, frames=frames, receipts=receipts, acquisitions=list(acquisitions.items()))
+    row = dict(marks=marks, frames=frames, receipts=receipts, acquisitions=list(acquisitions.items()),
+               windows=windows)
     if failure:
         row['failure'] = failure
     return row

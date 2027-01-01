@@ -59,6 +59,27 @@ class PresentationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             metrics(row)
 
+    def test_hitch_normalizes_boundary_stalls_by_whole_gesture(self):
+        for leading in (True, False):
+            with self.subTest(leading=leading):
+                row = _make_row()
+                def dropped(t):
+                    return 4 <= t <= 5 and ((t < 4.6) if leading else (t > 4.4))
+                row['frames'] = [(a, 0 if dropped(t) else t, rss) for a, t, rss in row['frames']]
+                result = metrics(row)
+                self.assertGreater(result['hitch_ms_s'], 570.)
+                self.assertLess(result['hitch_ms_s'], 610.)
+                self.assertGreater(result['scroll_zero'], 30)
+                self.assertGreater(result['scroll_head_ms' if leading else 'scroll_tail_ms'], 590.)
+
+    def test_zero_duration_or_missing_ack_is_incomplete(self):
+        short = _make_row(run=1)
+        short['marks']['end'] = short['marks']['scroll']
+        missing = _make_row(run=2)
+        missing['receipts'].pop(0)
+        tier = aggregate([_make_row(), short, missing])[4]
+        self.assertEqual((tier['trials'], tier['incomplete']), (1, 2))
+
     def test_smooth_60hz_scroll_has_zero_hitch(self):
         row = _make_row()
         res = metrics(row)
@@ -113,6 +134,19 @@ class PresentationTest(unittest.TestCase):
         incomplete = [r for r in rows if not (r['n'] == 340 and r['run'] == 29)]
         errors = validate_summary(meta, aggregate(incomplete))
         self.assertTrue(any('tier 340: only 29 trials' in e for e in errors))
+
+    def test_successful_retries_do_not_hide_an_incomplete_trial(self):
+        meta = {'system': 'macOS', 'model': 'Mac', 'max_hz': 120}
+        rows = [_make_row(n=n, run=i) for n in (4, 340, 3000) for i in range(30)]
+        rows.append({'n': 340, 'attempt': 0, 'failure': 'input'})
+        errors = validate_summary(meta, aggregate(rows))
+        self.assertTrue(any('tier 340' in e and 'incomplete' in e for e in errors))
+
+    def test_missing_present_after_ack_is_incomplete_without_losing_other_runs(self):
+        row = _make_row(run=1)
+        row['frames'] = [(a, 0 if a >= 6 else t, rss) for a, t, rss in row['frames']]
+        tier = aggregate([row, _make_row()])[4]
+        self.assertEqual((tier['trials'], tier['incomplete']), (1, 1))
 
     def test_aggregate_skips_failed_retry_rows(self):
         rows = [_make_row(n=4, run=0), {'n': 4, 'run': 99, 'failure': 'shop', 'marks': {}}]
