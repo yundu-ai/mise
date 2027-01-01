@@ -5,6 +5,7 @@ python3 tools/performance/report.py < fresh.jsonl
 """
 import argparse
 import json
+import re
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -79,7 +80,18 @@ def capture(device, output, trials, revision):
                 raw = payload(lines, 'MISE_PROCESS_ROW ') or {}
                 row = {k: raw[k] for k in ('pid', 'launch_id', 'marks', 'receipts',
                                            'frames', 'acquisitions', 'failure') if k in raw}
-                row.update(n=n, run=run)
+                row.update(n=n, run=run, layout_retries=lines.count('MISE_PERF_LAYOUT_RETRY'))
+                if row.get('failure') == 'incomplete trial':
+                    for line in lines:
+                        match = re.fullmatch(
+                            r'MISE_PERF_REASON cold_timeout active=(true|false) state=([0-9]+) '
+                            r'acquired=([0-9]+) callbacks=([0-9]+) zero=([0-9]+)', line)
+                        if match:
+                            row['failure'] = 'cold_timeout'
+                            row['cold_probe'] = dict(active=match[1] == 'true', state=int(match[2]),
+                                                     acquired=int(match[3]), callbacks=int(match[4]),
+                                                     zero=int(match[5]))
+                            break
                 pid, launch_id = row.get('pid'), row.get('launch_id')
                 if (raw.get('n'), raw.get('run')) != (n, run):
                     error = error or 'wrong_trial'

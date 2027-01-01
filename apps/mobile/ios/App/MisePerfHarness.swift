@@ -294,7 +294,9 @@ final class MisePerfHostViewController: UIViewController {
 
     private func waitForPresented(action: String, since start: Double, handle: OpaquePointer?, timeout: Double = 8.0) async -> Bool {
         let deadline = CACurrentMediaTime() + timeout
-        var lastNudge = start
+        // Give the mounted surface its own presentation interval. A process launch
+        // can already be older than 150 ms when its first drawable is submitted.
+        var lastNudge = CACurrentMediaTime()
         var retriedLayout = false
         while CACurrentMediaTime() < deadline {
             if MiseMetalProbeState.shared.hasPresented(action: action, since: start) {
@@ -304,13 +306,12 @@ final class MisePerfHostViewController: UIViewController {
                 lastNudge = CACurrentMediaTime()
                 // A discarded initial drawable leaves no dirty scene for render_frame.
                 // Re-layout once, keeping the original start time and timeout.
-                if action == "cold", !retriedLayout {
+                if action == "cold", !retriedLayout,
+                   let metal = activeChild?.view as? IronsideMetalView,
+                   metal.window?.windowScene?.activationState == .foregroundActive {
                     retriedLayout = true
                     print("MISE_PERF_LAYOUT_RETRY")
-                    if let metal = activeChild?.view as? IronsideMetalView,
-                       metal.window?.windowScene?.activationState == .foregroundActive {
-                        metal.resizeSurface(handle: handle)
-                    }
+                    metal.resizeSurface(handle: handle)
                 }
                 _ = ironside_app_sync_if_dirty(handle)
                 _ = ironside_app_render_frame(handle)

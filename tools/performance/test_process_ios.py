@@ -29,7 +29,7 @@ class ProcessCaptureTest(unittest.TestCase):
             row = self.rows.pop(0)
             if not row:
                 raise subprocess.TimeoutExpired(cmd, 20)
-            text = f'MISE_PROCESS_META {json.dumps(meta)}\nMISE_PROCESS_ROW {json.dumps(row)}'
+            text = f'MISE_PERF_LAYOUT_RETRY\nMISE_PERF_REASON cold_timeout active=true state=2 acquired=3 callbacks=3 zero=3\nMISE_PROCESS_META {json.dumps(meta)}\nMISE_PROCESS_ROW {json.dumps(row)}'
         else:
             text = {'seed': 'MISE_PROCESS_READY', 'finish': 'MISE_PROCESS_DONE'}[stage]
         return subprocess.CompletedProcess(cmd, 0, self.secret + '\n' + text + '\n')
@@ -68,3 +68,13 @@ class ProcessCaptureTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(trace[-1]['failure'], 'cold')
         self.assertTrue(trace[-1]['frames'])
+
+
+    def test_preserves_cold_timeout_diagnostic_without_device_console(self):
+        self.rows = [dict(n=3000, run=i, pid=i+1, launch_id=str(i), failure='incomplete trial')
+                     for i in range(3)]
+        ok, trace = self.collect(30)
+        self.assertFalse(ok)
+        self.assertEqual(trace[1]['failure'], 'cold_timeout')
+        self.assertEqual(trace[1]['layout_retries'], 1)
+        self.assertEqual(trace[1]['cold_probe']['zero'], 3)
