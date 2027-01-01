@@ -185,53 +185,37 @@ pub fn inbox_and_sync_view(
     let qr_card = sync::card(sig, snap, palette);
     let pref = snap.locale_preference;
     let lang_options = [
-        (LocalePreference::System, i18n.t("lang-option-system")),
-        (
-            LocalePreference::Explicit(AppLocale::ZhCn),
-            i18n.t("lang-option-zh-cn"),
-        ),
-        (
-            LocalePreference::Explicit(AppLocale::EnUs),
-            i18n.t("lang-option-en-us"),
-        ),
+        LocalePreference::System,
+        LocalePreference::Explicit(AppLocale::ZhCn),
+        LocalePreference::Explicit(AppLocale::EnUs),
     ];
-    let lang_pills: Vec<WidgetNode> = lang_options
-        .into_iter()
-        .map(|(option, label)| {
-            if pref == option {
-                TapPill::node(
-                    label,
-                    palette.accent_terracotta,
-                    palette.timer_tray_fg,
-                    move || sig.update(|st| st.set_locale_preference(option)),
-                )
-            } else {
-                TapPill::outlined(
-                    label,
-                    palette.surface_muted,
-                    palette.ink_primary,
-                    palette.divider,
-                    move || sig.update(|st| st.set_locale_preference(option)),
-                )
-            }
-        })
-        .collect();
+    let lang_labels = vec![
+        i18n.t("lang-option-system"),
+        i18n.t("lang-option-zh-cn"),
+        i18n.t("lang-option-en-us"),
+    ];
+    let active_lang = lang_options.iter().position(|&o| o == pref).unwrap_or(0);
+    let lang_pills = WidgetNode::component(
+        crate::controls::SegmentedPills::new(lang_labels, Signal::new(active_lang))
+            .style(crate::controls::SegmentStyle::Track)
+            .track_color(palette.surface_muted)
+            .active_color(palette.accent_terracotta)
+            .text_color(palette.ink_secondary)
+            .active_text_color(palette.timer_tray_fg)
+            .semantic_key(SemanticKey::new("mise/settings/locale_picker").expect("valid key"))
+            .on_change(move |idx| {
+                if let Some(&option) = lang_options.get(idx) {
+                    sig.update(|st| st.set_locale_preference(option));
+                }
+            }),
+    );
 
     let language_card = WidgetNode::container(vec![
         WidgetNode::text(i18n.t("lang-card-title"))
             .with_style(Typography::TITLE_SM.with_color(palette.ink_primary)),
         WidgetNode::text(i18n.t("lang-card-desc"))
             .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
-        WidgetNode::container(lang_pills).with_style(Style {
-            layout: Some(LayoutMode::Flex(FlexLayout {
-                direction: FlexDirection::Row,
-                cross_align: FlexAlign::Center,
-                gap: Space::SM,
-                ..FlexLayout::default()
-            })),
-            flex_wrap: Some(FlexWrap::Wrap),
-            ..Style::empty()
-        }),
+        lang_pills,
     ])
     .with_style(Style {
         layout: Some(LayoutMode::Flex(FlexLayout {

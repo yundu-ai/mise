@@ -3,12 +3,14 @@
 
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
+use ironside_core::semantic::SemanticKey;
 use ironside_core::style::{
     Border, BorderStyle, FlexAlign, FlexDirection, FlexLayout, FlexWrap, LayoutMode, Style,
 };
 use ironside_reactivity::Signal;
 use mise_core::CookingRole;
 use mise_i18n::I18nContext;
+use mise_ui::{DotMeter, DotState, OptionTiles, TileOption};
 
 use crate::brand::mise_brand_lockup;
 use crate::controls::{PrimaryCta, TapBox, TapPill};
@@ -70,33 +72,26 @@ pub fn onboarding_screen(
             ..Style::empty()
         });
 
-    let progress_bar = WidgetNode::container(
-        (0..3u8)
-            .map(|idx| {
-                WidgetNode::container(vec![]).with_style(Style {
-                    background_color: Some(if idx <= step {
-                        palette.accent_terracotta
-                    } else {
-                        palette.surface_muted
-                    }),
-                    corner_radius: Some(Radius::PILL),
-                    height: Some(Space::XXS),
-                    flex_grow: Some(1.0),
-                    ..Style::empty()
-                })
-            })
-            .collect(),
-    )
-    .with_style(Style {
-        layout: Some(LayoutMode::Flex(FlexLayout {
-            direction: FlexDirection::Row,
-            cross_align: FlexAlign::Center,
-            gap: Space::XS,
-            ..FlexLayout::default()
-        })),
-        width_percent: Some(100.0),
-        ..Style::empty()
-    });
+    let dots: Vec<DotState> = (0..3u8)
+        .map(|idx| {
+            if idx < step {
+                DotState::Filled
+            } else if idx == step {
+                DotState::Accent
+            } else {
+                DotState::Empty
+            }
+        })
+        .collect();
+    let progress_bar = WidgetNode::component(
+        DotMeter::new(dots)
+            .dot_size(Space::SM)
+            .gap(Space::XS)
+            .filled_color(palette.accent_terracotta)
+            .accent_color(palette.accent_sage)
+            .empty_color(palette.divider)
+            .semantic_key(SemanticKey::new("mise/onboarding/progress").expect("valid key")),
+    );
 
     let header = WidgetNode::container(vec![
         WidgetNode::text(i18n.t("onboarding-eyebrow"))
@@ -151,40 +146,43 @@ pub fn onboarding_screen(
                 },
             ),
         ],
-        1 => vec![
-            option_card(
-                "1",
-                &i18n.t("onboarding-size-1-title"),
-                &i18n.t("onboarding-size-1-desc"),
-                cur_size == 1,
-                palette,
-                move || sig.update(|st| st.kitchen_profile.household_size = 1),
-            ),
-            option_card(
-                "2",
-                &i18n.t("onboarding-size-2-title"),
-                &i18n.t("onboarding-size-2-desc"),
-                cur_size == 2,
-                palette,
-                move || sig.update(|st| st.kitchen_profile.household_size = 2),
-            ),
-            option_card(
-                "4",
-                &i18n.t("onboarding-size-4-title"),
-                &i18n.t("onboarding-size-4-desc"),
-                cur_size == 3 || cur_size == 4,
-                palette,
-                move || sig.update(|st| st.kitchen_profile.household_size = 4),
-            ),
-            option_card(
-                "6+",
-                &i18n.t("onboarding-size-6-title"),
-                &i18n.t("onboarding-size-6-desc"),
-                cur_size >= 5,
-                palette,
-                move || sig.update(|st| st.kitchen_profile.household_size = 6),
-            ),
-        ],
+        1 => {
+            let sizes: [u8; 4] = [1, 2, 4, 6];
+            let selected_idx = match cur_size {
+                1 => 0,
+                2 => 1,
+                3 | 4 => 2,
+                _ => 3,
+            };
+            let tile_options = vec![
+                TileOption::new(i18n.t("onboarding-size-1-title"))
+                    .subtitle(i18n.t("onboarding-size-1-desc"))
+                    .glyph("1"),
+                TileOption::new(i18n.t("onboarding-size-2-title"))
+                    .subtitle(i18n.t("onboarding-size-2-desc"))
+                    .glyph("2"),
+                TileOption::new(i18n.t("onboarding-size-4-title"))
+                    .subtitle(i18n.t("onboarding-size-4-desc"))
+                    .glyph("4"),
+                TileOption::new(i18n.t("onboarding-size-6-title"))
+                    .subtitle(i18n.t("onboarding-size-6-desc"))
+                    .glyph("6+"),
+            ];
+            vec![WidgetNode::component(
+                OptionTiles::new(tile_options, Signal::new(selected_idx))
+                    .columns(2)
+                    .tile_size(Space::XXL * 2.0 + Space::MD)
+                    .accent_color(palette.accent_terracotta)
+                    .semantic_key(
+                        SemanticKey::new("mise/onboarding/household_size").expect("valid key"),
+                    )
+                    .on_change(move |idx| {
+                        if let Some(&size) = sizes.get(idx) {
+                            sig.update(|st| st.kitchen_profile.household_size = size);
+                        }
+                    }),
+            )]
+        }
         _ => vec![tag_selector(
             sig,
             cur_tags,

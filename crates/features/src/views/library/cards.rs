@@ -46,9 +46,11 @@ pub(super) fn editorial_recipe_card(
     let title = recipe.title.clone();
     let subtitle = recipe.subtitle.clone();
 
+    let is_compact_row = thumbnail || (cover_id.is_none() && !reserve_cover);
+
     TapBox::node(
         move || {
-            if thumbnail || (cover_id.is_none() && !reserve_cover) {
+            if is_compact_row {
                 let thumb = cover_id.map(|id| {
                     WidgetNode::image_with_alt(id, title.clone()).with_style(Style {
                         background_color: Some(palette.surface_muted),
@@ -215,7 +217,7 @@ pub(super) fn editorial_recipe_card(
         Style {
             background_color: Some(palette.surface),
             box_shadow: Some(Elevation::card(palette)),
-            inset_shadow: Some(Material::glass_highlight(palette)),
+            inset_shadow: (!is_compact_row).then(|| Material::glass_highlight(palette)),
             corner_radius: Some(Radius::XL),
             overflow: Some(Overflow::Clip),
             width_percent: Some(100.0),

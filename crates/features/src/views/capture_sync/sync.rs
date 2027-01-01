@@ -6,11 +6,23 @@ pub(super) fn card(
 ) -> WidgetNode {
     let i18n = &snap.i18n;
     let code = if let Some(id) = snap.qr {
-        WidgetNode::image_with_alt(id, i18n.t("sync-card-title")).with_style(Style {
+        let frame_size = ControlSize::PAIRING_CODE_SIZE + Space::LG;
+        let qr_img = WidgetNode::image_with_alt(id, i18n.t("sync-card-title")).with_style(Style {
             width: Some(ControlSize::PAIRING_CODE_SIZE),
             height: Some(ControlSize::PAIRING_CODE_SIZE),
             ..Style::empty()
-        })
+        });
+        mise_ui::ScanFrame::new(qr_img)
+            .size(frame_size, frame_size)
+            .corner_color(palette.accent_terracotta)
+            .status(i18n.t(if snap.pairing {
+                "pair-busy"
+            } else {
+                "sync-card-title"
+            }))
+            .scan_progress(snap.pairing.then_some(0.45))
+            .semantic_key(SemanticKey::new("mise/sync/qr_scan_frame").expect("valid key"))
+            .into_node()
     } else {
         WidgetNode::container(vec![])
     };

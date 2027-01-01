@@ -4,10 +4,12 @@ use std::collections::BTreeSet;
 
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
+use ironside_core::semantic::SemanticKey;
 use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Overflow, Style};
 use ironside_reactivity::Signal;
 use mise_core::MealSlot;
 use mise_i18n::FluentArgs;
+use mise_ui::QuantityStepper;
 
 use crate::adaptive::card_grid;
 use crate::controls::{TapBox, TapPill, hairline_bottom};
@@ -123,45 +125,27 @@ pub(super) fn horizontal_board(
                             },
                         );
 
-                    let dec_date = date_copy.clone();
-                    let inc_date = date_copy;
-                    let stepper = WidgetNode::container(vec![
-                        TapPill::chip_outlined(
-                            "-",
-                            palette.surface_muted,
-                            palette.ink_primary,
-                            palette.divider,
-                            move || {
-                                let next = (servings - 1.0).max(1.0);
-                                if (next - servings).abs() > f64::EPSILON {
-                                    sig.update(|st| {
-                                        st.revise_meal_servings(eid, &dec_date, rid, next);
-                                    });
-                                }
-                            },
-                        ),
-                        TapPill::chip_outlined(
-                            "+",
-                            palette.surface_muted,
-                            palette.ink_primary,
-                            palette.divider,
-                            move || {
-                                let next = (servings + 1.0).min(24.0);
+                    let count_sig = Signal::new((servings.round() as u32).clamp(1, 24));
+                    let stepper = WidgetNode::component(
+                        QuantityStepper::new(count_sig)
+                            .min(1)
+                            .max(24)
+                            .locale(i18n)
+                            .accent(palette.accent_terracotta)
+                            .text_color(palette.ink_primary)
+                            .increment_label(i18n.t("servings-increase"))
+                            .decrement_label(i18n.t("servings-decrease"))
+                            .on_change(move |next| {
+                                let clamped = (next.max(1)) as f64;
                                 sig.update(|st| {
-                                    st.revise_meal_servings(eid, &inc_date, rid, next);
+                                    st.revise_meal_servings(eid, &date_copy, rid, clamped);
                                 });
-                            },
-                        ),
-                    ])
-                    .with_style(Style {
-                        layout: Some(LayoutMode::Flex(FlexLayout {
-                            direction: FlexDirection::Row,
-                            cross_align: FlexAlign::Center,
-                            gap: Space::XS,
-                            ..FlexLayout::default()
-                        })),
-                        ..Style::empty()
-                    });
+                            })
+                            .semantic_key(
+                                SemanticKey::new("mise/meal_plan/servings_stepper")
+                                    .expect("valid key"),
+                            ),
+                    );
 
                     body.push(dish_card);
                     body.push(stepper);

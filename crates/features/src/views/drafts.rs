@@ -4,8 +4,10 @@
 
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
+use ironside_core::semantic::SemanticKey;
 use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, FlexWrap, LayoutMode, Style};
 use ironside_reactivity::Signal;
+use mise_ui::{CheckStep, StepState, VerificationSheet};
 
 use crate::theme::Elevation;
 use crate::{
@@ -71,6 +73,7 @@ pub fn draft_review_view(
                 f.title.clone()
             })
             .with_style(Typography::TITLE_MD.with_color(p.ink_primary)),
+            build_verification_panel(recipe, &f.title, snap, p),
         ];
         extracted_rows.extend(warnings);
         for (label, value) in [
@@ -244,6 +247,53 @@ pub fn draft_review_view(
         width_percent: Some(100.0),
         ..Style::empty()
     })
+}
+
+fn build_verification_panel(
+    recipe: &mise_core::Recipe,
+    title: &str,
+    snap: &MiseUiState,
+    palette: EditorialPalette,
+) -> WidgetNode {
+    let t = &snap.i18n;
+    let has_title = !title.trim().is_empty();
+    let has_ingredients = !recipe.ingredients.is_empty();
+    let has_amounts = has_ingredients && recipe.ingredients.iter().all(|line| line.has_amount());
+    let has_steps = !recipe.steps.is_empty();
+    let dietary_safe = !recipe
+        .ingredients
+        .iter()
+        .any(|line| snap.kitchen_profile.flags_ingredient(&line.name));
+
+    let step_of = |ok: bool| {
+        if ok {
+            StepState::Passed
+        } else {
+            StepState::Failed
+        }
+    };
+    let steps = vec![
+        CheckStep::new(t.t("editor-field-title"), step_of(has_title)),
+        CheckStep::new(t.t("editor-ingredients"), step_of(has_ingredients)),
+        CheckStep::new(t.t("detail-ingredients-heading"), step_of(has_amounts)),
+        CheckStep::new(t.t("editor-steps"), step_of(has_steps)),
+        CheckStep::new(t.t("draft-allergen-warning"), step_of(dietary_safe)),
+    ];
+    let ready_label = t.t("draft-ready");
+    let incomplete_label = t.t("draft-incomplete");
+    let all_ok = has_title && has_ingredients && has_amounts && has_steps && dietary_safe;
+
+    VerificationSheet::new(t.t("nav-draft-review"), steps)
+        .subtitle_fn(move |_, _| {
+            if all_ok {
+                ready_label.clone()
+            } else {
+                incomplete_label.clone()
+            }
+        })
+        .background(palette.surface_muted)
+        .semantic_key(SemanticKey::new("mise/drafts/verification").expect("valid key"))
+        .into_node()
 }
 
 fn missing_content(recipe: &mise_core::Recipe) -> bool {

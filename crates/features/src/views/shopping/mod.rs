@@ -4,6 +4,7 @@
 mod rows;
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
+use ironside_core::semantic::SemanticKey;
 use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Style};
 use ironside_reactivity::Signal;
 use mise_core::{
@@ -11,7 +12,8 @@ use mise_core::{
     build_shopping_list,
 };
 use mise_i18n::FluentArgs;
-use mise_runtime::localize_native_ad_card;
+use mise_runtime::{aisle_label, localize_native_ad_card};
+use mise_ui::{CircularGauge, GaugeVariant, ReceiptCard};
 use rows::aisle_grouped_section;
 use std::rc::Rc;
 
@@ -47,10 +49,37 @@ pub fn shopping_list_view(
     let mut summary_args = FluentArgs::new();
     summary_args.set("remaining", remaining as i64);
     summary_args.set("checked", checked_count as i64);
-    let mut header = vec![
-        WidgetNode::text(snap.i18n.t_args("shopping-summary", &summary_args))
-            .with_style(Typography::CALLOUT_STRONG.with_color(palette.ink_secondary)),
-    ];
+    let total_needed = checked_count + remaining;
+    let summary_text = WidgetNode::text(snap.i18n.t_args("shopping-summary", &summary_args))
+        .with_style(Typography::CALLOUT_STRONG.with_color(palette.ink_secondary));
+    let summary_leading = if total_needed > 0 {
+        let ratio = checked_count as f32 / total_needed as f32;
+        let gauge = WidgetNode::component(
+            CircularGauge::new(ratio)
+                .variant(GaugeVariant::OpenArcProgress)
+                .size(Space::XXL + Space::LG)
+                .display_value(format!("{checked_count}/{total_needed}"))
+                .accent(if remaining == 0 {
+                    palette.accent_sage
+                } else {
+                    palette.accent_terracotta
+                })
+                .secondary_accent(palette.accent_sage)
+                .semantic_key(SemanticKey::new("mise/shopping/progress_gauge").expect("valid key")),
+        );
+        WidgetNode::container(vec![gauge, summary_text]).with_style(Style {
+            layout: Some(LayoutMode::Flex(FlexLayout {
+                direction: FlexDirection::Row,
+                cross_align: FlexAlign::Center,
+                gap: Space::SM,
+                ..FlexLayout::default()
+            })),
+            ..Style::empty()
+        })
+    } else {
+        summary_text
+    };
+    let mut header = vec![summary_leading];
     if remaining > 0 && !cfg!(target_env = "ohos") {
         header.push(TapPill::chip_outlined(
             snap.i18n.t(if snap.export_pending {
@@ -168,6 +197,27 @@ pub fn shopping_list_view(
         }
         let cols = if layout.uses_split_detail { 2 } else { 1 };
         sections.push(card_grid(aisle_cards, cols, layout.pane_gap));
+
+        if remaining == 0 && checked_count > 0 {
+            let mut receipt = ReceiptCard::new(snap.i18n.t("nav-shopping"))
+                .subtitle(mise_runtime::local_day(0))
+                .background(palette.surface)
+                .semantic_key(SemanticKey::new("mise/shopping/receipt").expect("valid key"));
+            for aisle in AisleCategory::ALL {
+                let bought = items
+                    .iter()
+                    .filter(|i| i.aisle == aisle && i.checked && !i.in_pantry)
+                    .count();
+                if bought > 0 {
+                    receipt = receipt.line(aisle_label(aisle, &snap.i18n), format!("{bought}"));
+                }
+            }
+            receipt = receipt.total(
+                snap.i18n.t("shopping-done"),
+                format!("{checked_count}/{total_needed}"),
+            );
+            sections.push(WidgetNode::component(receipt));
+        }
     }
 
     if snap.commerce_preview()

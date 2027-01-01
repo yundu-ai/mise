@@ -2,9 +2,8 @@
 //! across Desktop and Mobile shells.
 
 mod interaction;
-mod segmented_pills;
 use interaction::{accessible_control, attach_tap_handler};
-pub use segmented_pills::{SegmentStyle, SegmentedPills, segment_after_key};
+pub use mise_ui::{SegmentStyle, SegmentedPills, segment_after_key};
 use std::rc::Rc;
 
 use ironside_core::component::{BuildContext, Component, WidgetNode};
@@ -249,7 +248,8 @@ impl TapPill {
             border: Some(palette.glass_border),
             corner_radius: Radius::PILL,
             min_height: ControlSize::TOUCH_MIN_HEIGHT,
-            glass: true,
+            // Avoid per-card full-screen backdrop blur passes inside scrolling feeds.
+            glass: false,
             on_tap: Rc::new(on_tap),
         })
     }
@@ -342,7 +342,6 @@ pub fn icon_circle_button(
             border: Some(Material::glass_border(palette)),
             inset_shadow: Some(Material::glass_highlight(palette)),
             box_shadow: Some(Elevation::card(palette)),
-            backdrop_blur: Some(Material::BLUR_GLASS),
             corner_radius: Some(Radius::PILL),
             width: Some(ControlSize::TOUCH_MIN_HEIGHT),
             height: Some(ControlSize::TOUCH_MIN_HEIGHT),
@@ -362,7 +361,6 @@ pub fn photo_glass_badge(label: impl Into<String>, palette: EditorialPalette) ->
     .with_style(Style {
         background_color: Some(palette.surface_glass_dark),
         border: Some(Material::glass_border(palette)),
-        backdrop_blur: Some(Material::BLUR_GLASS),
         corner_radius: Some(Radius::PILL),
         padding: Some(Insets::new(Space::XXS, Space::SM, Space::XXS, Space::SM)),
         flex_shrink: Some(0.0),

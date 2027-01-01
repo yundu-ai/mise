@@ -2,10 +2,12 @@
 
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
+use ironside_core::semantic::SemanticKey;
 use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, FlexWrap, LayoutMode, Style};
 use ironside_reactivity::Signal;
 use mise_core::{CookingTimer, Recipe, scale_ingredients};
 use mise_i18n::{FluentArgs, I18nContext};
+use mise_ui::{CircularGauge, GaugeVariant};
 
 use crate::controls::{TapPill, hairline_bottom};
 use crate::icons::{MiseIcon, mise_icon_node};
@@ -156,32 +158,76 @@ pub(super) fn build_timer_row(
 ) -> WidgetNode {
     let id = timer.id;
     let rem = timer.remaining_ms / 1_000;
+    let progress = if timer.total_duration_ms > 0 {
+        (timer.remaining_ms as f32 / timer.total_duration_ms as f32).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let time_text = format!("{:02}:{:02}", rem / 60, rem % 60);
+    let gauge = WidgetNode::component(
+        CircularGauge::new(progress)
+            .variant(GaugeVariant::DotRingTimer)
+            .size(Space::XXL + Space::MD)
+            .display_value(time_text.clone())
+            .accent(if rem == 0 {
+                palette.accent_sage
+            } else {
+                palette.accent_terracotta
+            })
+            .secondary_accent(palette.accent_sage)
+            .semantic_key(SemanticKey::new("mise/cook/timer_gauge").expect("valid key")),
+    );
     let readout = WidgetNode::container(vec![
         WidgetNode::container(vec![
-            mise_icon_node(MiseIcon::Timer, 18.0, palette.accent_terracotta),
-            WidgetNode::text(i18n.t_one(
-                if rem == 0 {
-                    "cook-timer-completed"
-                } else {
-                    "cook-timer-running"
-                },
-                "label",
-                &timer.label,
-            ))
-            .with_style(Typography::CALLOUT_STRONG.with_color(palette.timer_tray_fg)),
+            gauge,
+            WidgetNode::container(vec![
+                WidgetNode::container(vec![
+                    mise_icon_node(MiseIcon::Timer, 18.0, palette.accent_terracotta),
+                    WidgetNode::text(i18n.t_one(
+                        if rem == 0 {
+                            "cook-timer-completed"
+                        } else {
+                            "cook-timer-running"
+                        },
+                        "label",
+                        &timer.label,
+                    ))
+                    .with_style(Typography::CALLOUT_STRONG.with_color(palette.timer_tray_fg)),
+                ])
+                .with_style(Style {
+                    layout: Some(LayoutMode::Flex(FlexLayout {
+                        direction: FlexDirection::Row,
+                        cross_align: FlexAlign::Center,
+                        gap: Space::XS,
+                        ..FlexLayout::default()
+                    })),
+                    ..Style::empty()
+                }),
+                WidgetNode::text(time_text).with_style(Style {
+                    flex_shrink: Some(0.0),
+                    ..Typography::TITLE_LG.with_color(palette.timer_tray_fg)
+                }),
+            ])
+            .with_style(Style {
+                layout: Some(LayoutMode::Flex(FlexLayout {
+                    direction: FlexDirection::Column,
+                    cross_align: FlexAlign::Start,
+                    gap: Space::XXS,
+                    ..FlexLayout::default()
+                })),
+                flex_grow: Some(1.0),
+                ..Style::empty()
+            }),
         ])
         .with_style(Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
                 direction: FlexDirection::Row,
                 cross_align: FlexAlign::Center,
-                gap: Space::XS,
+                gap: Space::MD,
                 ..FlexLayout::default()
             })),
+            width_percent: Some(100.0),
             ..Style::empty()
-        }),
-        WidgetNode::text(format!("{:02}:{:02}", rem / 60, rem % 60)).with_style(Style {
-            flex_shrink: Some(0.0),
-            ..Typography::TITLE_LG.with_color(palette.timer_tray_fg)
         }),
     ])
     .with_style(Style {

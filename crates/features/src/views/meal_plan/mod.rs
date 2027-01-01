@@ -1,6 +1,7 @@
 //! "今天" (MealPlan) screen — immersive photographic "今晚吃什么" Hero card plus
 //! compact vertical list on phones and horizontal multi-day weekly planner board on Mac/iPad.
 
+mod calendar_strip;
 mod weekly;
 
 use ironside_core::component::WidgetNode;
@@ -112,13 +113,14 @@ pub fn meal_plan_view(
     if layout.uses_split_detail {
         let board = weekly::horizontal_board(sig, snap, palette, layout);
         let summary = planner_summary_card(sig, snap, palette, item_count, target_screen);
+        let calendar = calendar_strip::MealCalendarStrip::node(snap);
         let top = if cards.is_empty() {
             summary
         } else {
             let tonight = card_grid(cards, 1, layout.pane_gap);
             card_grid(vec![tonight, summary], 2, layout.pane_gap)
         };
-        return WidgetNode::container(vec![top, board]).with_style(Style {
+        return WidgetNode::container(vec![top, calendar, board]).with_style(Style {
             layout: Some(LayoutMode::Flex(FlexLayout {
                 direction: FlexDirection::Column,
                 cross_align: FlexAlign::Stretch,
@@ -130,12 +132,13 @@ pub fn meal_plan_view(
         });
     }
 
+    let calendar = calendar_strip::MealCalendarStrip::node(snap);
     let weekly_list = weekly::compact_list(sig, snap, palette);
     let top_content = if cards.is_empty() {
         weekly_list
     } else {
         let tonight = card_grid(cards, 1, layout.pane_gap);
-        card_grid(vec![tonight, weekly_list], 1, layout.pane_gap)
+        card_grid(vec![tonight, calendar, weekly_list], 1, layout.pane_gap)
     };
 
     WidgetNode::container(vec![top_content, shopping_link]).with_style(Style {

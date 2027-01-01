@@ -92,6 +92,25 @@ impl MiseUiState {
         receipt.applied
     }
 
+    fn apply_meal_plan(&mut self, receipt: mise_runtime::CommandReceipt) -> bool {
+        self.status_banner = if receipt.applied {
+            receipt.message
+        } else {
+            Some(self.i18n.t("write-failed-retry"))
+        };
+        if receipt.applied {
+            if let Some(rt) = self.runtime.as_ref()
+                && let Ok((plan, items)) = rt.meal_plan_and_shopping()
+            {
+                self.meal_plan = plan;
+                self.shopping_list = items;
+            } else {
+                self.sync_from_runtime();
+            }
+        }
+        receipt.applied
+    }
+
     /// Adds a `MealPlanEntry` via `MiseRuntime` (auto-rebuilding SQLite `ShoppingList`).
     pub fn add_meal_plan(
         &mut self,
@@ -101,7 +120,7 @@ impl MiseUiState {
         servings: f64,
     ) -> bool {
         if let Some(rt) = self.runtime.clone() {
-            return self.apply(rt.add_meal_plan_entry(date, slot, recipe_id, servings));
+            return self.apply_meal_plan(rt.add_meal_plan_entry(date, slot, recipe_id, servings));
         }
         let pos = (self.meal_plan.len() as f64 + 1.0) * 1024.0;
         if let Ok(entry) = MealPlanEntry::new(date, slot, recipe_id, servings, pos, 2_000) {
@@ -125,7 +144,7 @@ impl MiseUiState {
             .find(|e| e.id == id)
             .map(|e| (e.id, e.date.clone(), e.recipe_id, e.servings));
         if let Some(rt) = self.runtime.as_ref().filter(|rt| !rt.is_demo()).cloned() {
-            if self.apply(rt.revise_meal(id, date, recipe_id, servings)) {
+            if self.apply_meal_plan(rt.revise_meal(id, date, recipe_id, servings)) {
                 self.last_meal_undo = prev;
                 return true;
             }
@@ -145,7 +164,7 @@ impl MiseUiState {
             return;
         };
         if let Some(rt) = self.runtime.as_ref().filter(|rt| !rt.is_demo()).cloned() {
-            let _ = self.apply(rt.revise_meal(id, &date, recipe_id, servings));
+            let _ = self.apply_meal_plan(rt.revise_meal(id, &date, recipe_id, servings));
             return;
         }
         if let Some(entry) = self.meal_plan.iter_mut().find(|e| e.id == id) {
@@ -250,7 +269,12 @@ impl MiseUiState {
                 self.status_banner = Some(msg);
             }
             if receipt.applied {
-                self.sync_from_runtime();
+                if let Ok(drafts) = rt.pending_drafts() {
+                    self.pending_drafts = drafts;
+                    self.sources.remove(&draft_id);
+                } else {
+                    self.sync_from_runtime();
+                }
                 return;
             }
             return;

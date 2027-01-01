@@ -8,8 +8,7 @@ use std::sync::Arc;
 use ironside_core::component::{BuildContext, Component, WidgetNode, WidgetSemantics};
 use ironside_core::semantic::{SemanticKey, SemanticRole, VectorGraphicData};
 use ironside_core::style::{
-    Color, FlexAlign, FlexDirection, FlexLayout, FontWeight, LayoutMode, Position, StackLayout,
-    Style,
+    Color, FlexAlign, FlexDirection, FlexLayout, FontWeight, LayoutMode, StackLayout, Style,
 };
 use ironside_widget::ThemeTokens;
 
@@ -198,7 +197,6 @@ impl Component for CircularGauge {
                 cross_align: FlexAlign::Center,
                 gap: 2.0,
             })),
-            position: Some(Position::Absolute),
             width: Some(self.size),
             height: Some(self.size),
             ..Style::empty()

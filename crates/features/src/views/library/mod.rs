@@ -4,6 +4,8 @@
 
 mod cards;
 mod filters;
+#[cfg(test)]
+mod tests;
 
 use crate::views::PlatformNative;
 use cards::{compact_master_row, editorial_recipe_card};
@@ -260,18 +262,47 @@ pub fn library_master_detail_view_with_filters(
 
 impl MiseUiState {
     pub fn library_recipes(&self) -> Vec<&Recipe> {
-        let mut visible = filtered_recipes(self);
-        if self.layout_metrics().is_compact() {
-            visible.sort_by_key(|r| {
-                (
-                    self.cover_key(r).is_none(),
-                    self.thumbnail_only(r),
-                    r.origin.external_source().is_none(),
-                )
-            });
+        let visible = filtered_recipes(self);
+        if !self.layout_metrics().is_compact() || visible.len() <= 1 {
+            return visible;
         }
-        visible
+        // Stable O(N) counting sort over the 3-bit boolean key (8 buckets) avoids O(N log N)
+        // repeated cover_key/thumbnail_only lookups on large 3,000-recipe libraries.
+        let mut buckets: [Vec<&Recipe>; 8] = std::array::from_fn(|_| Vec::new());
+        for recipe in visible {
+            let no_cover = usize::from(self.cover_key(recipe).is_none());
+            let thumb_only = usize::from(self.thumbnail_only(recipe));
+            let no_ext = usize::from(recipe.origin.external_source().is_none());
+            let key = (no_cover << 2) | (thumb_only << 1) | no_ext;
+            buckets[key].push(recipe);
+        }
+        let total: usize = buckets.iter().map(Vec::len).sum();
+        let mut ordered = Vec::with_capacity(total);
+        for bucket in buckets {
+            ordered.extend(bucket);
+        }
+        ordered
     }
+}
+
+fn contains_case_insensitive(haystack: &str, needle_lower: &str) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    // Fast path: CJK / non-cased queries (e.g. "面") never need per-recipe String allocations.
+    if !needle_lower
+        .chars()
+        .any(|c| c.is_alphabetic() && c.to_uppercase().any(|u| u != c))
+    {
+        return haystack.contains(needle_lower);
+    }
+    if haystack.is_ascii() && needle_lower.is_ascii() {
+        return haystack
+            .as_bytes()
+            .windows(needle_lower.len())
+            .any(|w| w.eq_ignore_ascii_case(needle_lower.as_bytes()));
+    }
+    haystack.to_lowercase().contains(needle_lower)
 }
 
 fn filtered_recipes(snap: &MiseUiState) -> Vec<&Recipe> {
@@ -286,15 +317,15 @@ fn filtered_recipes(snap: &MiseUiState) -> Vec<&Recipe> {
             if query.is_empty() {
                 return true;
             }
-            r.title.to_lowercase().contains(&query)
+            contains_case_insensitive(&r.title, &query)
                 || r.subtitle
                     .as_deref()
-                    .is_some_and(|sub| sub.to_lowercase().contains(&query))
+                    .is_some_and(|sub| contains_case_insensitive(sub, &query))
                 || r.ingredients
                     .iter()
-                    .any(|ing| ing.name.to_lowercase().contains(&query))
+                    .any(|ing| contains_case_insensitive(&ing.name, &query))
                 || snap.collections.iter().any(|c| {
-                    r.collection_ids.contains(&c.id) && c.name.to_lowercase().contains(&query)
+                    r.collection_ids.contains(&c.id) && contains_case_insensitive(&c.name, &query)
                 })
         })
         .collect()

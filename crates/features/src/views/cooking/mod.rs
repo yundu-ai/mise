@@ -6,11 +6,13 @@ mod panels;
 
 use ironside_core::component::WidgetNode;
 use ironside_core::geometry::Insets;
+use ironside_core::semantic::SemanticKey;
 use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Style};
 use ironside_reactivity::Signal;
 use mise_core::CookingTimer;
 use mise_i18n::{FluentArgs, I18nContext};
 use mise_plugins::UiSlotId;
+use mise_ui::{DotMeter, DotState};
 
 use crate::controls::{PrimaryCta, TapBox, TapPill};
 use crate::icons::{MiseIcon, mise_icon_node};
@@ -276,6 +278,28 @@ fn build_top_bar(
 }
 
 fn build_progress_bar(idx: usize, total: usize, palette: EditorialPalette) -> WidgetNode {
+    if total <= 12 {
+        let dots: Vec<DotState> = (0..total)
+            .map(|i| {
+                if i < idx {
+                    DotState::Filled
+                } else if i == idx {
+                    DotState::Accent
+                } else {
+                    DotState::Empty
+                }
+            })
+            .collect();
+        return WidgetNode::component(
+            DotMeter::new(dots)
+                .dot_size(Space::SM)
+                .gap(Space::XS)
+                .filled_color(palette.accent_terracotta)
+                .accent_color(palette.accent_sage)
+                .empty_color(palette.divider)
+                .semantic_key(SemanticKey::new("mise/cook/step_progress").expect("valid key")),
+        );
+    }
     let segments = (0..total)
         .map(|i| {
             WidgetNode::container(vec![]).with_style(Style {

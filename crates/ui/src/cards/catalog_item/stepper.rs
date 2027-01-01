@@ -14,9 +14,13 @@ use crate::theme::{Motion, Radius, active_tokens, pad_xy, solid_border, with_alp
 /// Expanding quantity stepper: single `[+]` when `count == 0`, `[- | count | +]` when `count > 0`.
 pub struct QuantityStepper {
     count: Signal<u32>,
+    min: u32,
     max: u32,
     i18n: I18nContext,
     accent: Option<Color>,
+    text_color: Option<Color>,
+    increment_label: Option<String>,
+    decrement_label: Option<String>,
     on_change: Option<Rc<dyn Fn(u32)>>,
     on_add: Option<Rc<dyn Fn(u32)>>,
     semantic_key: Option<SemanticKey>,
@@ -26,9 +30,13 @@ impl QuantityStepper {
     pub fn new(count: Signal<u32>) -> Self {
         Self {
             count,
+            min: 0,
             max: 99,
             i18n: I18nContext::new(AppLocale::ZhCn),
             accent: None,
+            text_color: None,
+            increment_label: None,
+            decrement_label: None,
             on_change: None,
             on_add: None,
             semantic_key: None,
@@ -39,12 +47,28 @@ impl QuantityStepper {
         self.i18n = i18n.clone();
         self
     }
+    pub fn min(mut self, min: u32) -> Self {
+        self.min = min;
+        self
+    }
     pub fn max(mut self, max: u32) -> Self {
         self.max = max.max(1);
         self
     }
     pub fn accent(mut self, color: Color) -> Self {
         self.accent = Some(color);
+        self
+    }
+    pub fn text_color(mut self, color: Color) -> Self {
+        self.text_color = Some(color);
+        self
+    }
+    pub fn increment_label(mut self, label: impl Into<String>) -> Self {
+        self.increment_label = Some(label.into());
+        self
+    }
+    pub fn decrement_label(mut self, label: impl Into<String>) -> Self {
+        self.decrement_label = Some(label.into());
         self
     }
     pub fn on_change(mut self, f: impl Fn(u32) + 'static) -> Self {
@@ -69,16 +93,17 @@ impl QuantityStepper {
         enabled: bool,
         suffix: &str,
     ) -> WidgetNode {
-        let (sig, on_change, on_add, max) = (
+        let (sig, on_change, on_add, min, max) = (
             self.count,
             self.on_change.clone(),
             self.on_add.clone(),
+            self.min.min(self.max),
             self.max,
         );
         let on_tap = enabled.then(|| {
             Rc::new(move || {
                 let prev = sig.get_untracked();
-                let next = (prev as i64 + delta as i64).clamp(0, max as i64) as u32;
+                let next = (prev as i64 + delta as i64).clamp(min as i64, max as i64) as u32;
                 if sig.set_if_changed(next) {
                     if let Some(cb) = &on_change {
                         cb(next);
@@ -96,11 +121,16 @@ impl QuantityStepper {
             .as_ref()
             .and_then(|k| child_key(k, suffix))
             .map(|k| {
-                WidgetSemantics::new(k, SemanticRole::Button).with_label(if delta > 0 {
-                    self.i18n.t("widget-qty-inc")
+                let label = if delta > 0 {
+                    self.increment_label
+                        .clone()
+                        .unwrap_or_else(|| self.i18n.t("widget-qty-inc"))
                 } else {
-                    self.i18n.t("widget-qty-dec")
-                })
+                    self.decrement_label
+                        .clone()
+                        .unwrap_or_else(|| self.i18n.t("widget-qty-dec"))
+                };
+                WidgetSemantics::new(k, SemanticRole::Button).with_label(label)
             });
         let text = glyph.to_string();
         WidgetNode::component(
@@ -128,14 +158,17 @@ impl Component for QuantityStepper {
     fn build(&self, _ctx: &mut BuildContext) -> WidgetNode {
         let t = active_tokens();
         let accent = self.accent.unwrap_or(t.accent_primary);
-        let cur = self.count.get().min(self.max);
+        let fg = self.text_color.unwrap_or(Color::white());
+        let min = self.min.min(self.max);
+        let cur = self.count.get().clamp(min, self.max);
+        let can_dec = cur > min;
         let can_inc = cur < self.max;
         let node = if cur == 0 {
             self.step_button("+", 1, accent, t.text_on_accent, can_inc, "inc")
         } else {
             WidgetNode::container(vec![
-                self.step_button("−", -1, Color::transparent(), Color::white(), true, "dec"),
-                text_node(format!("{cur}"), 13.0, FontWeight::Bold, Color::white()),
+                self.step_button("−", -1, Color::transparent(), fg, can_dec, "dec"),
+                text_node(format!("{cur}"), 13.0, FontWeight::Bold, fg),
                 self.step_button("+", 1, accent, t.text_on_accent, can_inc, "inc"),
             ])
             .with_style(Style {
