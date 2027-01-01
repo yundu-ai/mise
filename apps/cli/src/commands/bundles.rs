@@ -1,4 +1,4 @@
-//! `pack`, `import`, and `export` commands for `.mise` v2 `RecipeBundle` and Schema.org JSON-LD.
+//! `pack`, `import`, and `export` commands for `.mise` v2 `RecipeBundle`, Schema.org JSON-LD and Markdown.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -214,6 +214,19 @@ pub fn cmd_export(
     recipe_id: Option<&str>,
     include_cook_logs: bool,
 ) -> CmdResult {
+    let format = match format {
+        "bundle" | "mise" => "bundle",
+        "markdown" | "md" => "markdown",
+        "schema-org" | "schema_org" | "json" | "jsonld" => "schema-org",
+        _ => {
+            return CmdResult::fail(
+                "export",
+                EXIT_VALIDATION_FAILED,
+                format!("Unknown format {format:?}. Choose bundle, markdown or schema-org."),
+                json!({}),
+            );
+        }
+    };
     let (kernel, _host) = match open_cli_runtime(data_dir, false) {
         Ok(rt) => rt,
         Err(err) => return CmdResult::fail("export", EXIT_ERROR, err.to_string(), json!({})),
@@ -261,32 +274,44 @@ pub fn cmd_export(
         }
     }
 
-    if format == "schema-org" || format == "schema_org" || format == "json" {
-        let collections = store.list_collections().unwrap_or_default();
-        let payload = if recipes.len() == 1 {
-            recipe_to_schema_org(&recipes[0], &collections, &[])
+    if format != "bundle" {
+        let (name, label, text) = if format == "markdown" {
+            let mut text = String::new();
+            for recipe in &recipes {
+                if !text.is_empty() {
+                    text.push('\n');
+                }
+                text.push_str(&mise_store::export_recipe_markdown(recipe));
+            }
+            ("markdown", "Markdown", text)
         } else {
-            Value::Array(
-                recipes
-                    .iter()
-                    .map(|r| recipe_to_schema_org(r, &collections, &[]))
-                    .collect(),
-            )
+            let collections = store.list_collections().unwrap_or_default();
+            let payload = if recipes.len() == 1 {
+                recipe_to_schema_org(&recipes[0], &collections, &[])
+            } else {
+                Value::Array(
+                    recipes
+                        .iter()
+                        .map(|r| recipe_to_schema_org(r, &collections, &[]))
+                        .collect(),
+                )
+            };
+            let text = serde_json::to_string_pretty(&payload).unwrap_or_default();
+            ("schema_org", "Schema.org JSON-LD", text)
         };
-        let text = serde_json::to_string_pretty(&payload).unwrap_or_default();
         if let Err(err) = fs::write(out_path, &text) {
             return CmdResult::fail("export", EXIT_ERROR, err.to_string(), json!({}));
         }
         return CmdResult::ok(
             "export",
             json!({
-                "format": "schema_org",
+                "format": name,
                 "output_path": out_path.display().to_string(),
                 "recipe_count": recipes.len(),
                 "byte_len": text.len(),
             }),
             vec![format!(
-                "Exported {} recipe(s) as Schema.org JSON-LD to {}",
+                "Exported {} recipe(s) as {label} to {}",
                 recipes.len(),
                 out_path.display()
             )],

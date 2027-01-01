@@ -76,12 +76,12 @@ enum Commands {
         source_label: Option<String>,
     },
 
-    /// Export stored recipes from the local SQLite store as `.mise` v2 or Schema.org JSON-LD.
+    /// Export stored recipes from the local SQLite store as `.mise` v2, Schema.org JSON-LD or Markdown.
     Export {
         /// Destination file path.
         #[arg(long, short)]
         out: PathBuf,
-        /// Export format: bundle or schema-org.
+        /// Export format: bundle, schema-org or markdown.
         #[arg(long, default_value = "bundle")]
         format: String,
         /// Optional single Recipe UUID to export (defaults to all recipes).

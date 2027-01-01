@@ -261,6 +261,7 @@ fn all_kernel_action_input_schemas_pass_draft_2020_12_meta_schema() {
         "mise.validate_recipe_contract",
         "mise.import_schema_org",
         "mise.export_schema_org",
+        "mise.export_recipe_markdown",
         "mise.import_recipe_bundle",
         "mise.export_recipe_bundle",
         "mise.reload_starter_pack",
@@ -351,6 +352,23 @@ fn kernel_schema_org_validate_import_export_and_conflict_draft_flow() {
     };
     assert_eq!(imp.output["outcome"], "imported");
     let recipe_id = imp.output["recipe"]["id"].as_str().unwrap().to_string();
+
+    let markdown = match kernel
+        .dispatch(ActionRequest::new(
+            agent.clone(),
+            "mise.export_recipe_markdown",
+            json!({ "recipe_id": recipe_id }),
+        ))
+        .expect("agent read Markdown")
+    {
+        DispatchOutcome::Applied(o) => o.output,
+        other => panic!("unexpected {other:?}"),
+    };
+    assert_eq!(markdown["recipe_id"], recipe_id);
+    let text = markdown["markdown"].as_str().unwrap();
+    assert!(text.starts_with("# Mapo Tofu Classic\n"));
+    assert!(text.contains("400 g Silken tofu"));
+    assert!(text.contains("1. Simmer tofu cubes gently. [duration: 300s]"));
 
     let exported = match kernel
         .dispatch(ActionRequest::new(

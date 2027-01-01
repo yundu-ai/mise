@@ -105,7 +105,12 @@ mise-cli --json validate ./local-hoc.mise
 # 5. 导入本地 Mise 数据库与按需导出
 mise-cli --json import ./sample.mise
 mise-cli --json export --format bundle --out ./backup.mise
+mise-cli --json export --format markdown --out ./cookbook.md
 ```
+
+Markdown 导出默认将本地菜谱写入同一个 UTF-8 文本文件。加上 `--recipe-id <UUID>` 可只导出一道菜。文件保留标题、份数、食材、步骤与建议计时。需要媒体与合集时请使用 `.mise` 包。
+
+通过 MCP 调用只读操作 `mise.export_recipe_markdown` 时，传入从 `mise.search_recipes` 取得的 `recipe_id`。返回值包含 `recipe_id` 和 `markdown` 字符串，操作本身不会写入文件。
 
 ---
 

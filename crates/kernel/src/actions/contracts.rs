@@ -52,6 +52,13 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
             object_schema(json!({ "recipe_id": { "type": "string" } }), &["recipe_id"]),
         ),
         ActionDescriptor::new(
+            "mise.export_recipe_markdown",
+            "Export Recipe Markdown",
+            "Return one local recipe as Markdown with servings, ingredients, steps and timers",
+            ActionRisk::Read,
+            object_schema(json!({ "recipe_id": { "type": "string" } }), &["recipe_id"]),
+        ),
+        ActionDescriptor::new(
             "mise.import_recipe_bundle",
             "Import .mise RecipeBundle",
             "Validate and import a .mise v1/v2 archive from file path or base64 payload with idempotent conflict protection",
@@ -103,6 +110,7 @@ pub(super) fn try_dispatch(
         "mise.validate_recipe_contract" => Some(validate_recipe_contract(&request.params)),
         "mise.import_schema_org" => Some(import_schema_org(app, &request.params)),
         "mise.export_schema_org" => Some(export_schema_org(app, &request.params)),
+        "mise.export_recipe_markdown" => Some(export_markdown(app, &request.params)),
         "mise.import_recipe_bundle" => Some(import_recipe_bundle(app, &request.params)),
         "mise.export_recipe_bundle" => Some(export_recipe_bundle(app, &request.params)),
         "mise.reload_starter_pack" => Some(reload_starter_pack_action(app, &request.params)),
@@ -206,18 +214,27 @@ fn import_schema_org(app: &mut MiseKernelApp, params: &Value) -> Result<Value, A
     }))
 }
 
-fn export_schema_org(app: &MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
+fn recipe_for_export(app: &MiseKernelApp, params: &Value) -> Result<Recipe, ActionError> {
     let id = parse_recipe_id(req_str(params, "recipe_id")?)?;
-    let recipe =
-        app.store
-            .get_recipe(id)
-            .map_err(map_err)?
-            .ok_or_else(|| ActionError::ExecutionFailed {
-                reason: format!("recipe `{id}` not found"),
-            })?;
+    app.store
+        .get_recipe(id)
+        .map_err(map_err)?
+        .ok_or_else(|| ActionError::ExecutionFailed {
+            reason: format!("recipe `{id}` not found"),
+        })
+}
+
+fn export_markdown(app: &MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
+    let recipe = recipe_for_export(app, params)?;
+    let markdown = mise_store::export_recipe_markdown(&recipe);
+    Ok(json!({ "recipe_id": recipe.id, "markdown": markdown }))
+}
+
+fn export_schema_org(app: &MiseKernelApp, params: &Value) -> Result<Value, ActionError> {
+    let recipe = recipe_for_export(app, params)?;
     let collections = app.store.list_collections().map_err(map_err)?;
     let document = recipe_to_schema_org(&recipe, &collections, &[]);
-    Ok(json!({ "recipe_id": id, "document": document }))
+    Ok(json!({ "recipe_id": recipe.id, "document": document }))
 }
 
 fn import_recipe_bundle(app: &mut MiseKernelApp, params: &Value) -> Result<Value, ActionError> {

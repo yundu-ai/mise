@@ -241,6 +241,31 @@ fn mise_cli_full_contract_plugin_pack_idempotent_import_and_export_pipeline() {
     let exported_arr: Value =
         serde_json::from_str(&fs::read_to_string(&exported_schema_org).unwrap()).unwrap();
     assert_eq!(exported_arr.as_array().unwrap().len(), 2);
+
+    let cookbook = data_dir.join("cookbook.md");
+    let markdown = Command::new(cli_bin())
+        .args(["--json", "--data-dir"])
+        .arg(&data_dir)
+        .args(["export", "--format", "markdown", "--out"])
+        .arg(&cookbook)
+        .output()
+        .unwrap();
+    assert!(markdown.status.success());
+    let report: Value = serde_json::from_slice(&markdown.stdout).unwrap();
+    assert_eq!(report["data"]["format"], "markdown");
+    let text = fs::read_to_string(&cookbook).unwrap();
+    let typo = Command::new(cli_bin())
+        .args(["--json", "--data-dir"])
+        .arg(&data_dir)
+        .args(["export", "--format", "markdwon", "--out"])
+        .arg(&cookbook)
+        .output()
+        .unwrap();
+    assert!(!typo.status.success());
+    assert_eq!(fs::read_to_string(&cookbook).unwrap(), text);
+    assert_eq!(text.matches("## Ingredients").count(), 2);
+    assert_eq!(text.matches("## Steps").count(), 2);
+    assert!(text.contains("# 小炒黄牛肉"));
 }
 
 #[test]
@@ -312,6 +337,7 @@ fn mise_cli_mcp_stdio_2026_07_28_enforces_guardrails_and_exposes_draft_2020_12_t
         "mise.search_recipes",
         "mise.validate_recipe_contract",
         "mise.export_schema_org",
+        "mise.export_recipe_markdown",
         "mise.export_recipe_bundle",
         "mise.list_plugins",
         "mise.propose_draft",
@@ -360,6 +386,28 @@ fn mise_cli_mcp_stdio_2026_07_28_enforces_guardrails_and_exposes_draft_2020_12_t
         .as_u64()
         .unwrap();
     assert!(initial_count >= 4);
+
+    let first = &search["result"]["structuredContent"]["output"]["recipes"][0];
+    let export = send(
+        &mut stdin,
+        &mut reader,
+        json!({
+            "jsonrpc": "2.0", "id": 51, "method": "tools/call",
+            "params": {
+                "name": "mise.export_recipe_markdown",
+                "arguments": { "recipe_id": first["id"] }
+            }
+        }),
+    );
+    let output = &export["result"]["structuredContent"]["output"];
+    assert_eq!(output["recipe_id"], first["id"]);
+    let title = first["title"].as_str().unwrap();
+    assert!(
+        output["markdown"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("# {title}\n"))
+    );
 
     // 6. tools/call mise.propose_draft -> permitted, stages draft without mutating live library
     let draft = send(

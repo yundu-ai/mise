@@ -92,7 +92,7 @@ mise-cli mcp --transport http --bind 127.0.0.1:8787 --actor-id http-chef --seed-
 
 - **允许外部 Agent 直接执行（只读观测 + 1.0 查询与建议）**：
   - 语义树观测资源：`resources/read`（`ironside://semantic/summary`、`ironside://semantic/tree`）；
-  - 菜谱与契约只读动作：`mise.search_recipes`、`mise.scale_recipe`、`mise.validate_recipe_contract`、`mise.export_schema_org`、`mise.export_recipe_bundle`、`mise.list_drafts`、`mise.list_plugins`、`mise.list_cook_logs`；
+  - 菜谱与契约只读动作：`mise.search_recipes`、`mise.scale_recipe`、`mise.validate_recipe_contract`、`mise.export_schema_org`、`mise.export_recipe_markdown`、`mise.export_recipe_bundle`、`mise.list_drafts`、`mise.list_plugins`、`mise.list_cook_logs`；
   - 1.0 家庭闭环与协同只读动作：
     - **家庭画像**：`mise.get_kitchen_profile`（读取默认人数、`dietary_tags` 忌口/过敏原与厨具偏好）；
     - **周计划**：`mise.list_meal_plan`、`mise.propose_weekly_meal_plan`（基于画像与库内菜谱生成只读排菜建议，不直接写入）；
