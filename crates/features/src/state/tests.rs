@@ -46,6 +46,12 @@ fn today_and_intents_agree_with_multiple_dinners_and_other_dates() {
     }
     assert_eq!(dinners(), 2);
     assert_eq!(mise_runtime::dinners_on(&s.meal_plan, &today).count(), 2);
+}
+
+#[test]
+fn year_boundary_dinners_are_filtered_by_calendar_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
     assert!(mise_core::validate_iso_date("2028-02-29").is_ok());
     for bad in ["2027-02-29", "2026-04-31", "2026-包-1"] {
         assert!(mise_core::validate_iso_date(bad).is_err());
