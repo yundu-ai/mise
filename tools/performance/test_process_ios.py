@@ -15,6 +15,7 @@ class ProcessCaptureTest(unittest.TestCase):
         self.output = io.StringIO()
         self.rows = []
         self.secret = 'private-identifier'
+        self.digest = '1' * 64
 
     def launch(self, cmd, **kwargs):
         self.assertIn('--terminate-existing', cmd)
@@ -25,7 +26,8 @@ class ProcessCaptureTest(unittest.TestCase):
         self.calls.append((session, stage, int(n), int(run)))
         if stage == 'measure':
             meta = dict(model='iPhone', system='iOS', max_hz=120, profile='release',
-                        git='rev', harness='test', device_id=self.secret)
+                        git='rev', harness='ios-process-metal-present-callback', platform='ios',
+                        sha256=self.digest, cold_origin='kernel-process-start', device_id=self.secret)
             row = self.rows.pop(0)
             if not row:
                 raise subprocess.TimeoutExpired(cmd, 20)
@@ -36,7 +38,7 @@ class ProcessCaptureTest(unittest.TestCase):
 
     def collect(self, trials):
         with patch('process_ios.sp.run', side_effect=self.launch), redirect_stderr(io.StringIO()):
-            ok = capture(self.secret, self.output, trials, 'rev')
+            ok = capture(self.secret, self.output, trials, 'rev', '1' * 64)
         data = self.output.getvalue()
         self.assertNotIn(self.secret, data)
         self.assertEqual(self.calls[0][1:], ('seed', 0, 0))
@@ -77,3 +79,10 @@ class ProcessCaptureTest(unittest.TestCase):
         self.assertEqual(trace[1]['failure'], 'cold_timeout')
         self.assertEqual(trace[1]['layout_retries'], 1)
         self.assertEqual(trace[1]['cold_probe']['zero'], 3)
+
+    def test_wrong_installed_binary_cannot_be_counted(self):
+        self.digest = '2' * 64
+        self.rows = [dict(_make_row(3000, i), pid=i + 1, launch_id=str(i)) for i in range(3)]
+        ok, trace = self.collect(30)
+        self.assertFalse(ok)
+        self.assertEqual([r['failure'] for r in trace[1:]], ['binary_mismatch'] * 3)

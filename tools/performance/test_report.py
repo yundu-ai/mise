@@ -153,7 +153,7 @@ class PresentationTest(unittest.TestCase):
 
     def test_process_archive_requires_unique_launch_evidence_across_tiers(self):
         meta = dict(platform='ios', profile='release', system='iOS', model='iPhone', max_hz=120,
-                    harness='ios-process-metal-present-callback', cold_origin='kernel-process-start')
+                    harness='ios-process-metal-present-callback', cold_origin='kernel-process-start', sha256='1' * 64)
         rows = [dict(_make_row(n, i), pid=n * 100 + i, launch_id=f'{n}-{i}')
                 for n in (4, 340, 3000) for i in range(30)]
         def check():
@@ -169,9 +169,13 @@ class PresentationTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 check()
             rows[-1][key] = previous
-        meta['cold_origin'] = 'remount'
-        with self.assertRaises(SystemExit):
-            check()
+        for key, invalid in [('cold_origin', 'remount'), ('harness', 'ios-metal-present-callback'),
+                             ('profile', 'debug'), ('sha256', ''), ('platform', 'macos')]:
+            previous = meta[key]
+            meta[key] = invalid
+            with self.assertRaises(SystemExit):
+                check()
+            meta[key] = previous
 
     def test_aggregate_skips_failed_retry_rows(self):
         rows = [_make_row(n=4, run=0), {'n': 4, 'run': 99, 'failure': 'shop', 'marks': {}}]

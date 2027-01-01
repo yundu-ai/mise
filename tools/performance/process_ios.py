@@ -1,12 +1,14 @@
 """Measure one fresh Mise iOS process per trial using the installed Release app.
 
-python3 tools/performance/process_ios.py --device UDID --out-file fresh.jsonl --trials 30
+python3 tools/performance/process_ios.py --device UDID --app MiseApp.app --out-file fresh.jsonl --trials 30
 python3 tools/performance/report.py < fresh.jsonl
 """
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
+import plistlib
 import subprocess as sp
 import sys
 import uuid
@@ -41,7 +43,7 @@ def payload(lines, tag):
     return None
 
 
-def capture(device, output, trials, revision):
+def capture(device, output, trials, revision, expected_digest):
     session = str(uuid.uuid4()).upper()
     pids, launches = set(), set()
     metadata = None
@@ -66,8 +68,12 @@ def capture(device, output, trials, revision):
                     meta = {key: meta[key] for key in (
                         'platform', 'profile', 'harness', 'system', 'model', 'max_hz',
                         'git', 'bundle_id', 'cold_origin', 'sha256') if key in meta}
-                if not meta or meta.get('profile') != 'release' or meta.get('git') != revision:
+                if (not meta or meta.get('profile') != 'release' or meta.get('git') != revision
+                        or meta.get('platform') != 'ios' or meta.get('cold_origin') != 'kernel-process-start'
+                        or meta.get('harness') != 'ios-process-metal-present-callback'):
                     error = error or 'invalid_metadata'
+                elif meta.get('sha256') != expected_digest:
+                    error = error or 'binary_mismatch'
                 elif metadata is None:
                     metadata = meta
                     write(meta)
@@ -81,7 +87,7 @@ def capture(device, output, trials, revision):
                 row = {k: raw[k] for k in ('pid', 'launch_id', 'marks', 'receipts',
                                            'frames', 'acquisitions', 'failure') if k in raw}
                 row.update(n=n, run=run, layout_retries=lines.count('MISE_PERF_LAYOUT_RETRY'))
-                if row.get('failure') == 'incomplete trial':
+                if row.get('failure') in ('incomplete trial', 'cold_timeout'):
                     for line in lines:
                         match = re.fullmatch(
                             r'MISE_PERF_REASON cold_timeout active=(true|false) state=([0-9]+) '
@@ -128,21 +134,26 @@ def capture(device, output, trials, revision):
         lines, error = launch(device, session, 'finish', 0, 0, revision)
         cleaned = not error and 'MISE_PROCESS_DONE' in lines
         if not cleaned:
-            print('Isolated session cleanup unconfirmed', file=sys.stderr)
+            print(f'Isolated session cleanup unconfirmed for {session}', file=sys.stderr)
     return cleaned and not failures
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--device', required=True)
+    parser.add_argument('--app', required=True, type=Path, help='Signed .app used for the installation')
     parser.add_argument('--out-file', required=True, type=Path)
     parser.add_argument('--trials', type=int, default=30)
     args = parser.parse_args()
     if args.trials < 1:
         parser.error('--trials must be positive')
     revision = sp.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    info = plistlib.loads((args.app / 'Info.plist').read_bytes())
+    if info.get('CFBundleIdentifier') != BUNDLE_ID:
+        parser.error('wrong application bundle')
+    digest = hashlib.sha256((args.app / info['CFBundleExecutable']).read_bytes()).hexdigest()
     with args.out_file.open('x', encoding='utf-8') as output:
-        return 0 if capture(args.device, output, args.trials, revision) else 1
+        return 0 if capture(args.device, output, args.trials, revision, digest) else 1
 
 
 if __name__ == '__main__':

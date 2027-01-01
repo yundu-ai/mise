@@ -1,6 +1,7 @@
 """Summarize and validate macOS / iOS Release presentation JSONL traces."""
 import json
 import math
+import re
 import sys
 
 REQUIRED_TIERS = (4, 340, 3000)
@@ -145,11 +146,16 @@ def validate_summary(meta, tiers, min_trials=REQUIRED_TRIALS):
 
 def process_errors(meta, rows):
     """Recheck independent launches when replaying an archived iOS matrix."""
-    if meta.get('harness') != 'ios-process-metal-present-callback':
-        return []
     errors = []
-    if meta.get('cold_origin') != 'kernel-process-start' or meta.get('profile') != 'release':
-        errors.append('expected Release process birth clock')
+    if meta.get('profile') != 'release':
+        errors.append('expected Release build')
+    if not re.fullmatch('[0-9a-f]{64}', str(meta.get('sha256', ''))):
+        errors.append('missing executable SHA-256')
+    if meta.get('platform') == 'macos' and meta.get('harness') == 'metal-present-callback':
+        return errors
+    if (meta.get('platform') != 'ios' or meta.get('harness') != 'ios-process-metal-present-callback'
+            or meta.get('cold_origin') != 'kernel-process-start'):
+        return errors + ['expected a fresh process per trial']
     pids, launches = set(), set()
     for row in rows:
         if 'failure' in row:

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import QuartzCore
 
@@ -72,7 +73,11 @@ struct MiseProcessRun {
         var result = trial ?? ["n": tier, "run": run, "failure": "incomplete trial"]
         result["pid"] = getpid()
         result["launch_id"] = UUID().uuidString
+        // Hash only after the timed interactions and RSS snapshot.
+        guard let executable = Bundle.main.executableURL else { return 2 }
+        let binary = try Data(contentsOf: executable, options: .mappedIfSafe)
         var header = meta
+        header["sha256"] = SHA256.hash(data: binary).map { String(format: "%02x", $0) }.joined()
         header["cold_origin"] = "kernel-process-start"
         header["harness"] = "ios-process-metal-present-callback"
         for (prefix, object) in [("META", header), ("ROW", result)] {

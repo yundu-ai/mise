@@ -14,13 +14,13 @@ python3 tools/performance/report.py < mac.jsonl
 安装含 `MiseProcessRun.swift` 的 Release 测试包，保持设备解锁，关闭其他针对同一应用的测试。驱动会结束已运行的 Mise，请先保存更改。只写新的输出文件。
 
 ```sh
-python3 tools/performance/process_ios.py --device "$UDID" --out-file cold.jsonl --trials 30
+python3 tools/performance/process_ios.py --device "$UDID" --app "$SIGNED_APP_PATH" --out-file cold.jsonl --trials 30
 python3 tools/performance/report.py < cold.jsonl
 ```
 
-每批先在手机临时目录创建一个 UUID 标记的隔离库目录，生成三档数据。随后每轮单独启动进程并复制相应档位。冷启动从系统提供的本进程创建时刻计至首个有效 Metal 帧，包含 UIKit 启动和测试库复制，不含造数、USB 命令、点按图标前的等待或设备重启。保留系统缓存。主机传入的 git 值仅标识采集工作树，另记签名程序 SHA-256，不能仅依赖 git 判断安装包版本。
+每批先在手机临时目录创建一个 UUID 标记的隔离库目录，生成三档数据。随后每轮单独启动进程并复制相应档位。冷启动从系统提供的本进程创建时刻计至首个有效 Metal 帧，包含 UIKit 启动和测试库复制，不含造数、USB 命令、点按图标前的等待或设备重启。保留系统缓存。主机传入的 git 值仅标识采集工作树，设备在每轮采样结束后计算正在运行的主程序 SHA-256，与 --app 指向的本地签名包逐轮核对。
 
-每轮记录进程号和启动标识，跨档检查重复。失败照录，连续三次失败停止。结束时只清理本批标记目录。每次重绘保留原始起点，layout_retries 统计测试宿主在前台触发的首帧重排次数。若全部提交均已回调且未呈现，等待 40、80、160、320、640 ms 依次重试，否则每次至少等 150 ms。总计最多五次，8 秒超时不变。过程不在终端输出设备标识。检查流程可运行 `python3 -m unittest discover -s tools/performance`。在 Mac 上可用以下命令验证进程计时、参数边界与重排等待。
+每轮记录进程号和启动标识，跨档检查重复。失败照录，连续三次失败停止。结束时只清理本批标记目录。每次重绘保留原始起点，layout_retries 统计测试宿主在前台触发的首帧重排次数。若全部提交均已回调且未呈现，等待 40、80、160、320、640 ms 依次重试，否则每次至少等 150 ms。总计最多五次，8 秒超时不变。若清理未确认，终端打印测试批次 UUID。保持同一测试包，用 `xcrun devicectl device process launch --device "$UDID" --console com.mise.app.yonjay -- --mise-perf-bench --process-run "$SESSION" finish 0 0` 只重试该批清理。检查流程可运行 `python3 -m unittest discover -s tools/performance`。在 Mac 上可用以下命令验证进程计时、参数边界与重排等待。
 
 ```sh
 work=$(mktemp -d)
@@ -37,7 +37,7 @@ python3 tools/performance/ios.py 30 --out-file ios.jsonl
 python3 tools/performance/report.py < ios.jsonl
 ```
 
-脚本会自动编译 `aarch64-apple-ios` Release 静态库与 `MiseApp.app`，安装到物理设备，仅在 `--mise-perf-bench` 启动参数下运行隔离临时目录 SQLite 样本库（绝不触碰用户真实厨房库），通过 `CAMetalLayer.nextDrawable` 与 `MTLDrawable.addPresentedHandler` 采集同口径 4 / 340 / 3,000 条 × 30 轮数据并拉回主机由 `report.py` 统一校验。
+脚本会自动编译 `aarch64-apple-ios` Release 静态库与 `MiseApp.app`，安装到物理设备，仅在 `--mise-perf-bench` 启动参数下运行隔离临时目录 SQLite 样本库（绝不触碰用户真实厨房库），通过 `CAMetalLayer.nextDrawable` 与 `MTLDrawable.addPresentedHandler` 采集同口径 4 / 340 / 3,000 条 × 30 轮数据并拉回主机由 `report.py` 输出诊断。重挂载和缺少程序 SHA-256 的历史记录不能通过独立进程门禁，报告会返回非零。
 
 ## 采集和统计口径
 
@@ -51,4 +51,4 @@ python3 tools/performance/report.py < ios.jsonl
 - scroll 在菜谱页中心附近按 60 Hz 连发 60 个滚轮事件，每次 80 像素，每三次换向。记录引擎内纵向滚动偏移发生变化的事件数和一秒内实际呈现的帧数。800 × 580 保证三档样本均有滚动空间。以输入周期 T=1/60 s 为基准，连续呈现间隔大于 1.5T + 0.5 ms 时累计超过 T 的部分，再除以滚动开始至结束的完整时长。手势首尾任一等待超过 100 ms 时均计入。scroll_zero 是滚动阶段呈现时间为零的回调数。scroll_head_ms 与 scroll_tail_ms 分别记录两端的等待。动态刷新率下，系统可合并事件，页面到边界可能停止滚动，原生系统卡顿指标须另测。
 - P50、P95 使用最近秩，内存用每轮所有帧回调中最高值。报告检查轮次、动作回执、输入和样本数量。样本不足或任何一轮未完成均退出非零，重试不会抹去失败。门槛判断另见本次验收记录。
 
-Mac 的 windows 数组记录初次取得 drawable 或收到零呈现回调后，主线程采样时的窗口状态。visible 为窗口可见标志，unoccluded 表示至少部分无遮挡，active_space 表示处于当前桌面，key 为键盘焦点。它们是异步诊断信号，不改变通过标准，也不能证明某一次丢帧的原因。
+Mac 采集在连续三轮未完成后自动停止，已写入的轨迹保留。Mac 的 windows 数组记录初次取得 drawable 或收到零呈现回调后，主线程采样时的窗口状态。visible 为窗口可见标志，unoccluded 表示至少部分无遮挡，active_space 表示处于当前桌面，key 为键盘焦点。它们是异步诊断信号，不改变通过标准，也不能证明某一次丢帧的原因。

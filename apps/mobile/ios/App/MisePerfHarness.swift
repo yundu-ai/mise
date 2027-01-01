@@ -385,8 +385,22 @@ final class MisePerfHostViewController: UIViewController {
         var marks: [String: Double] = ["cold": processStart ?? CACurrentMediaTime()]
         var receipts: [(Double, String)] = []
 
+        func traceRow(_ failure: String? = nil) -> [String: Any] {
+            let snap = MiseMetalProbeState.shared.snapshot()
+            var row: [String: Any] = [
+                "n": n,
+                "run": run,
+                "marks": marks,
+                "frames": snap.frames.map { [$0.0, $0.1, $0.2] as [Any] },
+                "receipts": receipts.map { [$0.0, $0.1] as [Any] },
+                "acquisitions": snap.acquisitions.map { [$0.0, $0.1] as [Any] },
+            ]
+            if let failure { row["failure"] = failure }
+            return row
+        }
+
         let (_, handle) = mountChild()
-        guard let handle else { print("MISE_PERF_REASON no_handle"); return nil }
+        guard let handle else { return traceRow("no_handle") }
         _ = ironside_app_sync_if_dirty(handle)
         _ = ironside_app_render_frame(handle)
         guard await waitForPresented(action: "cold", since: marks["cold"]!, handle: handle) else {
@@ -394,21 +408,20 @@ final class MisePerfHostViewController: UIViewController {
             let zero = trace.frames.filter { $0.1 <= 0 }.count
             let active = view.window?.windowScene?.activationState == .foregroundActive
             print("MISE_PERF_REASON cold_timeout active=\(active) state=\(ironside_app_state(handle)) acquired=\(trace.acquisitions.count) callbacks=\(trace.frames.count) zero=\(zero)")
-            return nil
+            return traceRow("cold_timeout")
         }
 
         for action in ["shop", "check", "restore"] {
             try? await Task.sleep(nanoseconds: 40_000_000)
             marks[action] = CACurrentMediaTime()
             let ok = action.withCString { mise_mobile_perf_action($0) }
-            guard ok else { print("MISE_PERF_REASON action_\(action)_failed"); return nil }
+            guard ok else { return traceRow("action_\(action)_failed") }
             MiseMetalProbeState.shared.setAction(action)
             receipts.append((CACurrentMediaTime(), "ACK \(action) true"))
             _ = ironside_app_sync_if_dirty(handle)
             _ = ironside_app_render_frame(handle)
             guard await waitForPresented(action: action, since: marks[action]!, handle: handle) else {
-                print("MISE_PERF_REASON \(action)_timeout")
-                return nil
+                return traceRow("\(action)_timeout")
             }
         }
 
@@ -417,29 +430,21 @@ final class MisePerfHostViewController: UIViewController {
 
         guard !receipts.contains(where: { $0.1 == "INVALID touch" }),
               receipts.contains(where: { $0.1 == "ACK down true" || $0.1 == "ACK up true" })
-        else { return nil }
+        else { return traceRow("invalid_scroll") }
         try? await Task.sleep(nanoseconds: 150_000_000)
         marks["input"] = CACurrentMediaTime()
         let inputOk = "input".withCString { mise_mobile_perf_action($0) }
-        guard inputOk else { return nil }
+        guard inputOk else { return traceRow("action_input_failed") }
         MiseMetalProbeState.shared.setAction("input")
         receipts.append((CACurrentMediaTime(), "ACK input true"))
         _ = ironside_app_sync_if_dirty(handle)
         _ = ironside_app_render_frame(handle)
         guard await waitForPresented(action: "input", since: marks["input"]!, handle: handle) else {
-            return nil
+            return traceRow("input_timeout")
         }
         try? await Task.sleep(nanoseconds: 50_000_000)
 
-        let snap = MiseMetalProbeState.shared.snapshot()
-        return [
-            "n": n,
-            "run": run,
-            "marks": marks,
-            "frames": snap.frames.map { [$0.0, $0.1, $0.2] as [Any] },
-            "receipts": receipts.map { [$0.0, $0.1] as [Any] },
-            "acquisitions": snap.acquisitions.map { [$0.0, $0.1] as [Any] },
-        ]
+        return traceRow()
     }
 
     private func appendJsonLine(_ dict: [String: Any], to url: URL) throws {
@@ -509,15 +514,17 @@ final class MisePerfHostViewController: UIViewController {
             var completed = 0
             let attempts = trials + max(2, trials / 3)
             for attempt in 0..<attempts {
-                if let row = await runTrial(n: n, run: completed, sourceDir: sourceDir, scratchRoot: scratchRoot) {
-                    try appendJsonLine(row, to: outUrl)
+                var row = await runTrial(n: n, run: completed, sourceDir: sourceDir, scratchRoot: scratchRoot)
+                    ?? ["n": n, "failure": "incomplete trial"]
+                row["attempt"] = attempt
+                try appendJsonLine(row, to: outUrl)
+                if row["failure"] == nil {
                     completed += 1
                     print("MISE_PERF_PROGRESS n=\(n) completed=\(completed)/\(trials) attempt=\(attempt)")
                     if completed >= trials {
                         break
                     }
                 } else {
-                    try appendJsonLine(["n": n, "attempt": attempt, "failure": "incomplete trial"], to: outUrl)
                     print("MISE_PERF_RETRY n=\(n) attempt=\(attempt)")
                     if completed + attempts - attempt - 1 < trials { break }
                 }
