@@ -20,6 +20,8 @@ pub fn export_recipe_markdown(recipe: &Recipe) -> String {
             current_group = g;
             if let Some(group_name) = g {
                 out.push_str(&format!("### {group_name}\n"));
+            } else {
+                out.push_str("\n## Ingredients (continued)\n\n");
             }
         }
         out.push_str("- ");
@@ -84,6 +86,7 @@ pub fn import_recipe_markdown(
             let heading = rest.trim().to_lowercase();
             if heading.contains("ingredient") || heading.contains("食材") {
                 section = Section::Ingredients;
+                current_group = None;
                 continue;
             }
             if heading.contains("step") || heading.contains("步骤") {

@@ -430,6 +430,7 @@ fn markdown_round_trip_preserves_dual_state_ingredients_and_step_durations() {
             .unwrap()
             .with_group("Oil")
             .with_note("1 bunch, julienned"),
+        IngredientLine::new("Salt", 3072.).unwrap(),
     ];
     recipe.steps = vec![
         CookStep::new("Slow-fry scallions until dark amber", 1024.0)
@@ -448,7 +449,8 @@ fn markdown_round_trip_preserves_dual_state_ingredients_and_step_durations() {
         Some("Shanghai midnight classic")
     );
     assert_eq!(parsed.base_servings, 2.0);
-    assert_eq!(parsed.ingredients.len(), 2);
+    assert_eq!(parsed.ingredients.len(), 3);
+    assert_eq!(parsed.ingredients[2].group, None);
     assert_eq!(parsed.ingredients[0].group.as_deref(), Some("Main"));
     assert_eq!(parsed.ingredients[0].quantity, Some(200.0));
     assert_eq!(parsed.ingredients[0].unit.as_deref(), Some("g"));
@@ -459,4 +461,22 @@ fn markdown_round_trip_preserves_dual_state_ingredients_and_step_durations() {
     );
     assert_eq!(parsed.steps[0].suggested_duration_secs, Some(600));
     assert_eq!(parsed.steps[1].suggested_duration_secs, None);
+}
+
+#[test]
+fn bundle_export_requires_both_media_metadata_and_local_bytes() {
+    let dir = tempdir().unwrap();
+    let store = MiseStore::open_in_memory().unwrap();
+    let media = MediaStore::open(dir.path()).unwrap();
+    let asset = media.ingest_image(&store, &sample_png(), 1000).unwrap();
+    let mut recipe = Recipe::new("Fish", 2., 1000).unwrap();
+    recipe.cover_media_id = Some(asset.id.clone());
+    store.upsert_recipe(&recipe).unwrap();
+    let export = || export_mise_bundle_with_meta(&store, &media, &[recipe.id], false, None, 2000);
+    assert!(export().is_ok());
+    store.delete_media_asset(&asset.id).unwrap();
+    assert!(matches!(export(), Err(mise_core::MiseError::NotFound(_))));
+    store.upsert_media_asset(&asset).unwrap();
+    std::fs::remove_file(media.blob_path(&asset.id)).unwrap();
+    assert!(matches!(export(), Err(mise_core::MiseError::NotFound(_))));
 }

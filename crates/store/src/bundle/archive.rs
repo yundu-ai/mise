@@ -95,12 +95,14 @@ pub fn export_mise_bundle_with_meta(
     let mut media_assets = Vec::new();
     let mut owned_blobs: BTreeMap<MediaId, Vec<u8>> = BTreeMap::new();
     for mid in media_ids {
-        if let Some(asset) = store.get_media_asset(&mid)? {
-            if let Some(bytes) = media.read_blob(&mid)? {
-                owned_blobs.insert(mid, bytes);
-                media_assets.push(asset);
-            }
-        }
+        let asset = store
+            .get_media_asset(&mid)?
+            .ok_or_else(|| MiseError::NotFound(format!("media metadata for {mid}")))?;
+        let bytes = media
+            .read_blob(&mid)?
+            .ok_or_else(|| MiseError::NotFound(format!("local media file for {mid}")))?;
+        owned_blobs.insert(mid, bytes);
+        media_assets.push(asset);
     }
 
     let manifest = RecipeBundleManifest {
