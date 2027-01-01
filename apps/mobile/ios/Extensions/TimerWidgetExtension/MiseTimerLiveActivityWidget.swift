@@ -32,6 +32,7 @@ public struct MiseTimerLiveActivityWidget: Widget {
                 countdownLabel(for: context.state)
                     .monospacedDigit()
                     .font(.title3.weight(.bold))
+                    .frame(width: context.state.remainingSecs >= 3600 ? 90 : 62, alignment: .trailing)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -48,6 +49,7 @@ public struct MiseTimerLiveActivityWidget: Widget {
                     countdownLabel(for: context.state)
                         .monospacedDigit()
                         .font(.headline.weight(.bold))
+                        .frame(width: context.state.remainingSecs >= 3600 ? 80 : 54, alignment: .trailing)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     HStack(spacing: 6) {
@@ -68,7 +70,11 @@ public struct MiseTimerLiveActivityWidget: Widget {
             } compactTrailing: {
                 countdownLabel(for: context.state)
                     .monospacedDigit()
-                    .font(.caption2.weight(.semibold))
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    // A live timer otherwise expands to fill the entire trailing region.
+                    .frame(width: context.state.remainingSecs >= 3600 ? 50 : 36)
             } minimal: {
                 Image(systemName: context.state.isPaused ? "pause.fill" : "timer")
                     .foregroundStyle(.orange)
