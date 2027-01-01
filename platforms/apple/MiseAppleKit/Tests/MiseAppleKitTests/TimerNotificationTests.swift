@@ -105,3 +105,46 @@ extension TimerNotificationTests {
         XCTAssertNotNil(router.open(identifier: id, deliveredAt: date.addingTimeInterval(60)))
     }
 }
+
+extension TimerNotificationTests {
+    func testActivityEndsWithoutAnExplicitStopOrForegroundCallback() async throws {
+        let backend = ExpiryBackend()
+        let coordinator = MiseTimerLiveActivityCoordinator(backend: backend)
+        await coordinator.startOrUpdate(
+            timerId: "done", recipeTitle: "汤", label: "煮沸",
+            remainingSecs: 1, isPaused: false, now: Date().addingTimeInterval(-2)
+        )
+        for _ in 0..<100 {
+            if await backend.ended == ["done"] { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Activity remained visible past its deadline")
+    }
+
+    func testExpiryEndsOnlyDueLiveActivitiesAndKeepsUpdatedDeadlines() async {
+        let backend = ExpiryBackend()
+        let coordinator = MiseTimerLiveActivityCoordinator(backend: backend)
+        let now = Date()
+        for (id, seconds, paused) in [("soup", 1, false), ("tea", 2, false),
+                                      ("paused", 1, true), ("tea", 60, false)] {
+            await coordinator.startOrUpdate(
+                timerId: id, recipeTitle: id, label: id,
+                remainingSecs: Double(seconds), isPaused: paused, now: now
+            )
+        }
+        await coordinator.expireDue(at: now.addingTimeInterval(2))
+        await coordinator.expireDue(at: now.addingTimeInterval(3))
+        let remaining = await coordinator.allActiveTimers()
+        let ended = await backend.ended
+        XCTAssertEqual(ended, ["soup"])
+        XCTAssertEqual(Set(remaining.map(\.descriptor.timerId)), ["tea", "paused"])
+        await coordinator.endAll()
+    }
+}
+
+private actor ExpiryBackend: MiseTimerLiveActivityBackend {
+    private(set) var ended: [String] = []
+    nonisolated func areActivitiesEnabled() -> Bool { true }
+    func upsertActivity(descriptor: MiseTimerActivityDescriptor, state: MiseTimerActivityState) async throws {}
+    func endActivity(timerId: String) async { ended.append(timerId) }
+}

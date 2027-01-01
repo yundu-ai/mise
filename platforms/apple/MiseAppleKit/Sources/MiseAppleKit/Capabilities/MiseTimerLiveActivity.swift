@@ -228,6 +228,7 @@ public struct MiseNoopTimerLiveActivityBackend: MiseTimerLiveActivityBackend {
 /// whenever system notification permission is denied.
 public actor MiseTimerLiveActivityCoordinator {
     private let backend: any MiseTimerLiveActivityBackend
+    private var expiryTask: Task<Void, Never>?
     private var pendingStarts: [String: UUID] = [:]
     private var tracked: [String: MiseTrackedTimerActivity] = [:]
     private var notificationStates: [String: MiseTimerNotificationFallbackState] = [:]
@@ -294,14 +295,47 @@ public actor MiseTimerLiveActivityCoordinator {
             liveActivityActive: current && liveActive,
             backgroundAlertsRestricted: restricted
         )
-        if current { tracked[timerId] = snapshot }
+        if current {
+            tracked[timerId] = snapshot
+            scheduleExpiry()
+        }
         return snapshot
+    }
+
+    private func scheduleExpiry() {
+        expiryTask?.cancel()
+        expiryTask = nil
+        guard let deadline = tracked.values.lazy.filter({
+            $0.liveActivityActive && !$0.state.isPaused && self.pendingStarts[$0.descriptor.timerId] == nil
+        }).map({ $0.state.endDate }).min() else { return }
+        expiryTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) }
+            catch { return }
+            guard !Task.isCancelled else { return }
+            await self?.expireDue(at: Date())
+        }
+    }
+
+    func expireDue(at now: Date) async {
+        let ids = tracked.compactMap { id, timer in
+            timer.liveActivityActive && !timer.state.isPaused && timer.state.endDate <= now
+                && pendingStarts[id] == nil ? id : nil
+        }
+        for id in ids {
+            guard let timer = tracked[id], !timer.state.isPaused, timer.state.endDate <= now,
+                  pendingStarts[id] == nil else { continue }
+            tracked.removeValue(forKey: id)
+            notificationStates.removeValue(forKey: id)
+            await backend.endActivity(timerId: id)
+        }
+        scheduleExpiry()
     }
 
     public func end(timerId: String) async {
         pendingStarts.removeValue(forKey: timerId)
         tracked.removeValue(forKey: timerId)
         notificationStates.removeValue(forKey: timerId)
+        scheduleExpiry()
         await backend.endActivity(timerId: timerId)
     }
 
@@ -313,6 +347,7 @@ public actor MiseTimerLiveActivityCoordinator {
         let ids = Set(tracked.keys).union(pendingStarts.keys)
         pendingStarts.removeAll()
         tracked.removeAll()
+        scheduleExpiry()
         notificationStates.removeAll()
         for id in ids {
             await backend.endActivity(timerId: id)
@@ -461,6 +496,16 @@ public struct MiseCookingTimerAttributes: ActivityAttributes {
 @available(iOS 16.2, *)
 public struct MiseActivityKitBackend: MiseTimerLiveActivityBackend {
     public init() {}
+
+    /// A previous process may have been suspended or killed before its deadline.
+    public static func dismissExpired(at now: Date = Date()) async {
+        for activity in Activity<MiseCookingTimerAttributes>.activities {
+            let state = activity.content.state
+            if !state.isPaused && (state.endDate <= now || activity.activityState == .stale) {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
 
     public func areActivitiesEnabled() -> Bool {
         ActivityAuthorizationInfo().areActivitiesEnabled

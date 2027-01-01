@@ -1,3 +1,4 @@
+import ActivityKit
 import SwiftUI
 import PhotosUI
 import UIKit
@@ -378,6 +379,17 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
                         isPaused: isPaused
                     )
                     TimerProbe.report("live=\(tracked.liveActivityActive) step=\(stepIndex ?? -1)")
+                    if TimerProbe.enabled, #available(iOS 16.2, *) {
+                        try? await Task.sleep(for: .seconds(secs + 2))
+                        func stillActive() -> Bool {
+                            Activity<MiseCookingTimerAttributes>.activities.contains {
+                                $0.attributes.timerId == timerId && ($0.activityState == .active || $0.activityState == .stale)
+                            }
+                        }
+                        TimerProbe.report("visibleAfterDeadline=\(stillActive())")
+                        try? await Task.sleep(for: .seconds(2))
+                        TimerProbe.report("visibleAfterCleanup=\(stillActive())")
+                    }
                 }
             case "timer_cancel":
                 if let timerId = json["timer_id"] as? String {
@@ -461,6 +473,24 @@ final class MiseSceneDelegate: UIResponder, UIWindowSceneDelegate {
             )
         }
         handleIncomingURLContexts(connectionOptions.urlContexts)
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        guard !MisePerfConfig.isEnabled else { return }
+        if #available(iOS 16.2, *) {
+            Task {
+                await MiseActivityKitBackend.dismissExpired()
+                if TimerProbe.enabled {
+                    try? await Task.sleep(for: .seconds(1))
+                    let activities = Activity<MiseCookingTimerAttributes>.activities
+                    TimerProbe.report("afterActivation count=\(activities.count)")
+                    for activity in activities {
+                        let remaining = Int(activity.content.state.endDate.timeIntervalSinceNow)
+                        TimerProbe.report("state=\(activity.activityState) remaining=\(remaining)")
+                    }
+                }
+            }
+        }
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
