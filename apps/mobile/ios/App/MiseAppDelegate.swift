@@ -324,6 +324,13 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
         }
     }
 
+    private func shareSheet(for item: Any) -> UIActivityViewController {
+        let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        return sheet
+    }
+
     private func drainRustHostActions() {
         while let rawPtr = mise_mobile_poll_host_action() {
             defer { mise_string_free(rawPtr) }
@@ -339,15 +346,34 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
                 capabilities.triggerHaptic(style: (json["style"] as? String) ?? "light")
             case "purchase_pro", "restore_purchases", "reminders", "cloud_sync":
                 actions.handle(json)
+            case "export_recipe":
+                guard let recipe = RecipeExport(json) else {
+                    platformEvent(#"{"event":"recipe-export-error"}"#)
+                    continue
+                }
+                Task {
+                    let file = await Task.detached(priority: .userInitiated) {
+                        try? TemporaryRecipeFile(recipe)
+                    }.value
+                    guard let file, presentedViewController == nil, view.window != nil else {
+                        platformEvent(#"{"event":"recipe-export-error"}"#)
+                        return
+                    }
+                    let sheet = shareSheet(for: file.url)
+                    sheet.completionWithItemsHandler = { [file] _, completed, _, error in
+                        withExtendedLifetime(file) {}
+                        let event = error != nil ? "recipe-export-error" : (completed ? "recipe-exported" : "recipe-export-cancelled")
+                        DispatchQueue.main.async { platformEvent(#"{"event":"\#(event)"}"#) }
+                    }
+                    present(sheet, animated: true)
+                }
             case "share":
                 guard let text = json["text"] as? String, presentedViewController == nil,
                       view.window != nil else {
                     platformEvent(#"{"event":"share-error"}"#)
                     continue
                 }
-                let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
-                sheet.popoverPresentationController?.sourceView = view
-                sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+                let sheet = shareSheet(for: text)
                 sheet.completionWithItemsHandler = { _, completed, _, error in
                     let event = error != nil ? "share-error" : (completed ? "share-handed-off" : "share-cancelled")
                     DispatchQueue.main.async { platformEvent(#"{"event":"\#(event)"}"#) }

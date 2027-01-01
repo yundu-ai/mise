@@ -370,3 +370,24 @@ fn shopping_can_undo_and_restock_without_editing_the_recipe() {
     s.select_recipe(recipe);
     assert_eq!(s.selected_recipe().unwrap().ingredients[0].name, "葱花");
 }
+
+#[test]
+fn recipe_export_completion_cancel_and_failure_are_distinct_and_read_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = open(&dir);
+    let before = s.runtime.as_ref().unwrap().snapshot().recipes;
+    let mut messages = std::collections::BTreeSet::new();
+    for event in [
+        "recipe-exported",
+        "recipe-export-cancelled",
+        "recipe-export-error",
+    ] {
+        s.status_banner = None;
+        s.platform_event(&serde_json::json!({"event":event}));
+        assert_eq!(s.status_banner, Some(s.i18n.t(event)));
+        let message = s.status_banner.take().unwrap();
+        assert_ne!(message, event);
+        assert!(messages.insert(message));
+    }
+    assert_eq!(open(&dir).runtime.unwrap().snapshot().recipes, before);
+}

@@ -9,6 +9,7 @@
 //! - `mise_mobile_dispatch_bridge_json(*const c_char)` + `mise_string_free(*mut c_char)` backing
 //!   Apple `AppIntents`, `CloudKitSyncTransport`, and cold-launch headless queries against SQLite.
 
+mod capabilities;
 mod covers;
 mod host_actions;
 mod perf;
@@ -32,12 +33,10 @@ use std::ffi::{CStr, CString, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, OnceLock};
 
+use capabilities::MobilePlatformCapabilities;
 use ironside_reactivity::Signal;
 use ironside_ui::AppController;
-use mise_core::{
-    CookingTimerId, EntitlementTier, MiseError, NativeAdCard, NativeAdPlacement,
-    PlatformCapabilities, ScheduledNotification,
-};
+use mise_core::EntitlementTier;
 use mise_features::{MiseScreen, MiseUiState, ThemeAppearance};
 use mise_mobile_shell::MobileApp;
 use mise_runtime::{MiseRuntime, dispatch_bridge_json};
@@ -71,84 +70,6 @@ fn current_os_preferred_locales() -> Vec<String> {
         .lock()
         .map(|v| v.clone())
         .unwrap_or_default()
-}
-
-#[derive(Debug, Default)]
-struct MobilePlatformCapabilities {
-    entitlement: EntitlementTier,
-}
-
-impl PlatformCapabilities for MobilePlatformCapabilities {
-    fn set_screen_keep_awake(&mut self, enabled: bool) {
-        host_actions::enqueue_keep_awake(enabled);
-    }
-
-    fn schedule_timer_notification(
-        &mut self,
-        notification: ScheduledNotification,
-    ) -> Result<(), MiseError> {
-        host_actions::enqueue_timer_schedule(
-            &notification.timer_id.0.to_string(),
-            &notification.title,
-            notification.fire_after_secs,
-        );
-        Ok(())
-    }
-
-    fn cancel_timer_notification(&mut self, timer_id: CookingTimerId) {
-        host_actions::enqueue_timer_cancel(&timer_id.0.to_string());
-    }
-
-    fn entitlement_tier(&self) -> EntitlementTier {
-        self.entitlement
-    }
-
-    fn set_entitlement_tier(&mut self, tier: EntitlementTier) {
-        self.entitlement = tier;
-    }
-
-    fn fetch_native_ad(&self, placement: NativeAdPlacement) -> Option<NativeAdCard> {
-        (!self.entitlement.is_pro()).then(|| NativeAdCard::sponsored_sample(placement))
-    }
-
-    fn preferred_locales(&self) -> Vec<String> {
-        current_os_preferred_locales()
-    }
-
-    fn trigger_haptic(&mut self, style: &str) {
-        host_actions::enqueue_haptic(style);
-    }
-
-    fn export_to_reminders(&mut self, title: &str, items: &[String]) -> Result<(), MiseError> {
-        host_actions::enqueue(
-            serde_json::json!({"action":"reminders","title":title,"items":items}),
-        );
-        Ok(())
-    }
-    fn share_text(&mut self, text: &str) -> Result<(), MiseError> {
-        host_actions::enqueue(serde_json::json!({"action":"share","text":text}));
-        Ok(())
-    }
-    fn request_cloud_sync(&mut self, batch: &str) -> bool {
-        host_actions::enqueue(serde_json::json!({"action":"cloud_sync","batch":batch}));
-        true
-    }
-
-    fn request_pairing(&mut self) -> bool {
-        host_actions::enqueue(serde_json::json!({"action":"scan"}));
-        true
-    }
-    fn request_pro_purchase(&mut self, product_id: &str) {
-        host_actions::enqueue_pro_purchase(product_id);
-    }
-
-    fn request_restore_purchases(&mut self) {
-        host_actions::enqueue_restore_purchases();
-    }
-
-    fn request_media_picker(&mut self, accept: &str) {
-        host_actions::enqueue_media_picker(accept);
-    }
 }
 
 fn runtime_slot() -> &'static Mutex<Option<MiseRuntime>> {

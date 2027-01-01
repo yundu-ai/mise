@@ -3,6 +3,7 @@
 //! - Clean CTA row + borderless elevated ingredients & step cards
 //! - Supporting Pane layout on wide standalone viewports (Ingredients left + Steps right)
 
+mod export;
 mod plan;
 mod servings;
 use ironside_core::component::WidgetNode;
@@ -448,6 +449,9 @@ fn build_detail(
             WidgetNode::text(format!("{}\n{}", i18n.t("draft-source"), raw))
                 .with_style(Typography::CALLOUT.with_color(palette.ink_secondary)),
         );
+    }
+    if cfg!(any(target_os = "macos", target_os = "ios")) && snap.runtime.is_some() {
+        page_sections.push(export::section(sig, snap, palette, recipe_id));
     }
     if snap.developer_mode_visible()
         && let Some(footer_slot) = render_ui_slot_panel(

@@ -32,6 +32,11 @@ pub trait PlatformCapabilities: Send {
         Err(MiseError::PermissionDenied("Reminders unavailable".into()))
     }
 
+    /// Host file export. The mise archive is base64, md and jsonld are UTF-8 text.
+    fn export_recipe(&mut self, _format: &str, _data: &str) -> bool {
+        false
+    }
+
     fn share_text(&mut self, _text: &str) -> Result<(), MiseError> {
         Err(MiseError::PermissionDenied("Sharing unavailable".into()))
     }

@@ -2220,6 +2220,7 @@ dependencies = [
  "mise-features",
  "mise-i18n",
  "mise-runtime",
+ "tempfile",
 ]
 
 [[package]]

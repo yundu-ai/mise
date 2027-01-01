@@ -2,7 +2,9 @@
 
 mod commands;
 mod cooking;
+mod export;
 mod plugins;
+pub use export::RecipeExport;
 
 use std::fmt;
 use std::path::Path;

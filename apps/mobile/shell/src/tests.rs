@@ -449,3 +449,29 @@ fn editor_keeps_native_title_and_focus_across_split() {
         );
     }
 }
+
+#[test]
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+fn saved_recipe_offers_all_file_formats_on_phone_and_split_detail() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = MobileApp::open_persistent(dir.path(), 390., ThemeAppearance::Light).unwrap();
+    let state = app.state_signal();
+    state.update(|s| {
+        s.skip_onboarding();
+        let id = s.runtime.as_ref().unwrap().snapshot().recipes[0].id;
+        s.select_recipe(id);
+        s.screen = MiseScreen::RecipeDetail;
+    });
+    let mut rt = Runtime::new();
+    rt.mount(app);
+    for width in [390., 1024.] {
+        state.update(|s| s.viewport_width = width);
+        rt.update();
+        for label in [".mise", ".md", ".jsonld"] {
+            assert!(
+                contains_text(rt.widget_tree().unwrap(), label),
+                "{width} {label}"
+            );
+        }
+    }
+}

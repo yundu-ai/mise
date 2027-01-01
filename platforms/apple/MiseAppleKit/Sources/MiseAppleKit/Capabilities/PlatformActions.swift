@@ -4,6 +4,45 @@ import StoreKit
 import AppKit
 #endif
 
+struct RecipeExport: Sendable {
+    let fileName: String
+    let bytes: Data
+
+    init?(_ request: [String: Any]) {
+        guard let format = request["format"] as? String,
+              let data = request["data"] as? String, !data.isEmpty else { return nil }
+        switch format {
+        case "mise":
+            guard let decoded = Data(base64Encoded: data), !decoded.isEmpty else { return nil }
+            bytes = decoded
+        case "md", "jsonld":
+            bytes = Data(data.utf8)
+        default: return nil
+        }
+        fileName = "Mise.\(format)"
+    }
+}
+
+/// The share completion handler keeps its own directory alive while the system reads the file.
+final class TemporaryRecipeFile: Sendable {
+    let url: URL
+
+    init(_ recipe: RecipeExport) throws {
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        url = directory.appendingPathComponent(recipe.fileName)
+        do {
+            try recipe.bytes.write(to: url, options: .atomic)
+        } catch {
+            try? manager.removeItem(at: directory)
+            throw error
+        }
+    }
+
+    deinit { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+}
+
 /// SDK calls only. Rust owns navigation, recipe state and all persistence.
 @MainActor
 public final class PlatformActions {
@@ -171,6 +210,25 @@ public final class PlatformActions {
         case "timer_cancel":
             if let id = request["timer_id"] as? String { capabilities.cancelTimerNotification(timerId: id) }
         #if os(macOS)
+        case "export_recipe":
+            guard let recipe = RecipeExport(request) else {
+                send(["event": "recipe-export-error"])
+                return
+            }
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = recipe.fileName
+            panel.begin { result in
+                guard result == .OK, let url = panel.url else {
+                    self.send(["event": result == .cancel ? "recipe-export-cancelled" : "recipe-export-error"])
+                    return
+                }
+                Task {
+                    let saved = await Task.detached(priority: .userInitiated) {
+                        (try? recipe.bytes.write(to: url, options: .atomic)) != nil
+                    }.value
+                    self.send(["event": saved ? "recipe-exported" : "recipe-export-error"])
+                }
+            }
         case "share":
             if let text = request["text"] as? String {
                 NSPasteboard.general.clearContents()

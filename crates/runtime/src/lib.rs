@@ -41,7 +41,7 @@ pub use bootstrap::{
     resolve_data_dir,
 };
 pub use bridge::{SyncChannelState, SyncChannelStatus, SyncObservability, dispatch_bridge_json};
-pub use controller::{CommandReceipt, MiseRuntime};
+pub use controller::{CommandReceipt, MiseRuntime, RecipeExport};
 pub use l10n::{
     aisle_label, format_amount_compact, format_ingredient_amount, format_shopping_list_text_l10n,
     format_timer_notification_title, localize_native_ad_card, shopping_list_reminder_items_l10n,

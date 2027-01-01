@@ -20,3 +20,4 @@ mise-runtime.workspace = true
 
 [dev-dependencies]
 ironside-engine.workspace = true
+tempfile.workspace = true
