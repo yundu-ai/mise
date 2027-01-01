@@ -71,6 +71,26 @@ fn run(dir: &Path, stage: &str) -> Result<(), String> {
                 return Err("need two independent items".into());
             }
         }
+        "export" => {
+            use mise_runtime::RecipeExport;
+            let rt = open()?;
+            let id = rt
+                .snapshot()
+                .meal_plan
+                .first()
+                .ok_or("missing dinner")?
+                .recipe_id;
+            rt.install_capabilities(Box::new(crate::MobilePlatformCapabilities::default()));
+            for format in [
+                RecipeExport::Bundle,
+                RecipeExport::Markdown,
+                RecipeExport::Contract,
+            ] {
+                if !rt.export_recipe(id, format) {
+                    return Err("export failed".into());
+                }
+            }
+        }
         "verify" => {}
         _ => return Err("unknown stage".into()),
     }
@@ -106,3 +126,6 @@ pub unsafe extern "C" fn mise_lan_rehearse(path: *const c_char, stage: *const c_
     })
     .unwrap_or(false)
 }
+
+#[cfg(test)]
+mod tests;

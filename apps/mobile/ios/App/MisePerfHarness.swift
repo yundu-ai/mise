@@ -543,6 +543,29 @@ enum LanRehearsal {
         return window
     }
 
+    private nonisolated static func collectExports(in directory: URL) -> Bool {
+        do {
+            let destination = directory.appendingPathComponent("exports")
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+            var names = Set<String>()
+            while let raw = mise_mobile_poll_host_action() {
+                defer { mise_string_free(raw) }
+                let data = Data(String(cString: raw).utf8)
+                guard let request = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      request["action"] as? String == "export_recipe",
+                      let recipe = RecipeExport(request),
+                      names.insert(recipe.fileName).inserted else { return false }
+                let file = try TemporaryRecipeFile(recipe)
+                try withExtendedLifetime(file) {
+                    try FileManager.default.copyItem(at: file.url, to: destination.appendingPathComponent(recipe.fileName))
+                }
+            }
+            return names == ["Mise.mise", "Mise.md", "Mise.jsonld"]
+        } catch {
+            return false
+        }
+    }
+
     private static var started = false
     static func startOnce() {
         guard !started else { return }
@@ -553,7 +576,7 @@ enum LanRehearsal {
         let stage = CommandLine.arguments[index + 2]
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(run.uuidString)
         DispatchQueue.global(qos: .userInitiated).async {
-            let ok = mise_lan_rehearse(directory.path, stage)
+            let ok = mise_lan_rehearse(directory.path, stage) && (stage != "export" || collectExports(in: directory))
             print("MISE_LAN result=\(ok)")
             fflush(stdout)
             exit(ok ? 0 : 1)
