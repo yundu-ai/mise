@@ -51,3 +51,28 @@ fn export_only_selected_recipe_offline_and_reject_missing_identity() {
     assert!(mise_core::validate_schema_org_recipe(&doc).valid);
     assert_eq!(rt.snapshot().recipes, recipes);
 }
+
+#[test]
+fn background_export_reports_missing_recipe_without_delivering_partial_data() {
+    struct Failure(std::sync::mpsc::Sender<std::thread::ThreadId>);
+    impl PlatformCapabilities for Failure {
+        fn set_screen_keep_awake(&mut self, _: bool) {}
+        fn schedule_timer_notification(
+            &mut self,
+            _: ScheduledNotification,
+        ) -> Result<(), MiseError> {
+            Ok(())
+        }
+        fn cancel_timer_notification(&mut self, _: CookingTimerId) {}
+        fn recipe_export_failed(&mut self) {
+            self.0.send(std::thread::current().id()).unwrap();
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (rt, _) = MiseRuntime::open_persistent(dir.path(), Default::default()).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    rt.install_capabilities(Box::new(Failure(tx)));
+    assert!(rt.request_recipe_export(mise_core::RecipeId::new(), RecipeExport::Bundle));
+    let thread = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+    assert_ne!(thread, std::thread::current().id());
+}

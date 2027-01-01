@@ -12,6 +12,21 @@ pub enum RecipeExport {
 }
 
 impl MiseRuntime {
+    /// Compression and media reads must not run inside the UI update.
+    pub fn request_recipe_export(&self, id: RecipeId, format: RecipeExport) -> bool {
+        let runtime = self.clone();
+        std::thread::Builder::new()
+            .name("recipe-export".into())
+            .spawn(move || {
+                if !runtime.export_recipe(id, format)
+                    && let Ok(mut host) = runtime.capabilities.lock()
+                {
+                    host.recipe_export_failed();
+                }
+            })
+            .is_ok()
+    }
+
     /// True means the host accepted the request. Completion arrives as a platform event.
     pub fn export_recipe(&self, id: RecipeId, format: RecipeExport) -> bool {
         let (action, params) = match format {

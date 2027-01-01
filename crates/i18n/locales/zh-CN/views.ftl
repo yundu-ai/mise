@@ -309,3 +309,4 @@ recipe-export-pending = 正在准备菜谱文件…
 recipe-exported = 已导出菜谱副本。
 recipe-export-cancelled = 已取消导出。
 recipe-export-error = 未能导出菜谱，请重试。
+recipe-export-bundle-error = 未能导出菜谱。请确认图片已下载或改用文本格式。

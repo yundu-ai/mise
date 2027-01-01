@@ -329,3 +329,4 @@ recipe-export-pending = Preparing recipe file…
 recipe-exported = Recipe copy exported.
 recipe-export-cancelled = Export cancelled.
 recipe-export-error = Couldn’t export the recipe. Try again.
+recipe-export-bundle-error = Couldn’t export the recipe. Check that images are downloaded or try a text format.

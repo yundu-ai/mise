@@ -382,12 +382,20 @@ fn recipe_export_completion_cancel_and_failure_are_distinct_and_read_only() {
         "recipe-export-cancelled",
         "recipe-export-error",
     ] {
+        s.recipe_export_pending = Some(mise_runtime::RecipeExport::Markdown);
         s.status_banner = None;
         s.platform_event(&serde_json::json!({"event":event}));
+        assert!(s.recipe_export_pending.is_none());
         assert_eq!(s.status_banner, Some(s.i18n.t(event)));
         let message = s.status_banner.take().unwrap();
         assert_ne!(message, event);
         assert!(messages.insert(message));
     }
+    s.recipe_export_pending = Some(mise_runtime::RecipeExport::Bundle);
+    s.platform_event(&json!({"event":"recipe-export-error"}));
+    assert_eq!(
+        s.status_banner,
+        Some(s.i18n.t("recipe-export-bundle-error"))
+    );
     assert_eq!(open(&dir).runtime.unwrap().snapshot().recipes, before);
 }

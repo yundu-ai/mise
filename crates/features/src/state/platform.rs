@@ -15,10 +15,14 @@ impl MiseUiState {
     }
 
     pub fn export_recipe(&mut self, id: mise_core::RecipeId, format: mise_runtime::RecipeExport) {
+        if self.recipe_export_pending.is_some() {
+            return;
+        }
         let requested = self
             .runtime
             .as_ref()
-            .is_some_and(|rt| rt.export_recipe(id, format));
+            .is_some_and(|rt| rt.request_recipe_export(id, format));
+        self.recipe_export_pending = requested.then_some(format);
         self.status_banner = Some(self.i18n.t(if requested {
             "recipe-export-pending"
         } else {
@@ -198,7 +202,12 @@ impl MiseUiState {
                 }
             }
             Some(key @ ("recipe-exported" | "recipe-export-cancelled" | "recipe-export-error")) => {
-                key
+                match (key, self.recipe_export_pending.take()) {
+                    ("recipe-export-error", Some(mise_runtime::RecipeExport::Bundle)) => {
+                        "recipe-export-bundle-error"
+                    }
+                    _ => key,
+                }
             }
             Some("share-cancelled") => "share-cancelled",
             Some("share-handed-off") => "share-handed-off",

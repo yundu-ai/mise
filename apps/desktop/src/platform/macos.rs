@@ -143,6 +143,11 @@ impl PlatformCapabilities for MacOsPlatformCapabilities {
         send(json!({"action":"export_recipe","format":format,"data":data}));
         true
     }
+    fn recipe_export_failed(&mut self) {
+        if let Some(callback) = EVENTS.get() {
+            callback(json!({"event":"recipe-export-error"}));
+        }
+    }
     fn share_text(&mut self, text: &str) -> Result<(), MiseError> {
         send(json!({"action":"share","text":text}));
         Ok(())

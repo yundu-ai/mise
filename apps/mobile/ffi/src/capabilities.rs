@@ -62,6 +62,9 @@ impl PlatformCapabilities for MobilePlatformCapabilities {
         );
         true
     }
+    fn recipe_export_failed(&mut self) {
+        host_actions::enqueue(serde_json::json!({"action":"recipe_export_error"}));
+    }
     fn share_text(&mut self, text: &str) -> Result<(), MiseError> {
         host_actions::enqueue(serde_json::json!({"action":"share","text":text}));
         Ok(())

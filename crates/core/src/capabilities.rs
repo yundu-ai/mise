@@ -37,6 +37,9 @@ pub trait PlatformCapabilities: Send {
         false
     }
 
+    /// Forward a background preparation failure to the platform event loop.
+    fn recipe_export_failed(&mut self) {}
+
     fn share_text(&mut self, _text: &str) -> Result<(), MiseError> {
         Err(MiseError::PermissionDenied("Sharing unavailable".into()))
     }

@@ -346,6 +346,8 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
                 capabilities.triggerHaptic(style: (json["style"] as? String) ?? "light")
             case "purchase_pro", "restore_purchases", "reminders", "cloud_sync":
                 actions.handle(json)
+            case "recipe_export_error":
+                platformEvent(#"{"event":"recipe-export-error"}"#)
             case "export_recipe":
                 guard let recipe = RecipeExport(json) else {
                     platformEvent(#"{"event":"recipe-export-error"}"#)
