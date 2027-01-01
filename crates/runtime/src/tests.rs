@@ -282,18 +282,8 @@ fn starter_pack_seeds_in_resolved_locale_and_switching_language_never_overwrites
     );
 }
 
-#[test]
-fn localized_exports_timers_and_plugins_keep_live_ads_disabled() {
-    use std::sync::{Arc, Mutex};
-
-    let dir = tempfile::tempdir().expect("tempdir");
-    let data_dir = dir.path().join("l10n-domain-test");
-
-    #[derive(Default)]
-    struct RecordingBridge {
-        inner: Mutex<NoopPlatformBridge>,
-    }
-
+fn recording_runtime(data_dir: &std::path::Path) -> (MiseRuntime, std::sync::Arc<RecordingBridge>) {
+    use std::sync::Arc;
     struct SharedBridge(Arc<RecordingBridge>);
     impl mise_core::PlatformCapabilities for SharedBridge {
         fn set_screen_keep_awake(&mut self, enabled: bool) {
@@ -343,12 +333,24 @@ fn localized_exports_timers_and_plugins_keep_live_ads_disabled() {
     rec.inner.lock().unwrap().preferred_locales = vec!["zh-CN".into()];
 
     let (rt, _) = MiseRuntime::open_persistent_with_capabilities(
-        &data_dir,
+        data_dir,
         RuntimeBootstrapOptions::default(),
         Box::new(SharedBridge(Arc::clone(&rec))),
     )
     .expect("open");
 
+    (rt, rec)
+}
+
+#[derive(Default)]
+struct RecordingBridge {
+    inner: std::sync::Mutex<NoopPlatformBridge>,
+}
+
+#[test]
+fn localized_exports_timers_and_plugins_keep_live_ads_disabled() {
+    let dir = tempfile::tempdir().unwrap();
+    let (rt, rec) = recording_runtime(dir.path());
     let recipe_id = rt.snapshot().recipes[0].id;
     assert!(
         rt.add_meal_plan_entry("2026-12-28", MealSlot::Dinner, recipe_id, 2.0)
@@ -360,11 +362,9 @@ fn localized_exports_timers_and_plugins_keep_live_ads_disabled() {
     assert!(rt.start_timer("Cooking Timer", 60, None, None).applied);
     let placement = mise_core::NativeAdPlacement::RecipeFeed;
     assert!(rt.fetch_native_ad(placement).is_none());
-    let sample = mise_core::PlatformCapabilities::fetch_native_ad(
-        &SharedBridge(Arc::clone(&rec)),
-        placement,
-    )
-    .unwrap();
+    let sample =
+        mise_core::PlatformCapabilities::fetch_native_ad(&*rec.inner.lock().unwrap(), placement)
+            .unwrap();
     let zh_ad = crate::l10n::localize_native_ad_card(sample, &rt.i18n_context());
     assert_eq!(zh_ad.badge_label, "推广");
     let zh_snap = rt.snapshot();
@@ -382,11 +382,9 @@ fn localized_exports_timers_and_plugins_keep_live_ads_disabled() {
     assert!(rt.start_timer("Cooking Timer", 60, None, None).applied);
     let placement = mise_core::NativeAdPlacement::RecipeFeed;
     assert!(rt.fetch_native_ad(placement).is_none());
-    let sample = mise_core::PlatformCapabilities::fetch_native_ad(
-        &SharedBridge(Arc::clone(&rec)),
-        placement,
-    )
-    .unwrap();
+    let sample =
+        mise_core::PlatformCapabilities::fetch_native_ad(&*rec.inner.lock().unwrap(), placement)
+            .unwrap();
     let en_ad = crate::l10n::localize_native_ad_card(sample, &rt.i18n_context());
     assert_eq!(en_ad.badge_label, "Sponsored");
     let en_snap = rt.snapshot();
@@ -462,4 +460,30 @@ fn local_midnight_crosses_year_in_the_device_timezone() {
         crate::calendar_day(after.with_timezone(&chrono::Utc), 0),
         "2026-12-31"
     );
+}
+
+#[test]
+fn timer_controls_keep_system_alerts_in_sync() {
+    let dir = tempfile::tempdir().unwrap();
+    let (rt, rec) = recording_runtime(dir.path());
+    assert!(rt.start_timer("汤", 60, None, None).applied);
+    let id = rt.visible_timers()[0].id;
+    rt.tick_timers(1250);
+    assert!(rt.control_timer(id, "pause", None).applied);
+    assert!(rt.control_timer(id, "adjust", Some(5)).applied);
+    assert_eq!(rec.inner.lock().unwrap().scheduled.len(), 1);
+    assert!(rt.control_timer(id, "resume", None).applied);
+    assert!(rt.control_timer(id, "adjust", Some(-10)).applied);
+    assert!(rt.control_timer(id, "reset", None).applied);
+    let bridge = rec.inner.lock().unwrap();
+    assert_eq!(
+        bridge
+            .scheduled
+            .iter()
+            .map(|n| n.fire_after_secs)
+            .collect::<Vec<_>>(),
+        [60, 64, 54]
+    );
+    assert!(bridge.scheduled.iter().all(|n| n.timer_id == id));
+    assert_eq!(bridge.cancelled.last(), Some(&id));
 }

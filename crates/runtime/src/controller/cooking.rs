@@ -90,23 +90,36 @@ impl MiseRuntime {
             "step_id": step_id.map(|id| id.to_string()),
         });
         let receipt = self.dispatch_silent("mise.start_timer", params, "Timer start");
-        if let Some(timer) = receipt
+        self.sync_timer_notification(&receipt);
+        receipt
+    }
+
+    fn sync_timer_notification(&self, receipt: &CommandReceipt) {
+        if !receipt.applied {
+            return;
+        }
+        let Some(timer) = receipt
             .output
             .as_ref()
             .and_then(|o| o.get("timer"))
             .and_then(|v| serde_json::from_value::<CookingTimer>(v.clone()).ok())
-        {
-            let i18n = self.i18n_context();
-            let title = format_timer_notification_title(&timer.label, &i18n);
+        else {
+            return;
+        };
+        if timer.status != mise_core::TimerStatus::Running {
             if let Ok(mut cap) = self.capabilities.lock() {
-                let _ = cap.schedule_timer_notification(ScheduledNotification {
-                    timer_id: timer.id,
-                    title,
-                    fire_after_secs: timer.remaining_ms / 1_000,
-                });
+                cap.cancel_timer_notification(timer.id);
             }
+            return;
         }
-        receipt
+        let title = format_timer_notification_title(&timer.label, &self.i18n_context());
+        if let Ok(mut cap) = self.capabilities.lock() {
+            let _ = cap.schedule_timer_notification(ScheduledNotification {
+                timer_id: timer.id,
+                title,
+                fire_after_secs: timer.remaining_ms.div_ceil(1_000),
+            });
+        }
     }
 
     pub fn control_timer(
@@ -120,11 +133,7 @@ impl MiseRuntime {
             params["delta_secs"] = json!(delta);
         }
         let receipt = self.dispatch_silent("mise.control_timer", params, "Timer control");
-        if receipt.applied && matches!(command, "pause" | "cancel") {
-            if let Ok(mut cap) = self.capabilities.lock() {
-                cap.cancel_timer_notification(timer_id);
-            }
-        }
+        self.sync_timer_notification(&receipt);
         receipt
     }
 
