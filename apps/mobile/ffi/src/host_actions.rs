@@ -15,15 +15,15 @@ use serde_json::{Value, json};
 
 use crate::{UI_HANDLES, get_or_open_shared_runtime};
 
-static HOST_ACTION_QUEUE: OnceLock<Mutex<VecDeque<String>>> = OnceLock::new();
+static HOST_ACTION_QUEUE: OnceLock<Mutex<VecDeque<Value>>> = OnceLock::new();
 
-fn queue() -> &'static Mutex<VecDeque<String>> {
+fn queue() -> &'static Mutex<VecDeque<Value>> {
     HOST_ACTION_QUEUE.get_or_init(|| Mutex::new(VecDeque::new()))
 }
 
 pub(crate) fn enqueue(payload: Value) {
     if let Ok(mut q) = queue().lock() {
-        q.push_back(payload.to_string());
+        q.push_back(payload);
     }
 }
 
@@ -60,6 +60,49 @@ pub(crate) fn enqueue_timer_cancel(timer_id: &str) {
     enqueue(json!({ "action": "timer_cancel", "timer_id": timer_id }));
 }
 
+// Resolve after the originating state update, when the timer and session are both visible.
+fn add_timer_context(payload: &mut Value) {
+    let Ok(id) = serde_json::from_value::<mise_core::CookingTimerId>(payload["timer_id"].clone())
+    else {
+        return;
+    };
+    UI_HANDLES.with(|slot| {
+        let borrow = slot.borrow();
+        let Some(handles) = borrow.as_ref() else {
+            return;
+        };
+        handles.state.with_untracked(|s| {
+            let Some(timer) = s.tray_timers.iter().find(|t| t.id == id) else {
+                return;
+            };
+            let Some(session) = s
+                .active_sessions
+                .iter()
+                .find(|c| Some(c.id) == timer.session_id)
+            else {
+                return;
+            };
+            payload["recipe_id"] = json!(session.recipe_id);
+            payload["recipe_title"] = json!(session.recipe_title);
+            if let Some(step_id) = timer.step_id
+                && let Some((index, step)) = s
+                    .recipes
+                    .iter()
+                    .find(|r| r.id == session.recipe_id)
+                    .and_then(|r| {
+                        r.steps
+                            .iter()
+                            .enumerate()
+                            .find(|(_, step)| step.id == step_id)
+                    })
+            {
+                payload["step_index"] = json!(index);
+                payload["step_label"] = json!(step.instruction);
+            }
+        });
+    });
+}
+
 /// Pops the next queued JSON host action for the thin native shell, or returns NULL when empty.
 /// Caller must release any non-NULL pointer via [`crate::mise_string_free`].
 #[allow(unsafe_code)]
@@ -68,9 +111,14 @@ pub extern "C" fn mise_mobile_poll_host_action() -> *mut c_char {
     catch_unwind(|| {
         let next = queue().lock().ok().and_then(|mut q| q.pop_front());
         match next {
-            Some(json_str) => CString::new(json_str)
-                .map(CString::into_raw)
-                .unwrap_or(std::ptr::null_mut()),
+            Some(mut payload) => {
+                if payload["action"] == "timer_schedule" {
+                    add_timer_context(&mut payload);
+                }
+                CString::new(payload.to_string())
+                    .map(CString::into_raw)
+                    .unwrap_or(std::ptr::null_mut())
+            }
             None => std::ptr::null_mut(),
         }
     })

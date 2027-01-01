@@ -232,3 +232,60 @@ fn apple_notification_uuid_reopens_persisted_step_through_c_abi() {
     assert_eq!(after.active_cook_step, 1);
     assert_eq!(after.detail_servings, 3.);
 }
+
+#[test]
+#[allow(unsafe_code)]
+fn isolated_timer_reports_its_own_recipe_and_step_after_leaving_cooking() {
+    use crate::{MobilePlatformCapabilities, UI_HANDLES, UiThreadHandles};
+    use mise_features::{MiseUiState, ThemeAppearance};
+    let _guard = RUNTIME_TEST.lock().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(".performance"), []).unwrap();
+    let path = CString::new(dir.path().to_str().unwrap()).unwrap();
+    // SAFETY: isolated directory with live NUL-terminated path.
+    assert!(unsafe { crate::mise_mobile_perf_reset_data_dir(path.as_ptr()) });
+    let s = MiseUiState::open_persistent_with_capabilities(
+        dir.path(),
+        390.,
+        ThemeAppearance::Light,
+        Box::new(MobilePlatformCapabilities::default()),
+    )
+    .unwrap();
+    let state = ironside_reactivity::Signal::new(s);
+    UI_HANDLES.with(|slot| {
+        slot.replace(Some(UiThreadHandles {
+            state,
+            timer_accum_ms: 0,
+            covers: Default::default(),
+        }))
+    });
+    // SAFETY: static NUL-terminated string.
+    let started = unsafe { crate::mise_mobile_perf_action(c"timer-test".as_ptr()) };
+    let snap = state.get_untracked();
+    let mut schedule = Value::Null;
+    loop {
+        let raw = crate::host_actions::mise_mobile_poll_host_action();
+        if raw.is_null() {
+            break;
+        }
+        // SAFETY: the queue returns an owned C string, released exactly once.
+        let event: Value = unsafe {
+            let result = serde_json::from_slice(CStr::from_ptr(raw).to_bytes()).unwrap();
+            mise_string_free(raw);
+            result
+        };
+        if event["action"] == "timer_schedule" {
+            schedule = event;
+        }
+    }
+    // SAFETY: null resets the isolated directory.
+    assert!(unsafe { crate::mise_mobile_perf_reset_data_dir(std::ptr::null()) });
+    assert!(started);
+    let r = snap.selected_recipe().unwrap();
+    assert_eq!(schedule["recipe_id"], json!(r.id));
+    assert_eq!(schedule["recipe_title"], r.title);
+    assert_eq!(schedule["step_index"], 1);
+    assert_eq!(schedule["step_label"], r.steps[1].instruction);
+    assert_eq!(schedule["fire_after_secs"], 60);
+    assert!(snap.cooking_id.is_none());
+}

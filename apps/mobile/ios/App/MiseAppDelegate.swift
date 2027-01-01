@@ -5,6 +5,17 @@ import UserNotifications
 import Vision
 import VisionKit
 
+private enum TimerProbe {
+    static let enabled = ProcessInfo.processInfo.arguments.contains("--mise-timer-test")
+    static var isolated: Bool { enabled || MisePerfConfig.isEnabled }
+
+    static func report(_ value: String) {
+        guard enabled else { return }
+        print("MISE_TIMER_TEST", value)
+        fflush(stdout)
+    }
+}
+
 private func platformEvent(_ message: String) {
     message.withCString { mise_mobile_platform_event($0) }
 }
@@ -49,6 +60,9 @@ private enum MisePendingPlatformEvents {
         queued.removeAll()
         for item in items {
             platformEvent(item)
+            if TimerProbe.enabled {
+                TimerProbe.report("returned=\(mise_mobile_perf_action("timer-opened"))")
+            }
         }
     }
 }
@@ -87,11 +101,16 @@ final class MiseAppDelegate: UIResponder, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        if MisePerfConfig.isEnabled {
+        if TimerProbe.isolated {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             do { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
             catch { return false }
             guard setenv("MISE_DATA_DIR", root.path, 1) == 0 else { return false }
+            if TimerProbe.enabled {
+                guard !MisePerfConfig.isEnabled,
+                      FileManager.default.createFile(atPath: root.appendingPathComponent(".performance").path, contents: Data()),
+                      mise_mobile_perf_reset_data_dir(root.path) else { return false }
+            }
         } else {
             configureMiseDataDirectory()
         }
@@ -113,7 +132,7 @@ final class MiseAppDelegate: UIResponder, UIApplicationDelegate {
             MiseIntentStore.shared.install(bridge: liveIntentBridge)
         }
 
-        if !MisePerfConfig.isEnabled {
+        if !TimerProbe.isolated {
             Self.drainSharedExtensionInbox()
             Self.triggerControlledCloudSync(.launch)
         }
@@ -121,7 +140,7 @@ final class MiseAppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationWillEnterForeground(_ application: UIApplication) {
-        guard !MisePerfConfig.isEnabled else { return }
+        guard !TimerProbe.isolated else { return }
         Self.drainSharedExtensionInbox()
         Self.triggerControlledCloudSync(.foreground)
     }
@@ -196,6 +215,7 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
         capabilities: capabilities,
         onTimerNotificationResult: { [weak self] timerId, result in
             guard let self else { return }
+            TimerProbe.report("notification=\(result)")
             let fallback: MiseTimerNotificationFallbackState
             switch result {
             case .scheduled:
@@ -228,6 +248,7 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
     private var glassTabBar: MiseGlassTabBar?
     private var lastReportedWidth: Float = 0
     private var tickTimer: Timer?
+    private var pendingTimerProbe = TimerProbe.enabled
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -257,6 +278,10 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if let handle = input?.appHandle {
+                    if self.pendingTimerProbe && ironside_app_state(handle) == 2 {
+                        self.pendingTimerProbe = false
+                        TimerProbe.report("started=\(mise_mobile_perf_action("timer-test"))")
+                    }
                     mise_mobile_load_covers(handle)
                 }
                 let now = ContinuousClock.now
@@ -342,7 +367,7 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
                 }
                 let coordinator = timerCoordinator
                 Task {
-                    _ = await coordinator.startOrUpdate(
+                    let tracked = await coordinator.startOrUpdate(
                         timerId: timerId,
                         recipeId: recipeId,
                         recipeTitle: display.recipeTitle,
@@ -352,6 +377,7 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
                         remainingSecs: secs,
                         isPaused: isPaused
                     )
+                    TimerProbe.report("live=\(tracked.liveActivityActive) step=\(stepIndex ?? -1)")
                 }
             case "timer_cancel":
                 if let timerId = json["timer_id"] as? String {
@@ -438,7 +464,7 @@ final class MiseSceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
-        guard !MisePerfConfig.isEnabled else { return }
+        guard !TimerProbe.isolated else { return }
         MiseAppDelegate.drainSharedExtensionInbox()
         MiseAppDelegate.triggerControlledCloudSync(.foreground)
     }

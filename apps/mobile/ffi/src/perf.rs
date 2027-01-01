@@ -1,6 +1,6 @@
 //! Controlled isolated-database performance harness helpers for physical iOS benchmarking.
 //!
-//! Only invoked when the iOS host is launched with `--mise-perf-bench`. Refuses to operate
+//! Used by isolated performance and notification test launches. Refuses to operate
 //! unless the target directory contains a `.performance` sentinel file, guaranteeing user
 //! kitchen data in Application Support is never touched.
 
@@ -166,6 +166,35 @@ pub unsafe extern "C" fn mise_mobile_perf_action(action_utf8: *const c_char) -> 
                 return false;
             };
             match action {
+                "timer-opened" => handles.state.with_untracked(|s| {
+                    s.screen == MiseScreen::Cooking
+                        && s.active_cook_step == 1
+                        && s.cooking_id.is_some()
+                        && s.tray_timers.iter().any(|t| t.session_id == s.cooking_id)
+                }),
+                "timer-test" => {
+                    handles.state.update(|s| {
+                        if !s.tray_timers.is_empty() {
+                            return;
+                        }
+                        let Some(recipe) = s.recipes.first().map(|r| r.id) else {
+                            return;
+                        };
+                        s.skip_onboarding();
+                        s.start_cooking(recipe, 2.);
+                        if s.cooking_id.is_none()
+                            || s.selected_recipe().is_none_or(|r| r.steps.len() < 2)
+                        {
+                            return;
+                        }
+                        s.active_cook_step = 1;
+                        s.start_step_timer("Mise · 60 s", 60);
+                        s.exit_cooking();
+                    });
+                    handles
+                        .state
+                        .with_untracked(|s| s.tray_timers.len() == 1 && s.cooking_id.is_none())
+                }
                 "shop" => {
                     handles.state.update(|st| st.screen = MiseScreen::Shopping);
                     handles.state.with_untracked(|st| {
