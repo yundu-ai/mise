@@ -6,6 +6,21 @@ import Foundation
 
 // MARK: - Deep-Link Routing (`mise://timer/<timerId>?recipe=...&step=...`)
 
+/// The scene connection and notification delegate can report the same delivery.
+struct MiseTimerNotificationRouter {
+    private var recent: [(id: UUID, date: Date)] = []
+
+    mutating func open(identifier: String, deliveredAt: Date) -> MiseTimerDeepLink? {
+        let prefix = "mise.timer."
+        guard identifier.hasPrefix(prefix),
+              let id = UUID(uuidString: String(identifier.dropFirst(prefix.count))),
+              !recent.contains(where: { $0.id == id && $0.date == deliveredAt }) else { return nil }
+        recent.append((id, deliveredAt))
+        if recent.count > 32 { recent.removeFirst() }
+        return MiseTimerDeepLink(timerId: id.uuidString)
+    }
+}
+
 public struct MiseTimerDeepLink: Sendable, Equatable {
     public static let scheme = "mise"
     public static let host = "timer"

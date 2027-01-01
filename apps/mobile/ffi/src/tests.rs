@@ -192,3 +192,43 @@ fn benchmark_tier_reopens_with_complete_recipes_and_a_planned_dinner() {
         }
     }
 }
+
+#[test]
+#[allow(unsafe_code)]
+fn apple_notification_uuid_reopens_persisted_step_through_c_abi() {
+    use crate::{UI_HANDLES, UiThreadHandles, mise_mobile_platform_event};
+    use mise_features::{MiseScreen, MiseUiState, ThemeAppearance};
+
+    let dir = tempfile::tempdir().unwrap();
+    let open = || MiseUiState::open_persistent(dir.path(), 390., ThemeAppearance::Light).unwrap();
+    let mut before = open();
+    let recipe = before
+        .recipes
+        .iter()
+        .find(|r| r.steps.len() > 1)
+        .unwrap()
+        .id;
+    before.start_cooking(recipe, 3.);
+    before.active_cook_step = 1;
+    before.start_step_timer("小火慢炖", 120);
+    let id = before.tray_timers[0].id.to_string().to_uppercase();
+    drop(before);
+
+    let state = ironside_reactivity::Signal::new(open());
+    UI_HANDLES.with(|slot| {
+        slot.replace(Some(UiThreadHandles {
+            state,
+            timer_accum_ms: 0,
+            covers: Default::default(),
+        }))
+    });
+    let event = CString::new(json!({"event":"timer-open","timer_id":id}).to_string()).unwrap();
+    // SAFETY: event owns the UTF-8 C string until the synchronous call returns.
+    unsafe { mise_mobile_platform_event(event.as_ptr()) };
+    UI_HANDLES.with(|slot| slot.take());
+    let after = state.get_untracked();
+    assert_eq!(after.screen, MiseScreen::Cooking);
+    assert_eq!(after.selected_recipe_id, Some(recipe));
+    assert_eq!(after.active_cook_step, 1);
+    assert_eq!(after.detail_servings, 3.);
+}

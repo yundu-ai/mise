@@ -87,3 +87,21 @@ final class TimerNotificationTests: XCTestCase {
         XCTAssertEqual(scheduler.body("B"), "other")
     }
 }
+
+extension TimerNotificationTests {
+    func testSceneAndDelegateDeliverTheSameAlertOnlyOnce() throws {
+        var router = MiseTimerNotificationRouter()
+        let first = UUID()
+        let second = UUID()
+        let date = Date(timeIntervalSince1970: 100)
+        XCTAssertNil(router.open(identifier: "other.\(first)", deliveredAt: date))
+        XCTAssertNil(router.open(identifier: "mise.timer.bad", deliveredAt: date))
+        let id = "mise.timer.\(first.uuidString.lowercased())"
+        let link = try XCTUnwrap(router.open(identifier: id, deliveredAt: date))
+        XCTAssertEqual(link.timerId, first.uuidString)
+        XCTAssertEqual(link.platformEventPayload()["event"] as? String, "timer-open")
+        XCTAssertNotNil(router.open(identifier: "mise.timer.\(second)", deliveredAt: date))
+        XCTAssertNil(router.open(identifier: id, deliveredAt: date))
+        XCTAssertNotNil(router.open(identifier: id, deliveredAt: date.addingTimeInterval(60)))
+    }
+}

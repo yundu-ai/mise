@@ -21,24 +21,30 @@ private func executeMiseRustBridgeJson(_ request: String) -> String {
 
 @MainActor
 private enum MisePendingPlatformEvents {
-    private static var isHostMounted = false
+    private static weak var input: IronsideTextInputBridge?
     private static var queued: [String] = []
+    private static var router = MiseTimerNotificationRouter()
 
-    static func markHostMounted() {
-        isHostMounted = true
+    static func openNotification(identifier: String, deliveredAt: Date) {
+        guard !MisePerfConfig.isEnabled,
+              let link = router.open(identifier: identifier, deliveredAt: deliveredAt) else { return }
+        enqueueOrDeliver(link.platformEventJson())
+    }
+
+    static func attach(_ bridge: IronsideTextInputBridge?) {
+        input = bridge
         flush()
     }
 
     static func enqueueOrDeliver(_ eventJson: String) {
-        if isHostMounted {
-            platformEvent(eventJson)
-        } else {
-            queued.append(eventJson)
-        }
+        guard !MisePerfConfig.isEnabled else { return }
+        queued.append(eventJson)
+        flush()
     }
 
     static func flush() {
-        guard isHostMounted, !queued.isEmpty else { return }
+        guard !queued.isEmpty, let handle = input?.appHandle,
+              ironside_app_state(handle) == 2 else { return }
         let items = queued
         queued.removeAll()
         for item in items {
@@ -159,15 +165,10 @@ extension MiseAppDelegate: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        let prefix = "mise.timer."
-        let id = response.notification.request.identifier
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              id.hasPrefix(prefix),
-              let timer = UUID(uuidString: String(id.dropFirst(prefix.count))) else { return }
-        await MainActor.run {
-            let link = MiseTimerDeepLink(timerId: timer.uuidString)
-            MisePendingPlatformEvents.enqueueOrDeliver(link.platformEventJson())
-        }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        let identifier = response.notification.request.identifier
+        let date = response.notification.date
+        await MisePendingPlatformEvents.openNotification(identifier: identifier, deliveredAt: date)
     }
 
     nonisolated func userNotificationCenter(
@@ -235,7 +236,8 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
         ironsideVC.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(ironsideVC.view)
         ironsideVC.didMove(toParent: self)
-        MisePendingPlatformEvents.markHostMounted()
+        let input = ironsideVC.view.subviews.compactMap { $0 as? IronsideTextInputBridge }.first
+        MisePendingPlatformEvents.attach(input)
 
         glassTabBar = MiseGlassTabBar.install(in: view) { [weak self] tabIndex in
             mise_mobile_set_screen(Int32(tabIndex))
@@ -250,19 +252,21 @@ final class MiseMobileHostController: UIViewController, PHPickerViewControllerDe
         }
         syncTabBarState(animated: false)
 
-        let input = ironsideVC.view.subviews.compactMap { $0 as? IronsideTextInputBridge }.first
         tickTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            if let handle = input?.appHandle {
-                mise_mobile_load_covers(handle)
+            // viewDidLoad schedules this timer on the main run loop.
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let handle = input?.appHandle {
+                    mise_mobile_load_covers(handle)
+                }
+                let now = ContinuousClock.now
+                let delta = self.lastTick.duration(to: now).components
+                self.lastTick = now
+                _ = mise_mobile_tick(UInt64(delta.seconds * 1000 + delta.attoseconds / 1_000_000_000_000_000))
+                MisePendingPlatformEvents.flush()
+                self.drainRustHostActions()
+                self.syncTabBarState()
             }
-            guard let self else { return }
-            let now = ContinuousClock.now
-            let delta = lastTick.duration(to: now).components
-            lastTick = now
-            _ = mise_mobile_tick(UInt64(delta.seconds * 1000 + delta.attoseconds / 1_000_000_000_000_000))
-            MisePendingPlatformEvents.flush()
-            self.drainRustHostActions()
-            self.syncTabBarState()
         }
     }
 
@@ -423,6 +427,13 @@ final class MiseSceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         window.makeKeyAndVisible()
         self.window = window
+        if let response = connectionOptions.notificationResponse,
+           response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            MisePendingPlatformEvents.openNotification(
+                identifier: response.notification.request.identifier,
+                deliveredAt: response.notification.date
+            )
+        }
         handleIncomingURLContexts(connectionOptions.urlContexts)
     }
 
