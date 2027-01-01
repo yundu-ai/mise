@@ -540,9 +540,16 @@ enum LanRehearsal {
         controller.view = label
         window.rootViewController = controller
         window.makeKeyAndVisible()
+        return window
+    }
+
+    private static var started = false
+    static func startOnce() {
+        guard !started else { return }
+        started = true
         guard let index = CommandLine.arguments.firstIndex(of: "--mise-lan-test"),
               CommandLine.arguments.count == index + 3,
-              let run = UUID(uuidString: CommandLine.arguments[index + 1]) else { return window }
+              let run = UUID(uuidString: CommandLine.arguments[index + 1]) else { return }
         let stage = CommandLine.arguments[index + 2]
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(run.uuidString)
         DispatchQueue.global(qos: .userInitiated).async {
@@ -551,7 +558,6 @@ enum LanRehearsal {
             fflush(stdout)
             exit(ok ? 0 : 1)
         }
-        return window
     }
 }
 #endif

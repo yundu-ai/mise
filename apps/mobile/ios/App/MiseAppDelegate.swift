@@ -489,7 +489,10 @@ final class MiseSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         #if MISE_LAN_REHEARSAL
-        if LanRehearsal.requested { return }
+        if LanRehearsal.requested {
+            LanRehearsal.startOnce()
+            return
+        }
         #endif
         guard !MisePerfConfig.isEnabled else { return }
         if #available(iOS 16.2, *) {

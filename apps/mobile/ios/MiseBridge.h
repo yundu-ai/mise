@@ -55,6 +55,8 @@ bool mise_mobile_perf_seed_base(const char *dir_utf8);
 bool mise_mobile_perf_seed_tier(const char *dir_utf8, uint32_t count);
 bool mise_mobile_perf_reset_data_dir(const char *dir_utf8);
 bool mise_mobile_perf_action(const char *action_utf8);
+/// Only linked in builds with the lan-rehearsal Cargo feature.
+bool mise_lan_rehearse(const char *path, const char *stage);
 
 #ifdef __cplusplus
 }

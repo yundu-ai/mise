@@ -21,7 +21,22 @@ fn run(dir: &Path, stage: &str) -> Result<(), String> {
             let uri = fs::read_to_string(&file).map_err(|_| "missing pairing")?;
             fs::remove_file(file).map_err(|_| "remove pairing")?;
             drop(open()?);
-            pairing::join(dir, &uri).map_err(|_| "transfer")?;
+            pairing::join(dir, &uri).map_err(|err| {
+                // Do not print the pairing URI or arbitrary provider error text.
+                let message = err.to_string();
+                let code = message
+                    .split_once("os error ")
+                    .and_then(|(_, tail)| tail.split(')').next()?.parse::<i32>().ok());
+                if let Some(code) = code {
+                    format!("transport-os-{code}")
+                } else if message.contains("expired") {
+                    "expired".to_owned()
+                } else if message.contains("QR sync") {
+                    "pairing-payload".to_owned()
+                } else {
+                    "transfer".to_owned()
+                }
+            })?;
         }
         "check" => {
             let rt = open()?;
