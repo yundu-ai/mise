@@ -46,6 +46,27 @@ private actor MockLiveActivityBackend: MiseTimerLiveActivityBackend {
 }
 
 final class ExtensionsAndTimersTests: XCTestCase {
+    func testShareRetainsSourceAcrossUnavailableContainerAndWriteFailure() throws {
+        let record = MisePendingInboxRecord(
+            rawPayload: "鱼丸汤", sourceUrl: "https://example.com/soup",
+            sourceKind: MisePendingInboxSourceKind.publicUrl
+        )
+        XCTAssertThrowsError(try record.save(to: nil)) { error in
+            XCTAssertEqual(error as? MisePendingInboxError, .unavailableContainer)
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data().write(to: dir)
+        let store = MisePendingInboxStore(directoryURL: dir)
+        XCTAssertThrowsError(try record.save(to: store))
+        XCTAssertEqual(record.pasteText, "鱼丸汤\nhttps://example.com/soup")
+        try FileManager.default.removeItem(at: dir)
+        try record.save(to: store)
+        try record.save(to: store)
+        XCTAssertEqual(store.pendingCount(), 1)
+        XCTAssertEqual(try store.readRecord(at: XCTUnwrap(store.pendingFiles().first)), record)
+    }
+
     func testPendingInboxIngestsUrlTextAndOcrWithCleanupRetryAndDedup() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("mise-pending-inbox-\(UUID().uuidString)", isDirectory: true)

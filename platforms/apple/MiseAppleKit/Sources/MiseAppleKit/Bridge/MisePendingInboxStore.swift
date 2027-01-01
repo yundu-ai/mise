@@ -64,6 +64,16 @@ public struct MisePendingInboxRecord: Codable, Sendable, Equatable {
         )
     }
 
+    public var pasteText: String {
+        guard let sourceUrl, !rawPayload.contains(sourceUrl) else { return rawPayload }
+        return rawPayload + "\n" + sourceUrl
+    }
+
+    public func save(to store: MisePendingInboxStore?) throws {
+        guard let store else { throw MisePendingInboxError.unavailableContainer }
+        _ = try store.write(self)
+    }
+
     public var parsedSourceURL: URL? {
         guard let sourceUrl, !sourceUrl.isEmpty else { return nil }
         return URL(string: sourceUrl)
@@ -147,8 +157,6 @@ public final class MisePendingInboxStore: @unchecked Sendable {
         guard !trimmed.isEmpty else {
             throw MisePendingInboxError.emptyPayload
         }
-        let fm = FileManager.default
-        try fm.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         let createdAtMs = Int64(now.timeIntervalSince1970 * 1000.0)
         let record = MisePendingInboxRecord(
             id: id,
@@ -157,6 +165,15 @@ public final class MisePendingInboxStore: @unchecked Sendable {
             sourceKind: sourceKind,
             createdAtMs: createdAtMs
         )
+        return try write(record)
+    }
+
+    fileprivate func write(_ record: MisePendingInboxRecord) throws -> URL {
+        guard !record.rawPayload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw MisePendingInboxError.emptyPayload
+        }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let createdAtMs = record.createdAtMs
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(record)

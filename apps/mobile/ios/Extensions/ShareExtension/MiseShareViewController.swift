@@ -11,7 +11,10 @@ import Vision
 
 public final class MiseShareViewController: UIViewController {
     private let appGroupId = MisePendingInboxStore.defaultAppGroupIdentifier
-    private let finishLock = NSLock()
+    private var pending: MisePendingInboxRecord?
+    private let retry = UIButton(type: .system)
+    private let copyText = UIButton(type: .system)
+    private let cancel = UIButton(type: .system)
     private var didFinish = false
 
     private let statusLabel = UILabel()
@@ -34,7 +37,21 @@ public final class MiseShareViewController: UIViewController {
         statusLabel.textAlignment = .center
         statusLabel.text = isChinesePreferred() ? "正在收录到 Mise 收件箱…" : "Saving to Mise Inbox…"
 
-        let stack = UIStackView(arrangedSubviews: [spinner, statusLabel])
+        statusLabel.numberOfLines = 0
+        statusLabel.adjustsFontForContentSizeCategory = true
+        let chinese = isChinesePreferred()
+        retry.setTitle(chinese ? "重试" : "Retry", for: .normal)
+        copyText.setTitle(chinese ? "复制原文和链接" : "Copy text and link", for: .normal)
+        cancel.setTitle(chinese ? "取消" : "Cancel", for: .normal)
+        retry.addTarget(self, action: #selector(tryAgain), for: .touchUpInside)
+        copyText.addTarget(self, action: #selector(copyPending), for: .touchUpInside)
+        cancel.addTarget(self, action: #selector(cancelShare), for: .touchUpInside)
+        for button in [retry, copyText, cancel] {
+            button.isHidden = true
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true
+        }
+        let stack = UIStackView(arrangedSubviews: [spinner, statusLabel, retry, copyText, cancel])
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = 10
@@ -54,7 +71,7 @@ public final class MiseShareViewController: UIViewController {
 
     private func extractAndForward() {
         guard let items = extensionContext?.inputItems as? [NSExtensionItem] else {
-            finish()
+            showFailure()
             return
         }
         let providers = items.flatMap { $0.attachments ?? [] }
@@ -111,7 +128,7 @@ public final class MiseShareViewController: UIViewController {
             return
         }
 
-        finish()
+        showFailure()
     }
 
     private func loadWebURL(
@@ -126,7 +143,7 @@ public final class MiseShareViewController: UIViewController {
                 if let fallbackText {
                     self.deliverTextOrURL(fallbackText)
                 } else {
-                    self.finish()
+                    self.showFailure()
                 }
                 return
             }
@@ -139,7 +156,7 @@ public final class MiseShareViewController: UIViewController {
 
             let isWeb = ["http", "https"].contains(url.scheme?.lowercased() ?? "")
             guard isWeb else {
-                self.finish()
+                self.showFailure()
                 return
             }
 
@@ -196,7 +213,7 @@ public final class MiseShareViewController: UIViewController {
     private func deliverTextOrURL(_ raw: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            finish()
+            showFailure()
             return
         }
         if !trimmed.contains(where: { $0.isWhitespace }),
@@ -230,7 +247,7 @@ public final class MiseShareViewController: UIViewController {
         }
 
         guard let cgImage = normalizedCGImage(from: image) else {
-            finish()
+            showFailure()
             return
         }
 
@@ -246,7 +263,7 @@ public final class MiseShareViewController: UIViewController {
                     sourceKind: MisePendingInboxSourceKind.photoOcr
                 )
             } else {
-                self?.finish()
+                self?.showFailure()
             }
         }
         request.recognitionLevel = .accurate
@@ -255,7 +272,7 @@ public final class MiseShareViewController: UIViewController {
         do {
             try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
         } catch {
-            finish()
+            showFailure()
         }
     }
 
@@ -272,26 +289,68 @@ public final class MiseShareViewController: UIViewController {
     }
 
     private func deliver(payload: String, sourceUrl: URL?, sourceKind: String) {
-        if let store = MisePendingInboxStore(appGroupIdentifier: appGroupId) {
-            _ = try? store.enqueue(
-                rawPayload: payload,
-                sourceUrl: sourceUrl,
-                sourceKind: sourceKind
-            )
+        let record = MisePendingInboxRecord(rawPayload: payload, sourceUrl: sourceUrl?.absoluteString, sourceKind: sourceKind)
+        DispatchQueue.main.async { [weak self] in
+            self?.save(record)
         }
-        finish()
     }
 
-    private func finish() {
-        finishLock.lock()
-        let shouldComplete = !didFinish
-        didFinish = true
-        finishLock.unlock()
-        guard shouldComplete else { return }
-
-        DispatchQueue.main.async { [weak self] in
-            self?.spinner.stopAnimating()
-            self?.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
+    private func save(_ record: MisePendingInboxRecord) {
+        guard !didFinish else { return }
+        do {
+            try record.save(to: MisePendingInboxStore(appGroupIdentifier: appGroupId))
+            didFinish = true
+            pending = nil
+            extensionContext?.completeRequest(returningItems: nil)
+        } catch {
+            pending = record
+            showFailure()
         }
+    }
+
+    private func showFailure() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !didFinish else { return }
+            spinner.stopAnimating()
+            let zh = isChinesePreferred()
+            if let pending {
+                statusLabel.text = zh ? "未能收录。可重试，或复制后到 Mise 粘贴。" : "Not saved. Retry or copy and paste into Mise."
+                if pending.sourceUrl == nil {
+                    copyText.setTitle(zh ? "复制原文" : "Copy text", for: .normal)
+                }
+            } else {
+                statusLabel.text = zh ? "未读取到内容，请重试或换一张清晰的图片。" : "No readable content. Retry or share a clearer image."
+            }
+            copyText.isHidden = pending == nil
+            retry.isHidden = false
+            cancel.isHidden = false
+            UIAccessibility.post(notification: .announcement, argument: statusLabel.text)
+        }
+    }
+
+    @objc private func tryAgain() {
+        if let pending {
+            save(pending)
+        } else {
+            retry.isHidden = true
+            cancel.isHidden = true
+            spinner.startAnimating()
+            statusLabel.text = isChinesePreferred() ? "正在读取…" : "Reading…"
+            extractAndForward()
+        }
+    }
+
+    @objc private func copyPending() {
+        guard let pending else { return }
+        UIPasteboard.general.string = pending.pasteText
+        statusLabel.text = isChinesePreferred() ? "已复制。请到 Mise 粘贴收录。" : "Copied. Paste into Mise to save."
+        cancel.setTitle(isChinesePreferred() ? "关闭" : "Close", for: .normal)
+        UIAccessibility.post(notification: .announcement, argument: statusLabel.text)
+    }
+
+    @objc private func cancelShare() {
+        guard !didFinish else { return }
+        didFinish = true
+        extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
     }
 }
