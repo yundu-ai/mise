@@ -30,6 +30,7 @@ public protocol MiseTimerNotificationScheduler: Sendable {
         body: String,
         afterSeconds: TimeInterval
     ) async throws
+    func removePendingNotifications(identifiers: [String])
     func removeNotifications(identifiers: [String])
 }
 
@@ -60,6 +61,10 @@ public struct MiseSystemNotificationScheduler: MiseTimerNotificationScheduler {
             trigger: trigger
         )
         try await UNUserNotificationCenter.current().add(request)
+    }
+
+    public func removePendingNotifications(identifiers: [String]) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
     }
 
     public func removeNotifications(identifiers: [String]) {
@@ -150,28 +155,24 @@ public final class MiseAppleCapabilities {
             let granted = await scheduler.requestAuthorization()
             // A previous add may still be writing the same system identifier.
             await self.notificationWrites[timerId]?.value
-            guard self.pendingAuthorizations[timerId] == token else {
-                onResult(.cancelledBeforeDelivery)
-                return
-            }
             defer {
                 if self.pendingAuthorizations[timerId] == token {
                     self.pendingAuthorizations.removeValue(forKey: timerId)
                 }
             }
+            guard self.pendingAuthorizations[timerId] == token, ContinuousClock.now < deadline else {
+                onResult(.cancelledBeforeDelivery)
+                return
+            }
             guard granted else {
                 onResult(.deniedFallbackToForeground)
                 return
             }
-            let remaining = ContinuousClock.now.duration(to: deadline).components
-            let seconds = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
-            guard seconds > 0 else {
-                onResult(.cancelledBeforeDelivery)
-                return
-            }
             let write = Task { @MainActor in
                 defer { self.notificationWrites.removeValue(forKey: timerId) }
-                guard self.pendingAuthorizations[timerId] == token else {
+                let remaining = ContinuousClock.now.duration(to: deadline).components
+                let seconds = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
+                guard self.pendingAuthorizations[timerId] == token, seconds > 0 else {
                     onResult(.cancelledBeforeDelivery)
                     return
                 }
@@ -187,9 +188,14 @@ public final class MiseAppleCapabilities {
                         onResult(.cancelledBeforeDelivery)
                         return
                     }
+                    guard ContinuousClock.now < deadline else {
+                        scheduler.removePendingNotifications(identifiers: [identifier])
+                        onResult(.cancelledBeforeDelivery)
+                        return
+                    }
                     onResult(.scheduled)
                 } catch {
-                    if self.pendingAuthorizations[timerId] == token {
+                    if self.pendingAuthorizations[timerId] == token, ContinuousClock.now < deadline {
                         onResult(.failedFallbackToForeground(error.localizedDescription))
                     } else {
                         onResult(.cancelledBeforeDelivery)

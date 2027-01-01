@@ -30,6 +30,10 @@ private final class DelayedNotifications: MiseTimerNotificationScheduler, @unche
         lock.withLock { pending[identifier] = body }
     }
 
+    func removePendingNotifications(identifiers: [String]) {
+        removeNotifications(identifiers: identifiers)
+    }
+
     func removeNotifications(identifiers: [String]) {
         lock.withLock {
             for id in identifiers { pending.removeValue(forKey: id) }
@@ -42,6 +46,24 @@ private final class DelayedNotifications: MiseTimerNotificationScheduler, @unche
 }
 
 final class TimerNotificationTests: XCTestCase {
+    @MainActor
+    func testExpiryDuringAuthorizationOrWriteSuppressesLateOutcome() async throws {
+        for waitForDenial in [true, false] {
+            let scheduler = DelayedNotifications(waitForDenial: waitForDenial)
+            let capabilities = MiseAppleCapabilities(notificationScheduler: scheduler)
+            let finished = expectation(description: "expired")
+            capabilities.scheduleTimerNotification(timerId: "A", title: "old", fireAfterSecs: 0.1, onResult: {
+                XCTAssertEqual($0, .cancelledBeforeDelivery)
+                finished.fulfill()
+            })
+            await fulfillment(of: [scheduler.entered], timeout: 2)
+            try await Task.sleep(for: .milliseconds(110))
+            scheduler.release.continuation.finish()
+            await fulfillment(of: [finished], timeout: 2)
+            XCTAssertNil(scheduler.body("A"))
+        }
+    }
+
     @MainActor
     func testCancelDuringAuthorizationOrWriteDiscardsLateOutcome() async {
         for waitForDenial in [true, false] {
