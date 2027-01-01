@@ -213,6 +213,7 @@ public struct MiseNoopTimerLiveActivityBackend: MiseTimerLiveActivityBackend {
 /// whenever system notification permission is denied.
 public actor MiseTimerLiveActivityCoordinator {
     private let backend: any MiseTimerLiveActivityBackend
+    private var pendingStarts: [String: UUID] = [:]
     private var tracked: [String: MiseTrackedTimerActivity] = [:]
     private var notificationStates: [String: MiseTimerNotificationFallbackState] = [:]
     private var backgroundAlertsRestricted = false
@@ -252,6 +253,8 @@ public actor MiseTimerLiveActivityCoordinator {
             isPaused: isPaused
         )
 
+        let request = UUID()
+        pendingStarts[timerId] = request
         var liveActive = false
         if backend.areActivitiesEnabled() {
             do {
@@ -262,18 +265,26 @@ public actor MiseTimerLiveActivityCoordinator {
             }
         }
 
+        // The actor can receive a cancellation or a newer start while ActivityKit is suspended.
+        let current = pendingStarts[timerId] == request
+        if current {
+            pendingStarts.removeValue(forKey: timerId)
+        } else if liveActive && pendingStarts[timerId] == nil && tracked[timerId] == nil {
+            await backend.endActivity(timerId: timerId)
+        }
         let restricted = notificationStates[timerId]?.isBackgroundRestricted ?? backgroundAlertsRestricted
         let snapshot = MiseTrackedTimerActivity(
             descriptor: descriptor,
             state: state,
-            liveActivityActive: liveActive,
+            liveActivityActive: current && liveActive,
             backgroundAlertsRestricted: restricted
         )
-        tracked[timerId] = snapshot
+        if current { tracked[timerId] = snapshot }
         return snapshot
     }
 
     public func end(timerId: String) async {
+        pendingStarts.removeValue(forKey: timerId)
         tracked.removeValue(forKey: timerId)
         notificationStates.removeValue(forKey: timerId)
         await backend.endActivity(timerId: timerId)
@@ -284,7 +295,8 @@ public actor MiseTimerLiveActivityCoordinator {
     }
 
     public func endAll() async {
-        let ids = Array(tracked.keys)
+        let ids = Set(tracked.keys).union(pendingStarts.keys)
+        pendingStarts.removeAll()
         tracked.removeAll()
         notificationStates.removeAll()
         for id in ids {

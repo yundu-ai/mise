@@ -15,10 +15,19 @@ private actor MockLiveActivityBackend: MiseTimerLiveActivityBackend {
         enabled
     }
 
+    private var beforeStart: (@Sendable () async -> Void)?
+
+    func onNextStart(_ action: @escaping @Sendable () async -> Void) {
+        beforeStart = action
+    }
+
     func upsertActivity(
         descriptor: MiseTimerActivityDescriptor,
         state: MiseTimerActivityState
     ) async throws {
+        let action = beforeStart
+        beforeStart = nil
+        await action?()
         upserted[descriptor.timerId] = state
     }
 
@@ -97,6 +106,29 @@ final class ExtensionsAndTimersTests: XCTestCase {
         XCTAssertEqual(store.pendingCount(), 0)
         XCTAssertTrue(submitted.contains("retry:rec-ocr"))
         XCTAssertFalse(submitted.contains("retry:rec-url"))
+    }
+
+    func testCancellationDuringStartDoesNotRestoreLiveActivity() async {
+        for cancelAll in [false, true] {
+            let backend = MockLiveActivityBackend()
+            let coordinator = MiseTimerLiveActivityCoordinator(backend: backend)
+            await backend.onNextStart {
+                if cancelAll {
+                    await coordinator.endAll()
+                } else {
+                    await coordinator.cancel(timerId: "soup")
+                }
+            }
+            let result = await coordinator.startOrUpdate(
+                timerId: "soup", recipeTitle: "汤", label: "煮沸",
+                remainingSecs: 60, isPaused: false
+            )
+            let tracked = await coordinator.timer(id: "soup")
+            let active = await backend.activeCount()
+            XCTAssertFalse(result.liveActivityActive)
+            XCTAssertNil(tracked)
+            XCTAssertEqual(active, 0)
+        }
     }
 
     func testConcurrentTimersDeepLinksAndNotificationDeniedFallback() async {
