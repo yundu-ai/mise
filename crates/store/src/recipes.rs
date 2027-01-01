@@ -23,6 +23,10 @@ impl RecipeQuery {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_lowercase);
+        let needle_has_case = needle.as_deref().is_some_and(|q| {
+            q.chars()
+                .any(|c| c.is_alphabetic() && c.to_uppercase().any(|u| u != c))
+        });
 
         move |recipe| {
             if let Some(col_id) = self.collection_id {
@@ -31,15 +35,21 @@ impl RecipeQuery {
                 }
             }
             if let Some(ref q) = needle {
-                let in_title = recipe.title.to_lowercase().contains(q);
-                let in_subtitle = recipe
-                    .subtitle
-                    .as_deref()
-                    .is_some_and(|s| s.to_lowercase().contains(q));
-                let in_ingredients = recipe
-                    .ingredients
-                    .iter()
-                    .any(|ing| ing.name.to_lowercase().contains(q));
+                let matches_str = |haystack: &str| {
+                    if !needle_has_case {
+                        return haystack.contains(q.as_str());
+                    }
+                    if haystack.is_ascii() && q.is_ascii() {
+                        return haystack
+                            .as_bytes()
+                            .windows(q.len())
+                            .any(|w| w.eq_ignore_ascii_case(q.as_bytes()));
+                    }
+                    haystack.to_lowercase().contains(q.as_str())
+                };
+                let in_title = matches_str(&recipe.title);
+                let in_subtitle = recipe.subtitle.as_deref().is_some_and(matches_str);
+                let in_ingredients = recipe.ingredients.iter().any(|ing| matches_str(&ing.name));
                 if !in_title && !in_subtitle && !in_ingredients {
                     return false;
                 }
@@ -214,27 +224,52 @@ impl MiseStore {
     }
 
     pub fn search_recipes(&self, query: &RecipeQuery) -> Result<Vec<Recipe>, MiseError> {
+        let matches = query.predicate();
+        let mut results: Vec<Recipe> = self.library_rows()?.into_iter().filter(matches).collect();
+        if results.is_empty() {
+            return Ok(results);
+        }
+        let mut index = std::collections::HashMap::with_capacity(results.len());
+        for (i, recipe) in results.iter().enumerate() {
+            index.insert(recipe.id.to_string(), i);
+        }
         let mut stmt = self
             .conn()
-            .prepare("SELECT id FROM recipes ORDER BY updated_at_ms DESC, title ASC")
+            .prepare_cached(
+                "SELECT recipe_id, id, instruction, position, media_id, ingredient_ids_json, suggested_duration_secs
+                 FROM cook_steps
+                 ORDER BY recipe_id, position ASC, id ASC",
+            )
             .map_err(storage_err)?;
-        let ids: Vec<String> = stmt
-            .query_map([], |row| row.get(0))
-            .map_err(storage_err)?
-            .collect::<Result<_, _>>()
-            .map_err(storage_err)?;
-
-        let matches = query.predicate();
-        let mut results = Vec::new();
-        for raw_id in ids {
-            let id = RecipeId::parse(&raw_id).map_err(storage_err)?;
-            let Some(recipe) = self.get_recipe(id)? else {
+        let mut rows = stmt.query([]).map_err(storage_err)?;
+        while let Some(row) = rows.next().map_err(storage_err)? {
+            let recipe_id = row
+                .get_ref(0)
+                .map_err(storage_err)?
+                .as_str()
+                .map_err(storage_err)?;
+            let Some(&i) = index.get(recipe_id) else {
                 continue;
             };
-            if !matches(&recipe) {
-                continue;
-            }
-            results.push(recipe);
+            let raw_id = row
+                .get_ref(1)
+                .map_err(storage_err)?
+                .as_str()
+                .map_err(storage_err)?;
+            let raw_media: Option<String> = row.get(4).map_err(storage_err)?;
+            let ing_json = row
+                .get_ref(5)
+                .map_err(storage_err)?
+                .as_str()
+                .map_err(storage_err)?;
+            results[i].steps.push(CookStep {
+                id: CookStepId::parse(raw_id).map_err(storage_err)?,
+                instruction: row.get(2).map_err(storage_err)?,
+                position: row.get(3).map_err(storage_err)?,
+                media_id: raw_media.map(MediaId::parse).transpose()?,
+                ingredient_ids: serde_json::from_str(ing_json).map_err(storage_err)?,
+                suggested_duration_secs: row.get(6).map_err(storage_err)?,
+            });
         }
         Ok(results)
     }
@@ -244,29 +279,32 @@ impl MiseStore {
         recipe_id: RecipeId,
         ingredients: &[IngredientLine],
     ) -> Result<(), MiseError> {
+        let rid = recipe_id.to_string();
         self.conn()
-            .execute(
-                "DELETE FROM ingredient_lines WHERE recipe_id = ?1",
-                params![recipe_id.to_string()],
+            .prepare_cached("DELETE FROM ingredient_lines WHERE recipe_id = ?1")
+            .map_err(storage_err)?
+            .execute(params![&rid])
+            .map_err(storage_err)?;
+        let mut insert = self
+            .conn()
+            .prepare_cached(
+                "INSERT INTO ingredient_lines (
+                    id, recipe_id, group_name, name, quantity, unit, note, position
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )
             .map_err(storage_err)?;
         for line in ingredients {
-            self.conn()
-                .execute(
-                    "INSERT INTO ingredient_lines (
-                        id, recipe_id, group_name, name, quantity, unit, note, position
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![
-                        line.id.to_string(),
-                        recipe_id.to_string(),
-                        line.group,
-                        line.name,
-                        line.quantity,
-                        line.unit,
-                        line.note,
-                        line.position,
-                    ],
-                )
+            insert
+                .execute(params![
+                    line.id.to_string(),
+                    &rid,
+                    line.group,
+                    line.name,
+                    line.quantity,
+                    line.unit,
+                    line.note,
+                    line.position,
+                ])
                 .map_err(storage_err)?;
         }
         Ok(())
@@ -278,7 +316,7 @@ impl MiseStore {
     ) -> Result<Vec<IngredientLine>, MiseError> {
         let mut stmt = self
             .conn()
-            .prepare(
+            .prepare_cached(
                 "SELECT id, group_name, name, quantity, unit, note, position
                  FROM ingredient_lines WHERE recipe_id = ?1
                  ORDER BY position ASC, id ASC",
@@ -320,30 +358,33 @@ impl MiseStore {
         recipe_id: RecipeId,
         steps: &[CookStep],
     ) -> Result<(), MiseError> {
+        let rid = recipe_id.to_string();
         self.conn()
-            .execute(
-                "DELETE FROM cook_steps WHERE recipe_id = ?1",
-                params![recipe_id.to_string()],
+            .prepare_cached("DELETE FROM cook_steps WHERE recipe_id = ?1")
+            .map_err(storage_err)?
+            .execute(params![&rid])
+            .map_err(storage_err)?;
+        let mut insert = self
+            .conn()
+            .prepare_cached(
+                "INSERT INTO cook_steps (
+                    id, recipe_id, instruction, position, media_id,
+                    ingredient_ids_json, suggested_duration_secs
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             )
             .map_err(storage_err)?;
         for step in steps {
             let ing_json = serde_json::to_string(&step.ingredient_ids).map_err(storage_err)?;
-            self.conn()
-                .execute(
-                    "INSERT INTO cook_steps (
-                        id, recipe_id, instruction, position, media_id,
-                        ingredient_ids_json, suggested_duration_secs
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![
-                        step.id.to_string(),
-                        recipe_id.to_string(),
-                        step.instruction,
-                        step.position,
-                        step.media_id.as_ref().map(MediaId::as_str),
-                        ing_json,
-                        step.suggested_duration_secs,
-                    ],
-                )
+            insert
+                .execute(params![
+                    step.id.to_string(),
+                    &rid,
+                    step.instruction,
+                    step.position,
+                    step.media_id.as_ref().map(MediaId::as_str),
+                    ing_json,
+                    step.suggested_duration_secs,
+                ])
                 .map_err(storage_err)?;
         }
         Ok(())
@@ -352,7 +393,7 @@ impl MiseStore {
     fn list_recipe_steps(&self, recipe_id: RecipeId) -> Result<Vec<CookStep>, MiseError> {
         let mut stmt = self
             .conn()
-            .prepare(
+            .prepare_cached(
                 "SELECT id, instruction, position, media_id, ingredient_ids_json, suggested_duration_secs
                  FROM cook_steps WHERE recipe_id = ?1
                  ORDER BY position ASC, id ASC",
@@ -398,18 +439,21 @@ impl MiseStore {
         recipe_id: RecipeId,
         collection_ids: &[CollectionId],
     ) -> Result<(), MiseError> {
+        let rid = recipe_id.to_string();
         self.conn()
-            .execute(
-                "DELETE FROM recipe_collections WHERE recipe_id = ?1",
-                params![recipe_id.to_string()],
+            .prepare_cached("DELETE FROM recipe_collections WHERE recipe_id = ?1")
+            .map_err(storage_err)?
+            .execute(params![&rid])
+            .map_err(storage_err)?;
+        let mut insert = self
+            .conn()
+            .prepare_cached(
+                "INSERT OR IGNORE INTO recipe_collections (recipe_id, collection_id) VALUES (?1, ?2)",
             )
             .map_err(storage_err)?;
         for col_id in collection_ids {
-            self.conn()
-                .execute(
-                    "INSERT OR IGNORE INTO recipe_collections (recipe_id, collection_id) VALUES (?1, ?2)",
-                    params![recipe_id.to_string(), col_id.to_string()],
-                )
+            insert
+                .execute(params![&rid, col_id.to_string()])
                 .map_err(storage_err)?;
         }
         Ok(())
@@ -421,7 +465,7 @@ impl MiseStore {
     ) -> Result<Vec<CollectionId>, MiseError> {
         let mut stmt = self
             .conn()
-            .prepare(
+            .prepare_cached(
                 "SELECT collection_id FROM recipe_collections WHERE recipe_id = ?1 ORDER BY collection_id ASC",
             )
             .map_err(storage_err)?;

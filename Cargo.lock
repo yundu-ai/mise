@@ -1533,16 +1533,18 @@ dependencies = [
 
 [[package]]
 name = "ironside-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "unicode-bidi",
+ "unicode-segmentation",
 ]
 
 [[package]]
 name = "ironside-engine"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "image",
  "ironside-core",
@@ -1556,7 +1558,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-kernel"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "ironside-core",
  "json-patch",
@@ -1566,7 +1568,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-platform"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "block2 0.6.2",
  "ironside-core",
@@ -1581,7 +1583,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-plugins"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "ironside-core",
  "semver",
@@ -1594,7 +1596,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-protocol"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "clap",
@@ -1613,11 +1615,11 @@ dependencies = [
 
 [[package]]
 name = "ironside-reactivity"
-version = "0.6.0"
+version = "0.7.0"
 
 [[package]]
 name = "ironside-render-gpu"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "bytemuck",
  "cosmic-text",
@@ -1634,7 +1636,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-render-software"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "cosmic-text",
  "ironside-core",
@@ -1645,7 +1647,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-ui"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "ironside-core",
  "ironside-engine",
@@ -1662,7 +1664,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-widget"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "ironside-core",
  "ironside-engine",
@@ -1674,7 +1676,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-widget-macros"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2161,6 +2163,7 @@ dependencies = [
  "mise-plugins",
  "mise-runtime",
  "mise-store",
+ "mise-ui",
  "serde_json",
  "tempfile",
 ]
@@ -2277,6 +2280,17 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "uuid",
+]
+
+[[package]]
+name = "mise-ui"
+version = "0.1.0"
+dependencies = [
+ "ironside-core",
+ "ironside-engine",
+ "ironside-reactivity",
+ "ironside-widget",
+ "mise-i18n",
 ]
 
 [[package]]

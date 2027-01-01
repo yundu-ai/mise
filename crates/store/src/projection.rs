@@ -90,16 +90,28 @@ impl MiseStore {
             index.insert(recipe.id.to_string(), recipes.len());
             recipes.push(recipe);
         }
-        let mut query=self.conn().prepare_cached(
-            "SELECT recipe_id, collection_id FROM recipe_collections ORDER BY recipe_id, collection_id"
-        ).map_err(storage_err)?;
+        let mut query = self
+            .conn()
+            .prepare_cached(
+                "SELECT recipe_id, collection_id FROM recipe_collections ORDER BY recipe_id, collection_id",
+            )
+            .map_err(storage_err)?;
         let mut rows = query.query([]).map_err(storage_err)?;
         while let Some(row) = rows.next().map_err(storage_err)? {
-            if let Some(&i) = index.get(&row.get::<_, String>(0).map_err(storage_err)?) {
-                recipes[i].collection_ids.push(
-                    CollectionId::parse(&row.get::<_, String>(1).map_err(storage_err)?)
-                        .map_err(storage_err)?,
-                );
+            let rid = row
+                .get_ref(0)
+                .map_err(storage_err)?
+                .as_str()
+                .map_err(storage_err)?;
+            if let Some(&i) = index.get(rid) {
+                let cid = row
+                    .get_ref(1)
+                    .map_err(storage_err)?
+                    .as_str()
+                    .map_err(storage_err)?;
+                recipes[i]
+                    .collection_ids
+                    .push(CollectionId::parse(cid).map_err(storage_err)?);
             }
         }
         let mut query = self
@@ -111,10 +123,19 @@ impl MiseStore {
             .map_err(storage_err)?;
         let mut rows = query.query([]).map_err(storage_err)?;
         while let Some(row) = rows.next().map_err(storage_err)? {
-            if let Some(&i) = index.get(&row.get::<_, String>(0).map_err(storage_err)?) {
+            let rid = row
+                .get_ref(0)
+                .map_err(storage_err)?
+                .as_str()
+                .map_err(storage_err)?;
+            if let Some(&i) = index.get(rid) {
+                let id = row
+                    .get_ref(1)
+                    .map_err(storage_err)?
+                    .as_str()
+                    .map_err(storage_err)?;
                 recipes[i].ingredients.push(IngredientLine {
-                    id: IngredientLineId::parse(&row.get::<_, String>(1).map_err(storage_err)?)
-                        .map_err(storage_err)?,
+                    id: IngredientLineId::parse(id).map_err(storage_err)?,
                     name: row.get(2).map_err(storage_err)?,
                     group: row.get(3).map_err(storage_err)?,
                     quantity: row.get(4).map_err(storage_err)?,

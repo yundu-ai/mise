@@ -163,6 +163,37 @@ impl MiseRuntime {
             .map_err(|e| e.to_string())
     }
 
+    pub fn meal_plan_and_shopping(
+        &self,
+    ) -> Result<
+        (
+            Vec<mise_core::MealPlanEntry>,
+            Vec<mise_core::ShoppingListItem>,
+        ),
+        String,
+    > {
+        let guard = self.kernel.lock().map_err(|e| e.to_string())?;
+        let store = guard.app().store();
+        let plan = store
+            .list_meal_plan_range(None, None)
+            .map_err(|e| e.to_string())?;
+        let items = store.list_shopping_items().map_err(|e| e.to_string())?;
+        Ok((plan, items))
+    }
+
+    pub fn pending_drafts(&self) -> Result<Vec<mise_core::RecipeDraft>, String> {
+        let guard = self.kernel.lock().map_err(|e| e.to_string())?;
+        let mut drafts: Vec<_> = guard
+            .app()
+            .drafts()
+            .values()
+            .filter(|d| d.status == mise_core::DraftStatus::Pending)
+            .cloned()
+            .collect();
+        drafts.sort_by_key(|d| d.created_at_ms);
+        Ok(drafts)
+    }
+
     pub fn set_shopping_alias(&self, name: &str, merge: bool) -> CommandReceipt {
         self.dispatch_silent(
             "mise.set_shopping_alias",

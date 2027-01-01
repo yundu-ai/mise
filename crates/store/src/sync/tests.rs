@@ -199,3 +199,120 @@ fn failed_push_retains_outbox_for_retry_and_out_of_order_tombstone_is_commutativ
     assert!(report.pushed_ops >= 7);
     assert_eq!(cloud.delta_count(), report.pushed_ops);
 }
+
+#[test]
+fn prop_hlc_lww_sync_is_commutative_and_idempotent_under_deletes() {
+    use mise_core::{CookStep, HlcTimestamp, SyncEntityKind, SyncFieldOp};
+
+    let mut recipe = Recipe::new("宫保鸡丁", 2.0, 1_000).unwrap();
+    let ing = IngredientLine::new("鸡胸肉", 1.0)
+        .unwrap()
+        .with_amount(300.0, "g")
+        .unwrap();
+    let step = CookStep::new("大火滑炒鸡丁", 1.0).unwrap();
+    recipe.ingredients.push(ing.clone());
+    recipe.steps.push(step.clone());
+
+    let rid = recipe.id.to_string();
+    let ops = vec![
+        SyncFieldOp {
+            entity_kind: SyncEntityKind::Recipe,
+            entity_id: rid.clone(),
+            parent_id: None,
+            field: "title".into(),
+            value_json: serde_json::to_string(&"宫保鸡丁 v1").unwrap(),
+            hlc: HlcTimestamp::new(1_000, 0, "dev-a"),
+        },
+        SyncFieldOp {
+            entity_kind: SyncEntityKind::IngredientLine,
+            entity_id: ing.id.to_string(),
+            parent_id: Some(rid.clone()),
+            field: "item".into(),
+            value_json: serde_json::to_string(&ing).unwrap(),
+            hlc: HlcTimestamp::new(1_005, 0, "dev-b"),
+        },
+        SyncFieldOp {
+            entity_kind: SyncEntityKind::CookStep,
+            entity_id: step.id.to_string(),
+            parent_id: Some(rid.clone()),
+            field: "item".into(),
+            value_json: serde_json::to_string(&step).unwrap(),
+            hlc: HlcTimestamp::new(1_006, 0, "dev-b"),
+        },
+        SyncFieldOp {
+            entity_kind: SyncEntityKind::Recipe,
+            entity_id: rid.clone(),
+            parent_id: None,
+            field: "deleted".into(),
+            value_json: "true".into(),
+            hlc: HlcTimestamp::new(2_000, 0, "dev-a"),
+        },
+        SyncFieldOp {
+            entity_kind: SyncEntityKind::Recipe,
+            entity_id: rid.clone(),
+            parent_id: None,
+            field: "title".into(),
+            value_json: serde_json::to_string(&"宫保鸡丁 stale").unwrap(),
+            hlc: HlcTimestamp::new(1_500, 0, "dev-b"),
+        },
+    ];
+
+    // All permutations of delivery order + duplicate replay must converge to the exact same state:
+    // the recipe deleted at t=2_000 must stay deleted, with zero zombie "Untitled" shells.
+    let mut seed: u64 = 0xDEAD_BEEF_2026;
+    for perm in 0..64 {
+        let mut shuffled = ops.clone();
+        for i in (1..shuffled.len()).rev() {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let j = (seed as usize) % (i + 1);
+            shuffled.swap(i, j);
+        }
+        let store = MiseStore::open_in_memory().unwrap();
+        let mut clock = HlcClock::new("dev-c");
+        let mut transport = InMemorySyncTransport::new();
+        transport.push_deltas(&shuffled).unwrap();
+        store
+            .sync_with_transport(&mut transport, &mut clock, 3_000)
+            .unwrap();
+        // Idempotent replay of the exact same ops in reverse order.
+        shuffled.reverse();
+        transport.push_deltas(&shuffled).unwrap();
+        store
+            .sync_with_transport(&mut transport, &mut clock, 3_010)
+            .unwrap();
+
+        assert!(
+            store.get_recipe(recipe.id).unwrap().is_none(),
+            "perm={perm}: deleted recipe resurrected as zombie shell!"
+        );
+    }
+
+    // Dual symmetry check: when a live edit at t=2_500 is newer than a stale delete at t=2_000,
+    // both arrival orders must converge to the live recipe with the newer title.
+    let newer_edit = SyncFieldOp {
+        entity_kind: SyncEntityKind::Recipe,
+        entity_id: rid.clone(),
+        parent_id: None,
+        field: "title".into(),
+        value_json: serde_json::to_string(&"宫保鸡丁 revived").unwrap(),
+        hlc: HlcTimestamp::new(2_500, 0, "dev-b"),
+    };
+    let delete_op = ops[3].clone();
+    for pair in [
+        [delete_op.clone(), newer_edit.clone()],
+        [newer_edit, delete_op],
+    ] {
+        let store = MiseStore::open_in_memory().unwrap();
+        let mut clock = HlcClock::new("dev-d");
+        let mut transport = InMemorySyncTransport::new();
+        transport.push_deltas(&pair).unwrap();
+        store
+            .sync_with_transport(&mut transport, &mut clock, 3_000)
+            .unwrap();
+        let live = store
+            .get_recipe(recipe.id)
+            .unwrap()
+            .expect("newer live edit must survive stale delete regardless of arrival order");
+        assert_eq!(live.title, "宫保鸡丁 revived");
+    }
+}

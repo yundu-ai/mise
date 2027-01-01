@@ -165,16 +165,56 @@ impl MiseStore {
         self.upsert_kitchen_profile(&profile)
     }
 
+    fn recipe_tombstone_blocks(
+        &self,
+        recipe_id: &str,
+        op_hlc: &mise_core::HlcTimestamp,
+    ) -> Result<bool, MiseError> {
+        Ok(self
+            .get_field_hlc(SyncEntityKind::Recipe, recipe_id, "deleted")?
+            .is_some_and(|del_hlc| del_hlc >= *op_hlc))
+    }
+
+    fn has_newer_live_recipe_field(
+        &self,
+        recipe_id: &str,
+        delete_hlc: &mise_core::HlcTimestamp,
+    ) -> Result<bool, MiseError> {
+        let mut stmt = self
+            .conn()
+            .prepare_cached(
+                "SELECT hlc_physical, hlc_logical, hlc_node_id
+                 FROM sync_field_state
+                 WHERE entity_kind = ?1 AND entity_id = ?2 AND field != 'deleted'",
+            )
+            .map_err(storage_err)?;
+        let mut rows = stmt
+            .query(params![SyncEntityKind::Recipe.as_str(), recipe_id])
+            .map_err(storage_err)?;
+        while let Some(row) = rows.next().map_err(storage_err)? {
+            let hlc = mise_core::HlcTimestamp::new(
+                row.get::<_, i64>(0).map_err(storage_err)?,
+                row.get::<_, u32>(1).map_err(storage_err)?,
+                row.get::<_, String>(2).map_err(storage_err)?,
+            );
+            if hlc > *delete_hlc {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn materialize_recipe_op(&self, op: &SyncFieldOp) -> Result<(), MiseError> {
         let recipe_id = RecipeId::parse(&op.entity_id).map_err(storage_err)?;
-        if op.field != "deleted" {
-            if let Some(del_hlc) =
-                self.get_field_hlc(SyncEntityKind::Recipe, &op.entity_id, "deleted")?
-            {
-                if del_hlc >= op.hlc {
-                    return Ok(());
-                }
+        if op.field == "deleted" {
+            if self.has_newer_live_recipe_field(&op.entity_id, &op.hlc)? {
+                return Ok(());
             }
+            self.delete_recipe(recipe_id)?;
+            return Ok(());
+        }
+        if self.recipe_tombstone_blocks(&op.entity_id, &op.hlc)? {
+            return Ok(());
         }
         self.ensure_recipe_shell(recipe_id, op.hlc.physical_ms)?;
         let mut recipe = self
@@ -235,12 +275,14 @@ impl MiseStore {
     }
 
     fn materialize_ingredient_op(&self, op: &SyncFieldOp) -> Result<(), MiseError> {
-        let recipe_id = RecipeId::parse(
-            op.parent_id
-                .as_deref()
-                .ok_or_else(|| MiseError::InvalidInput("missing parent_id".into()))?,
-        )
-        .map_err(storage_err)?;
+        let parent_id = op
+            .parent_id
+            .as_deref()
+            .ok_or_else(|| MiseError::InvalidInput("missing parent_id".into()))?;
+        let recipe_id = RecipeId::parse(parent_id).map_err(storage_err)?;
+        if self.recipe_tombstone_blocks(parent_id, &op.hlc)? {
+            return Ok(());
+        }
         self.ensure_recipe_shell(recipe_id, op.hlc.physical_ms)?;
 
         if op.field == "deleted" {
@@ -298,12 +340,14 @@ impl MiseStore {
     }
 
     fn materialize_step_op(&self, op: &SyncFieldOp) -> Result<(), MiseError> {
-        let recipe_id = RecipeId::parse(
-            op.parent_id
-                .as_deref()
-                .ok_or_else(|| MiseError::InvalidInput("missing parent_id".into()))?,
-        )
-        .map_err(storage_err)?;
+        let parent_id = op
+            .parent_id
+            .as_deref()
+            .ok_or_else(|| MiseError::InvalidInput("missing parent_id".into()))?;
+        let recipe_id = RecipeId::parse(parent_id).map_err(storage_err)?;
+        if self.recipe_tombstone_blocks(parent_id, &op.hlc)? {
+            return Ok(());
+        }
         self.ensure_recipe_shell(recipe_id, op.hlc.physical_ms)?;
 
         if op.field == "deleted" {

@@ -215,3 +215,122 @@ fn formats_without_pipes_and_round_trips_cleanly() {
         assert_eq!(parsed.note, original.note, "text={text}");
     }
 }
+
+struct SplitMix64(u64);
+
+impl SplitMix64 {
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+        let idx = (self.next_u64() as usize) % items.len();
+        &items[idx]
+    }
+}
+
+#[test]
+fn prop_scale_ingredients_preserves_ratio_and_non_numeric_invariants() {
+    use super::scale_ingredients;
+    let mut rng = SplitMix64(0x5EED_CAFE_2026_1231);
+    for case in 0..256 {
+        let base = ((rng.next_u64() % 120) + 1) as f64 / 4.0;
+        let target = ((rng.next_u64() % 120) + 1) as f64 / 4.0;
+        let qty = ((rng.next_u64() % 10_000) + 1) as f64 / 10.0;
+        let numeric = IngredientLine::new("牛肉", 1.0)
+            .unwrap()
+            .with_amount(qty, "g")
+            .unwrap();
+        let qualitative = IngredientLine::new("盐", 2.0).unwrap().with_note("少许");
+        let lines = vec![numeric.clone(), qualitative.clone()];
+
+        let scaled = scale_ingredients(&lines, base, target).unwrap();
+        let q1 = scaled[0].scaled_quantity.expect("numeric scaled");
+        assert!(q1.is_finite() && q1 > 0.0, "case={case}");
+        // `round_kitchen_qty` rounds to 3 decimal places (max error <= 0.0005).
+        assert!(
+            (q1 - qty * (target / base)).abs() <= 0.0005 + 1e-9,
+            "case={case} ratio mismatch: expected={}, got={q1}",
+            qty * (target / base)
+        );
+        assert_eq!(
+            scaled[1].scaled_quantity, None,
+            "non-numeric must stay None"
+        );
+        assert_eq!(scaled[1].note.as_deref(), Some("少许"));
+
+        // Scaling back from target to base stays within the 2-step rounding bound.
+        let back_input = vec![
+            IngredientLine::new("牛肉", 1.0)
+                .unwrap()
+                .with_amount(q1, "g")
+                .unwrap(),
+        ];
+        let back = scale_ingredients(&back_input, target, base).unwrap();
+        let q2 = back[0].scaled_quantity.unwrap();
+        let max_roundtrip_err = 0.0005 * (1.0 + base / target) + 1e-6;
+        assert!(
+            (q2 - qty).abs() <= max_roundtrip_err,
+            "case={case} round-trip drift: {qty} -> {q1} -> {q2} (bound={max_roundtrip_err})"
+        );
+    }
+
+    let sample = vec![IngredientLine::new("水", 1.0).unwrap()];
+    for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(scale_ingredients(&sample, bad, 2.0).is_err());
+        assert!(scale_ingredients(&sample, 2.0, bad).is_err());
+    }
+}
+
+#[test]
+fn prop_natural_ingredient_format_parse_idempotence() {
+    let mut rng = SplitMix64(0xA11C_E500_1234_5678);
+    let names = ["鸡蛋", "面粉", "生抽", "五花肉", "白萝卜", "香葱", "橄榄油"];
+    let units = ["g", "kg", "ml", "个", "勺", "瓣"];
+    let notes = [None, Some("切丝"), Some("滚刀切块"), Some("去皮")];
+    let qualitative_notes = ["少许", "适量"];
+
+    for case in 0..256 {
+        let name = *rng.pick(&names);
+        let original = if rng.next_u64() % 4 == 0 {
+            IngredientLine::new(name, (case + 1) as f64)
+                .unwrap()
+                .with_note(*rng.pick(&qualitative_notes))
+        } else {
+            let qty = ((rng.next_u64() % 800) + 1) as f64 / 2.0;
+            let unit = *rng.pick(&units);
+            let mut line = IngredientLine::new(name, (case + 1) as f64)
+                .unwrap()
+                .with_amount(qty, unit)
+                .unwrap();
+            if let Some(note) = *rng.pick(&notes) {
+                line = line.with_note(note);
+            }
+            line
+        };
+
+        let formatted = format_natural_ingredient_line(&original);
+        assert!(
+            !formatted.contains('|'),
+            "case={case} leaked pipe: {formatted}"
+        );
+        let parsed = parse_natural_ingredient_line(&formatted, original.position)
+            .unwrap_or_else(|e| panic!("case={case} failed to parse `{formatted}`: {e}"));
+        assert_eq!(parsed.name, original.name, "case={case} text={formatted}");
+        assert_eq!(
+            parsed.quantity, original.quantity,
+            "case={case} text={formatted}"
+        );
+        assert_eq!(parsed.unit, original.unit, "case={case} text={formatted}");
+        assert_eq!(parsed.note, original.note, "case={case} text={formatted}");
+        assert_eq!(
+            format_natural_ingredient_line(&parsed),
+            formatted,
+            "case={case} format not idempotent"
+        );
+    }
+}
