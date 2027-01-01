@@ -121,6 +121,42 @@ extension TimerNotificationTests {
         XCTFail("Activity remained visible past its deadline")
     }
 
+    func testFailedActivityCreationStillSchedulesExpiry() async throws {
+        let coordinator = MiseTimerLiveActivityCoordinator(backend: ExpiryBackend(failCreation: true))
+        let timer = await coordinator.startOrUpdate(
+            timerId: "done", recipeTitle: "汤", label: "煮沸",
+            remainingSecs: 1, isPaused: false, now: Date().addingTimeInterval(-2)
+        )
+        XCTAssertFalse(timer.liveActivityActive)
+        for _ in 0..<100 {
+            if await coordinator.allActiveTimers().isEmpty { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Fallback timer remained tracked past its deadline")
+    }
+
+    func testExpiryClearsFallbackWithoutLiveActivityAndKeepsPausedTimer() async {
+        let coordinator = MiseTimerLiveActivityCoordinator()
+        let now = Date()
+        for id in ["due", "paused"] {
+            await coordinator.startOrUpdate(
+                timerId: id, recipeTitle: id, label: id,
+                remainingSecs: 60, isPaused: id == "paused", now: now
+            )
+            await coordinator.recordNotificationOutcome(
+                timerId: id, state: .deniedForegroundOnly(reason: "notifications_denied")
+            )
+        }
+        await coordinator.expireDue(at: now.addingTimeInterval(60))
+        let remaining = await coordinator.allActiveTimers()
+        let expired = await coordinator.notificationState(for: "due")
+        let paused = await coordinator.notificationState(for: "paused")
+        XCTAssertEqual(remaining.map(\.descriptor.timerId), ["paused"])
+        XCTAssertNil(expired)
+        XCTAssertNotNil(paused)
+        await coordinator.endAll()
+    }
+
     func testExpiryEndsOnlyDueLiveActivitiesAndKeepsUpdatedDeadlines() async {
         let backend = ExpiryBackend()
         let coordinator = MiseTimerLiveActivityCoordinator(backend: backend)
@@ -143,8 +179,13 @@ extension TimerNotificationTests {
 }
 
 private actor ExpiryBackend: MiseTimerLiveActivityBackend {
+    private let failCreation: Bool
+    init(failCreation: Bool = false) { self.failCreation = failCreation }
+
     private(set) var ended: [String] = []
     nonisolated func areActivitiesEnabled() -> Bool { true }
-    func upsertActivity(descriptor: MiseTimerActivityDescriptor, state: MiseTimerActivityState) async throws {}
+    func upsertActivity(descriptor: MiseTimerActivityDescriptor, state: MiseTimerActivityState) async throws {
+        if failCreation { throw CocoaError(.featureUnsupported) }
+    }
     func endActivity(timerId: String) async { ended.append(timerId) }
 }

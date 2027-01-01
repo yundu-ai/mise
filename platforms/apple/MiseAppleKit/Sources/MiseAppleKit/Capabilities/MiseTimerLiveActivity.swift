@@ -306,7 +306,7 @@ public actor MiseTimerLiveActivityCoordinator {
         expiryTask?.cancel()
         expiryTask = nil
         guard let deadline = tracked.values.lazy.filter({
-            $0.liveActivityActive && !$0.state.isPaused && self.pendingStarts[$0.descriptor.timerId] == nil
+            !$0.state.isPaused && self.pendingStarts[$0.descriptor.timerId] == nil
         }).map({ $0.state.endDate }).min() else { return }
         expiryTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) }
@@ -318,7 +318,7 @@ public actor MiseTimerLiveActivityCoordinator {
 
     func expireDue(at now: Date) async {
         let ids = tracked.compactMap { id, timer in
-            timer.liveActivityActive && !timer.state.isPaused && timer.state.endDate <= now
+            !timer.state.isPaused && timer.state.endDate <= now
                 && pendingStarts[id] == nil ? id : nil
         }
         for id in ids {
