@@ -7,9 +7,13 @@ private final class DelayedNotifications: MiseTimerNotificationScheduler, @unche
     private let lock = NSLock()
     private var pending: [String: String] = [:]
 
+    private var removedDelivered = false
+    var didRemoveDelivered: Bool { lock.withLock { removedDelivered } }
+    let failWrite: Bool
     let waitForDenial: Bool
 
-    init(waitForDenial: Bool = false) {
+    init(waitForDenial: Bool = false, failWrite: Bool = false) {
+        self.failWrite = failWrite
         self.waitForDenial = waitForDenial
     }
 
@@ -27,15 +31,13 @@ private final class DelayedNotifications: MiseTimerNotificationScheduler, @unche
             entered.fulfill()
             for await _ in release.stream { break }
         }
+        if failWrite { throw CocoaError(.fileWriteUnknown) }
         lock.withLock { pending[identifier] = body }
-    }
-
-    func removePendingNotifications(identifiers: [String]) {
-        removeNotifications(identifiers: identifiers)
     }
 
     func removeNotifications(identifiers: [String]) {
         lock.withLock {
+            removedDelivered = true
             for id in identifiers { pending.removeValue(forKey: id) }
         }
     }
@@ -48,8 +50,11 @@ private final class DelayedNotifications: MiseTimerNotificationScheduler, @unche
 final class TimerNotificationTests: XCTestCase {
     @MainActor
     func testExpiryDuringAuthorizationOrWriteSuppressesLateOutcome() async throws {
-        for waitForDenial in [true, false] {
-            let scheduler = DelayedNotifications(waitForDenial: waitForDenial)
+        for scheduler in [
+            DelayedNotifications(waitForDenial: true),
+            DelayedNotifications(),
+            DelayedNotifications(failWrite: true)
+        ] {
             let capabilities = MiseAppleCapabilities(notificationScheduler: scheduler)
             let finished = expectation(description: "expired")
             capabilities.scheduleTimerNotification(timerId: "A", title: "old", fireAfterSecs: 0.1, onResult: {
@@ -60,7 +65,9 @@ final class TimerNotificationTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(110))
             scheduler.release.continuation.finish()
             await fulfillment(of: [finished], timeout: 2)
-            XCTAssertNil(scheduler.body("A"))
+            let expected = scheduler.waitForDenial || scheduler.failWrite ? nil : "old"
+            XCTAssertEqual(scheduler.body("A"), expected)
+            XCTAssertFalse(scheduler.didRemoveDelivered)
         }
     }
 

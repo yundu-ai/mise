@@ -30,7 +30,6 @@ public protocol MiseTimerNotificationScheduler: Sendable {
         body: String,
         afterSeconds: TimeInterval
     ) async throws
-    func removePendingNotifications(identifiers: [String])
     func removeNotifications(identifiers: [String])
 }
 
@@ -61,10 +60,6 @@ public struct MiseSystemNotificationScheduler: MiseTimerNotificationScheduler {
             trigger: trigger
         )
         try await UNUserNotificationCenter.current().add(request)
-    }
-
-    public func removePendingNotifications(identifiers: [String]) {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
     }
 
     public func removeNotifications(identifiers: [String]) {
@@ -189,7 +184,7 @@ public final class MiseAppleCapabilities {
                         return
                     }
                     guard ContinuousClock.now < deadline else {
-                        scheduler.removePendingNotifications(identifiers: [identifier])
+                        // A late completion can precede delivery of the valid lock-screen alert.
                         onResult(.cancelledBeforeDelivery)
                         return
                     }
