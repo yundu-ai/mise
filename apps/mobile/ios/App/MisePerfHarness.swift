@@ -523,3 +523,35 @@ final class MisePerfHostViewController: UIViewController {
         return 0
     }
 }
+
+#if MISE_LAN_REHEARSAL
+@MainActor
+enum LanRehearsal {
+    static let requested = CommandLine.arguments.contains("--mise-lan-test")
+
+    static func run(in scene: UIWindowScene) -> UIWindow {
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        let label = UILabel()
+        label.backgroundColor = .systemBackground
+        label.textColor = .label
+        label.textAlignment = .center
+        label.text = "Mise · 局域网同步测试"
+        controller.view = label
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        guard let index = CommandLine.arguments.firstIndex(of: "--mise-lan-test"),
+              CommandLine.arguments.count == index + 3,
+              let run = UUID(uuidString: CommandLine.arguments[index + 1]) else { return window }
+        let stage = CommandLine.arguments[index + 2]
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(run.uuidString)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let ok = mise_lan_rehearse(directory.path, stage)
+            print("MISE_LAN result=\(ok)")
+            fflush(stdout)
+            exit(ok ? 0 : 1)
+        }
+        return window
+    }
+}
+#endif

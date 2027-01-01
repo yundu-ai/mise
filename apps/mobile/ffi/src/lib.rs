@@ -11,6 +11,8 @@
 
 mod covers;
 mod host_actions;
+#[cfg(feature = "lan-rehearsal")]
+mod rehearsal;
 mod perf;
 
 #[cfg(test)]

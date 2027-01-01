@@ -101,6 +101,9 @@ final class MiseAppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        #if MISE_LAN_REHEARSAL
+        if LanRehearsal.requested { return true }
+        #endif
         UNUserNotificationCenter.current().delegate = self
         if TimerProbe.isolated {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -141,6 +144,9 @@ final class MiseAppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationWillEnterForeground(_ application: UIApplication) {
+        #if MISE_LAN_REHEARSAL
+        if LanRehearsal.requested { return }
+        #endif
         guard !TimerProbe.isolated else { return }
         Self.drainSharedExtensionInbox()
         Self.triggerControlledCloudSync(.foreground)
@@ -456,6 +462,12 @@ final class MiseSceneDelegate: UIResponder, UIWindowSceneDelegate {
         options connectionOptions: UIScene.ConnectionOptions
     ) {
         guard let windowScene = scene as? UIWindowScene else { return }
+        #if MISE_LAN_REHEARSAL
+        if LanRehearsal.requested {
+            window = LanRehearsal.run(in: windowScene)
+            return
+        }
+        #endif
         mise_mobile_register()
         let window = UIWindow(windowScene: windowScene)
         if MisePerfConfig.isEnabled {
@@ -476,6 +488,9 @@ final class MiseSceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        #if MISE_LAN_REHEARSAL
+        if LanRehearsal.requested { return }
+        #endif
         guard !MisePerfConfig.isEnabled else { return }
         if #available(iOS 16.2, *) {
             Task {
@@ -494,6 +509,9 @@ final class MiseSceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
+        #if MISE_LAN_REHEARSAL
+        if LanRehearsal.requested { return }
+        #endif
         guard !TimerProbe.isolated else { return }
         MiseAppDelegate.drainSharedExtensionInbox()
         MiseAppDelegate.triggerControlledCloudSync(.foreground)
