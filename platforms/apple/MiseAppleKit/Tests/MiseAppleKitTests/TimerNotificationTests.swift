@@ -1,0 +1,89 @@
+import XCTest
+@testable import MiseAppleKit
+
+private final class DelayedNotifications: MiseTimerNotificationScheduler, @unchecked Sendable {
+    let entered = XCTestExpectation(description: "first request entered")
+    let release = AsyncStream<Void>.makeStream()
+    private let lock = NSLock()
+    private var pending: [String: String] = [:]
+
+    let waitForDenial: Bool
+
+    init(waitForDenial: Bool = false) {
+        self.waitForDenial = waitForDenial
+    }
+
+    func requestAuthorization() async -> Bool {
+        guard waitForDenial else { return true }
+        entered.fulfill()
+        for await _ in release.stream { break }
+        return false
+    }
+
+    func addNotificationRequest(
+        identifier: String, title: String, body: String, afterSeconds: TimeInterval
+    ) async throws {
+        if body == "old" {
+            entered.fulfill()
+            for await _ in release.stream { break }
+        }
+        lock.withLock { pending[identifier] = body }
+    }
+
+    func removeNotifications(identifiers: [String]) {
+        lock.withLock {
+            for id in identifiers { pending.removeValue(forKey: id) }
+        }
+    }
+
+    func body(_ id: String) -> String? {
+        lock.withLock { pending["mise.timer." + id] }
+    }
+}
+
+final class TimerNotificationTests: XCTestCase {
+    @MainActor
+    func testCancelDuringAuthorizationOrWriteDiscardsLateOutcome() async {
+        for waitForDenial in [true, false] {
+            let scheduler = DelayedNotifications(waitForDenial: waitForDenial)
+            let capabilities = MiseAppleCapabilities(notificationScheduler: scheduler)
+            let finished = expectation(description: "cancelled")
+            capabilities.scheduleTimerNotification(timerId: "A", title: "old", fireAfterSecs: 90, onResult: {
+                XCTAssertEqual($0, .cancelledBeforeDelivery)
+                finished.fulfill()
+            })
+            await fulfillment(of: [scheduler.entered], timeout: 2)
+            capabilities.cancelTimerNotification(timerId: "A")
+            scheduler.release.continuation.finish()
+            await fulfillment(of: [finished], timeout: 2)
+            XCTAssertNil(scheduler.body("A"))
+        }
+    }
+
+    @MainActor
+    func testReplacingAnInFlightNotificationKeepsOnlyNewDeadline() async {
+        let scheduler = DelayedNotifications()
+        let capabilities = MiseAppleCapabilities(notificationScheduler: scheduler)
+        let finished = expectation(description: "both outcomes")
+        finished.expectedFulfillmentCount = 2
+        capabilities.scheduleTimerNotification(timerId: "A", title: "old", fireAfterSecs: 120, onResult: {
+            XCTAssertEqual($0, .cancelledBeforeDelivery)
+            finished.fulfill()
+        })
+        await fulfillment(of: [scheduler.entered], timeout: 2)
+        capabilities.scheduleTimerNotification(timerId: "A", title: "new", fireAfterSecs: 300, onResult: {
+            XCTAssertEqual($0, .scheduled)
+            finished.fulfill()
+        })
+        let other = expectation(description: "independent timer")
+        capabilities.scheduleTimerNotification(timerId: "B", title: "other", fireAfterSecs: 90, onResult: {
+            XCTAssertEqual($0, .scheduled)
+            other.fulfill()
+        })
+        await fulfillment(of: [other], timeout: 2)
+        scheduler.release.continuation.finish()
+        await fulfillment(of: [finished], timeout: 2)
+        XCTAssertEqual(scheduler.body("A"), "new")
+        XCTAssertEqual(scheduler.body("B"), "other")
+    }
+}

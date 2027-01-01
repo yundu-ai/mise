@@ -76,6 +76,7 @@ public final class MiseAppleCapabilities {
     #endif
 
     private let notificationScheduler: any MiseTimerNotificationScheduler
+    private var notificationWrites: [String: Task<Void, Never>] = [:]
     private var pendingAuthorizations: [String: UUID] = [:]
 
     public init(
@@ -147,6 +148,8 @@ public final class MiseAppleCapabilities {
 
         Task { @MainActor in
             let granted = await scheduler.requestAuthorization()
+            // A previous add may still be writing the same system identifier.
+            await self.notificationWrites[timerId]?.value
             guard self.pendingAuthorizations[timerId] == token else {
                 onResult(.cancelledBeforeDelivery)
                 return
@@ -166,24 +169,35 @@ public final class MiseAppleCapabilities {
                 onResult(.cancelledBeforeDelivery)
                 return
             }
-            do {
-                try await scheduler.addNotificationRequest(
-                    identifier: identifier,
-                    title: alertTitle,
-                    body: title,
-                    afterSeconds: max(1, seconds)
-                )
-                if self.pendingAuthorizations[timerId] == nil {
-                    scheduler.removeNotifications(identifiers: [identifier])
+            let write = Task { @MainActor in
+                defer { self.notificationWrites.removeValue(forKey: timerId) }
+                guard self.pendingAuthorizations[timerId] == token else {
                     onResult(.cancelledBeforeDelivery)
                     return
                 }
-                onResult(.scheduled)
-            } catch {
-                if self.pendingAuthorizations[timerId] == token {
-                    onResult(.failedFallbackToForeground(error.localizedDescription))
+                do {
+                    try await scheduler.addNotificationRequest(
+                        identifier: identifier,
+                        title: alertTitle,
+                        body: title,
+                        afterSeconds: max(1, seconds)
+                    )
+                    guard self.pendingAuthorizations[timerId] == token else {
+                        scheduler.removeNotifications(identifiers: [identifier])
+                        onResult(.cancelledBeforeDelivery)
+                        return
+                    }
+                    onResult(.scheduled)
+                } catch {
+                    if self.pendingAuthorizations[timerId] == token {
+                        onResult(.failedFallbackToForeground(error.localizedDescription))
+                    } else {
+                        onResult(.cancelledBeforeDelivery)
+                    }
                 }
             }
+            self.notificationWrites[timerId] = write
+            await write.value
         }
     }
 
