@@ -182,7 +182,8 @@ fn main() -> Result<(), ironside_ui::Error> {
         ..Default::default()
     };
     WinitHost::run_with_extensions(
-        WindowConfig::new("Mise Performance", 800, 580),
+        // Set the probe level before the first drawable, not from a later callback.
+        WindowConfig::new("Mise Performance", 800, 580).with_always_on_top(true),
         app,
         None,
         hooks,
