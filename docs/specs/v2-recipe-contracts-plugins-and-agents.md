@@ -1,7 +1,7 @@
 ---
 title: "Mise V2: Authoritative Recipe Contracts, Open Plugin System & AI Agent Ecosystem"
-status: ready-for-agent
-triage: ready-for-agent
+status: completed
+triage: done
 version: V2
 ---
 

@@ -43,7 +43,7 @@
 - **2026-12-30 发布决策**：[ADR-0012](docs/adr/0012-household-release-and-monetization.md) 采用内部联调、家庭试用、扩大免费测试、收费试点的顺序。[ADR-0013](docs/adr/0013-cross-platform-task-and-quality-contract.md) 保留共享核心与独立端壳，新增数量一致、采购可靠、跨端接续及真机性能验收要求。现有里程碑只说明当时的实现和测试范围，新要求尚待逐项验收。
 
 - **2026-12-31 前台性能复测**。见[家庭版联调复测](docs/reviews/performance/household-window.md)。Mac 三档滚动卡顿超标，iPhone 的同进程重挂载不能代替系统冷启动，D4 仍未通过。
-- **家庭版内部联调**。收录校对、排餐与采购更新、菜谱摘要和按需详情、计时恢复、分享回执及键盘操作已进入回归。普通启动关闭推广和付费。扫码与 Apple 云同步分别通过调试开关 `MISE_QR_DEVICE_TEST=1`、`MISE_CLOUD_DEVICE_TEST=1` 联调。参见[三餐演练及云同步配置](docs/specs/household-rehearsal.md)。合成数据演练无法替代真机接续、系统回调、读屏、性能和真实家庭试用，继续保留内部联调阶段。
+- **家庭版内部联调**。收录校对、排餐与采购更新、菜谱摘要和按需详情、计时恢复、分享回执及键盘操作已进入回归。普通启动关闭推广和付费。扫码与 Apple 云同步分别通过调试开关 `MISE_QR_DEVICE_TEST=1`、`MISE_CLOUD_DEVICE_TEST=1` 联调。参见[三餐演练及云同步配置](docs/reviews/household-rehearsal.md)。合成数据演练无法替代真机接续、系统回调、读屏、性能和真实家庭试用，继续保留内部联调阶段。
 
 - **2026-12-29 输入与快速切页复测**。鸿蒙设备的收录框、搜索框在非编辑时随 Ironside 场景绘制，编辑时由 ArkUI 处理选区、粘贴和输入法。宿主按控件矩形与视口交集裁剪和命中。紧凑屏收录页与菜谱页共用固定页头。复测时搜索“三文鱼”、点清空、在收录输入两行长文本，在框内滑动后点空白收键盘，立即交替点击两个 Tab 并上下甩动，分别核对文字归属、顶部裁剪、按钮可点性。USB 真机最终包连续 32 张抽帧未见串页，iOS 模拟器验证清空和切回后保留内容。移动壳测试 `rapid_tab_changes_mount_only_the_current_text_control` 检查组件树，无法代替设备合成帧检查。
 
@@ -82,7 +82,7 @@
   - 物理拆分 `apps/desktop`（真实左侧常驻 Sidebar + 2–3 列菜谱摄影网格 + Master-Detail 双栏切换 + 补齐 Metal 纹理同步）与 `apps/mobile/{shell,ffi,ios}`（iPhone 底部 4-Tab + iPad 横屏双栏 Master-Detail + 实时宽度回传与计时器步进）；
   - 抽离跨 iOS 16+ / macOS 13+ 本地 Swift Package `platforms/apple/MiseAppleKit`（`MiseAppleCapabilities`、`CloudKitSyncTransport`、`AppIntents` 与直连 SQLite 的 `MiseRustBridge`），并迁出独立 `tools/visual-audit` 同步升级 `mdsg` 覆盖全三端 UI 审计。
 
-- **业务层双语国际化（ADR-0011，`.scratch/v1-business-layer-i18n` Tickets `01`–`07`，已全量落地验收）**：
+- **业务层双语国际化（ADR-0011，[v1-business-layer-i18n](docs/specs/v1-business-layer-i18n.md) Tickets `01`–`07`，已全量落地验收）**：
   - 新增零依赖 `mise-core`/`ironside-*`/UI 的 `crates/i18n`（`mise-i18n`），基于 Project Fluent 管理编译期嵌入的 `zh-CN` / `en-US` `.ftl` 目录与键/占位符一致性契约测试；`mise-core` 与 `mise-kernel` 保持零翻译依赖。
   - 通过 `PlatformCapabilities::preferred_locales()`（桌面接 `sys-locale`，Apple 经 `mise_mobile_set_preferred_locales` 注入 `Locale.preferredLanguages`）与设备级本地 `app_meta["device_locale"]` 实现「手动覆盖 → OS 协商 → 兜底 `en-US`」，不写入 `KitchenProfile`、不触发 HLC-LWW 同步。
   - 交付双语原创 `.mise` v2 `StarterPack`（首次启动按协商语言播种，切语言零覆盖，重新导入按新语言转 `RecipeDraft`）、`ShoppingList` 动线/导出与计量单位解耦、`CookingTimer` 通知标题与原生广告标识本地化、内建 `MisePlugin` 3 槽位双语化、全量 `mise-ui`/桌面壳/移动壳/12 个业务视图 `.ftl` 迁移、`MiseAppleKit` `.xcstrings`（`en` / `zh-Hans`）以及 `tools/visual-audit` 19 组双语三端 2x Retina 审计截图。
@@ -109,6 +109,7 @@
 - 架构决策：[docs/adr/](docs/adr/)（`0001`–`0014`）
 - Agent 适配清单：[docs/agents/pm-skills.md](docs/agents/pm-skills.md) · [docs/agents/android-tooling.md](docs/agents/android-tooling.md)
 - 规格与战略：[产品战略与路线图](docs/specs/product-strategy-and-roadmap.md) · [V1](docs/specs/v1-mise-foundation.md) · [V2](docs/specs/v2-recipe-contracts-plugins-and-agents.md) · [公开菜谱包规范](docs/specs/recipe-bundle-public-spec.md)
+- 活跃冲刺与放行报告：[v1-apple-loop-focus](.scratch/v1-apple-loop-focus/readiness-report.md) · 历史评审与性能快照：[docs/reviews/](docs/reviews/)
 - 权威 JSON Schema（Draft 2020-12 单一真源）：`docs/schemas/recipe.schema.json`、`docs/schemas/bundle-manifest.v2.schema.json`（配套正反例位于 `docs/examples/contracts/`）
 - 公开 Skills（均已软链至 `.agents/skills` 与 `.claude/skills`）：
   - UI 设计与视觉验收：[skills/mise-design/SKILL.md](skills/mise-design/SKILL.md)（CLI：`skills/mise-design/scripts/mdsg --json check`）

@@ -1,6 +1,8 @@
 # 家庭三餐验收记录
 
-**暂不邀请家庭试用。** 依据[发布规格](v1-household-release-readiness.md)与 [ADR-0012](../adr/0012-household-release-and-monetization.md)，本轮仅做内部验证。环境为 macOS arm64，基线 `1b59762` 加本地变更，用 `rustc --test` 链接本机 Release 依赖，修复后重新编译运行时与界面复测。以下列出标准 Cargo 复测命令，本次因构建目录锁等待改用直接运行测试二进制。合成家庭样本只在临时 SQLite 库运行，未读写家庭数据。未招募、未收费。
+> 历史演练快照（基线 `1b59762` / `90c8781`）：最新放行核验与 10 户家庭试用表请以 [`.scratch/v1-apple-loop-focus/readiness-report.md`](../../.scratch/v1-apple-loop-focus/readiness-report.md) 与 [`trial-protocol-and-pro-research.md`](../../.scratch/v1-apple-loop-focus/trial-protocol-and-pro-research.md) 为单一真源。
+
+**暂不邀请家庭试用。** 依据[发布规格](../specs/v1-household-release-readiness.md)与 [ADR-0012](../adr/0012-household-release-and-monetization.md)，本轮仅做内部验证。环境为 macOS arm64，基线 `1b59762` 加本地变更，用 `rustc --test` 链接本机 Release 依赖，修复后重新编译运行时与界面复测。以下列出标准 Cargo 复测命令，本次因构建目录锁等待改用直接运行测试二进制。合成家庭样本只在临时 SQLite 库运行，未读写家庭数据。未招募、未收费。
 
 ## 复测与人工对照
 

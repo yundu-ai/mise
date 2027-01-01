@@ -2,7 +2,7 @@
 
 ## 状态
 
-已采纳 - 2026-12-28。本 ADR 延续 ADR-0001（Local-First SQLite 单一真源）、ADR-0003（`KernelApp` 与审批守卫）及 Ironside ADR-0042 / ADR-0043（运行期 `TargetPlatform` 与编译期 `Platform Slice`），正式确立 Mise 共享核心、共享业务 UI、桌面/移动独立端壳与跨端原生生态适配层的分层边界。
+已采纳 - 2026-12-28（部分由 [ADR-0014](0014-focus-apple-loop-and-prune-unused-surface.md) 修订：原 `crates/ui` 已归档移出默认 Workspace 构建链路，唯一业务在用的 `SegmentedPills` 收口至 `crates/features`）。本 ADR 延续 ADR-0001（Local-First SQLite 单一真源）、ADR-0003（`KernelApp` 与审批守卫）及 Ironside ADR-0042 / ADR-0043（运行期 `TargetPlatform` 与编译期 `Platform Slice`），正式确立 Mise 共享核心、共享业务 UI、桌面/移动独立端壳与跨端原生生态适配层的分层边界。
 
 ## 背景
 

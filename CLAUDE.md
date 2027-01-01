@@ -9,20 +9,20 @@
 
 - **必须用简体中文回答所有问题。**
 
-## Agent skills
+## 工作流与文档索引
 
-### Issue tracker
+### Issue 与 Spec 约定
 
-Issue 与 spec 以 markdown 文件存放在本仓库 `.scratch/<feature>/` 下。See `docs/agents/issue-tracker.md`.
+- **活跃冲刺**：当前进行中的 spec、issues 与实测证据存放在 `.scratch/<feature>/` 下（冲刺完成后沉淀核心结论至 `CONTEXT.md` 与 `docs/`，避免堆积过期草稿）。
+- **状态标签**：issue 文件的 `**Status:**` 行使用 `needs-triage` / `needs-info` / `ready-for-agent` / `ready-for-human` / `done` / `wontfix`。
 
-### Triage labels
+### 领域与架构真源
 
-使用 5 个默认角色标签（needs-triage / needs-info / ready-for-agent / ready-for-human / wontfix），记录在 issue 文件的 `Status:` 行。See `docs/agents/triage-labels.md`.
+- 术语单一真源：`GLOSSARY.md`
+- 架构决策记录：`docs/adr/`（`0001`–`0014`）
+- 产品战略、公开契约与历史规格：`docs/specs/`；时间点评审与演练快照：`docs/reviews/`
 
-### Domain docs
+### Agent 工具链适配清单
 
-Single-context：根目录 `GLOSSARY.md` + `docs/adr/`。See `docs/agents/domain.md`.
-
-### Xcode tooling
-
-Apple 平台（iOS / macOS）Xcode Skills 分档适配、Xcode CLI 与 `xcrun mcpbridge` 接入规范。See `docs/agents/xcode-tooling.md`.
+- 产品管理与家庭试用访谈：`docs/agents/pm-skills.md`
+- Android 真机调试与 NDK 工具链（按 ADR-0014 当前冻结新功能，仅维护既有回归路径）：`docs/agents/android-tooling.md`

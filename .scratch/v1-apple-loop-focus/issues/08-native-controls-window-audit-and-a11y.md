@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 自然行 `IngredientLine` 解析与结构化 `Recipe` 表单编辑、05 食物摄影封面恢复与视觉文案纯度收口、06 `CookSession` 精确步骤用料与互斥 `CookingTimer` 交互重塑、07 `ShoppingList` 数量列固定对齐、底栏避让与中餐别名可撤销归组
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 对应规格中的用户故事 13、14、30，落地工程接缝 2（真窗合成与无障碍验收）。
 

@@ -1,13 +1,13 @@
 ---
 title: "Mise 1.0 家庭备餐闭环与跨端发布验收"
-status: ready-for-agent
-triage: ready-for-agent
+status: completed
+triage: done
 version: "1.0"
 ---
 
 # Mise 1.0 家庭备餐闭环与跨端发布验收
 
-**Status:** ready-for-agent
+**Status:** completed（工程契约与本地闭环已完成；后续 Apple 双端收口与家庭试用放行门禁已由 [ADR-0014](../adr/0014-focus-apple-loop-and-prune-unused-surface.md) 与 [`.scratch/v1-apple-loop-focus/spec.md`](../../.scratch/v1-apple-loop-focus/spec.md) 承接）
 
 ## Problem Statement
 

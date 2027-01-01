@@ -1,7 +1,7 @@
 ---
 title: "Mise 1.0 Launch: Household Meal-Planning Loop, QR Cross-Device Sync & Native Monetization"
-status: ready-for-agent
-triage: ready-for-agent
+status: completed
+triage: done
 version: "1.0"
 ---
 

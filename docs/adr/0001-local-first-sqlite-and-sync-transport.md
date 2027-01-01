@@ -1,5 +1,7 @@
 # Local-First SQLite 与平台无关 SyncTransport（苹果端挂 CloudKit 适配器）
 
+> 修订说明：Local-First SQLite 单一真源与 `SyncTransport` 边界长期有效；文中提及的“V3 中心化社区评论后端”已由 [ADR-0008](0008-household-meal-planning-and-native-feed-monetization.md) 取消，双通道同步由 [ADR-0009](0009-dual-channel-sync-with-lan-qr-session.md) 扩展。
+
 Mise 优先支持 iOS 和 macOS，随后扩展至 Windows、Linux、Android 与 HarmonyOS，且在 V3 开放社区评论前不引入重型中心化后端。我们决定以 Rust 侧本地 SQLite 作为全平台单一真源，在内核层维护增量变更日志并通过平台无关的 `SyncTransport` trait 驱动同步；iOS/macOS 通过极薄 Swift 适配器对接 CloudKit Private Database，非苹果端未来对接自建同步服务或 WebDAV。
 
 ## Considered Options

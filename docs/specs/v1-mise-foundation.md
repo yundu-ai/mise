@@ -1,7 +1,7 @@
 ---
 title: "Mise V1: Local-First Cross-Platform Recipe App Foundation"
-status: ready-for-agent
-triage: ready-for-agent
+status: completed
+triage: done
 version: V1
 ---
 

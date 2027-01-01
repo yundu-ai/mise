@@ -1,12 +1,12 @@
 # Android Skills、CLI 与 MCP 工具链适配清单
 
-本文档是 Ironside 在 Android 平台使用第三方 Coding Agent Skills、CLI 工具与 MCP 服务调试/验证本项目的唯一真源（与 [xcode-tooling.md](./xcode-tooling.md) 对等）。
+> **阶段状态（ADR-0014）**：在 macOS + iOS 10 户家庭两周试用达成留存门槛前，Android 端**冻结新功能需求**，仅保持既有已验证路径不回归。本文档作为 Mise 在 Android 平台复验与排障时选用第三方 Skills、CLI 与 MCP 的唯一真源，与 [pm-skills.md](./pm-skills.md) 对等。
 
-核心前提与约束（详见根目录 `FEATURE_MATRIX.md` 与 `platform-shells/android/README.md`）：
+核心前提与约束（详见 [apps/mobile/android/README.md](../../apps/mobile/android/README.md) 与根目录 `CONTEXT.md`）：
 
-- Android 宿主（`platform-shells/android/`）是原生 Kotlin + Gradle 多模块工程（`:app` APK + `:ironside-shell` AAR），通过 JNI（`jni/ironside_jni.c` + 生成的 `ironside_control_jni_gen.c`）与 Rust 核心交互；纯 `ANativeWindow` + wgpu 渲染，**零 WebView / 零 DOM**、无 Compose UI 层；
-- `FEATURE_MATRIX.md` 当前状态为 **Scaffold（Experimental / Unverified On-Device）**：`0/6 .native()` 控件接线、未内置 `gradlew`、`PreviewClient`/`NativeIslandHost`/`OsCapabilities` 尚未接入 `IronsideActivity`，`PreviewClient` 的 Android 端仍待实现；
-- 因此本阶段 Android 相关 Skills 的首要用途是**补全真机/模拟器验收与调试链路**（Vulkan/GLES 帧、触摸、IME、TalkBack、`.native()` 控件），而非扩展新功能。
+- Mise Android 宿主（`apps/mobile/android/`）是原生 Kotlin + Gradle 多模块工程（`:app` APK `com.mise.app` + `:ironside-shell` 复用 Ironside Android 模板），通过 JNI（`mise_bridge_jni.c` + 生成的 `ironside_control_jni_gen.c`）与 `apps/mobile/ffi`（`mise-mobile-ffi`）链接为 `libmise_jni.so`；纯 `ANativeWindow` + wgpu 渲染，**零 WebView / 零 DOM**、无 Compose UI 层；
+- 已在荣耀 90 GT（Android 16 / MagicOS）真机跑通引导、底部 4 Tab、详情、做菜计时、新建菜谱、冷启持久化、矢量图标、系统返回键与 `adb input text` 回归；Android 暂未接入 Native View Island，表单控件由 `crates/features` 的 `PlatformNative` 回退为引擎自绘同形控件；
+- 因此本阶段 Android 相关工具的唯一用途是**既有路径回归验证与底层性能/JNI 排障**，不扩展新平台特性。
 
 ---
 
@@ -19,7 +19,7 @@
 | **`android-cli`** | Google `android` CLI 统一入口：`sdk`、`emulator`、`build`、`run --apks=<apk> --device=<serial>`（区分 `-` 与 `=` 语法）、`install --apks` 增量安装、`layout`（JSON UI/无障碍树）、`screen capture [--annotate]`、`screen resolve --string="input tap #N"`、`input tap/text/swipe/key/scroll`、`device hub`、`profiler`、`signals`。在项目无 `gradlew` 时可直接 `android build`/`android run` 构建安装调试包；配合 `screen capture --annotate` + `screen resolve` 做 1:1 触摸命中与 TalkBack 语义树验证。 | 需安装 Google `android` CLI（Windows 有官方安装脚本）。这是 **CLI，不是 MCP**。Compose 预览能力对本项目不适用。 |
 | **`android-profiler`** | 系统 trace（`perfetto`）、Java heap dump、native heap profile、CPU callstack sample、自定义 trace 配置；覆盖首帧/渲染掉帧/启动耗时/内存排查。 | 需 USB 调试与包名；环境脚本见 skill 内 `references/env_setup.md`（用 `$SKILL_ROOT` 引用，勿硬编码路径）。 |
 | **`perfetto-trace-analysis`** | 用 PerfettoSQL（`trace_processor`）分析 CPU/Graphics/IO/Memory/Power，如 `android.startup.startups` 查启动；与 `android-profiler` 配套。 | 要求产出 `<trace>_analysis.md` scratchpad 记录分析过程。 |
-| **`anr-audit-and-fix`** | 静态审计主线程阻塞（Kotlin/Java）+ ANR trace 报告诊断；用于 `IronsideActivity` 主线程与 JNI 回调排查。 | 面向 Java/Kotlin 源码，适合 `platform-shells/android/`。 |
+| **`anr-audit-and-fix`** | 静态审计主线程阻塞（Kotlin/Java）+ ANR trace 报告诊断；用于 `MiseActivity` / `IronsideActivity` 主线程与 JNI 回调排查。 | 面向 Java/Kotlin 源码，适合 `apps/mobile/android/`。 |
 | **`testing-setup`** | 为现有 Android 测试配置（`libs.versions.toml`、build 文件）补齐 local/device 测试基座；后续补 Android instrumentation 测试前先跑它。 | 需可编辑 Gradle 文件。 |
 | **`r8-analyzer`** | R8/ProGuard 配置分析与 AGP 9.3+ standalone analysis 任务；定位 release 混淆后的类/栈映射。 | 需 AGP 9.3+ 或可用 R8 配置。 |
 | **`android-jni-security`** | JNI 安全审计：跨线程 `JNIEnv` 获取、local/global ref 生命周期、pending exception、缓冲区越界、TOCTOU；直接覆盖 `jni/ironside_jni.c`、`ironside_control_jni_gen.c` 与 `IronsideActivity.kt` 跨线程回调（`GlobalRef`/`surfaceDestroyed` 等）。 | 直接可用，安全类 skill（646 安装）。 |
@@ -60,7 +60,7 @@
 
 | Skill | 能力摘要 / 本项目落点 | 备注 |
 | :--- | :--- | :--- |
-| **`po4yka/rust-skills@rust-android-build`** | Rust `cdylib` + NDK linker、`.cargo/config.toml` 按 ABI 配 rustflags、16 KiB page alignment、Gradle `jniLibs` 接线、native debug symbols、导出符号白名单、release smoke、AAR/Prefab。 | 对应 `cargo ndk -t arm64-v8a -o jniLibs build -p ironside-ui --release --no-default-features --features bitmap` 与 `build-android.sh` 的 Android 构建链。 |
+| **`po4yka/rust-skills@rust-android-build`** | Rust `cdylib` + NDK linker、`.cargo/config.toml` 按 ABI 配 rustflags、16 KiB page alignment、Gradle `jniLibs` 接线、native debug symbols、导出符号白名单、release smoke、AAR/Prefab。 | 对应 `cargo ndk -t arm64-v8a build -p mise-mobile-ffi --release` 与 `apps/mobile/android/build-android.ps1` 的 Android 构建链。 |
 | **`aeondave/malskill@android-jni-ndk`** | Kotlin/Java ↔ native 桥接、JNI/NDK 配置、`System.loadLibrary`/`RegisterNatives`/`@FastNative`、JNI refs & exceptions、16 KiB page、cargo-ndk + jni-rs、Rust panic 跨 JNI、`ndk-stack`/`llvm-addr2line` 还原 tombstone。 | 安全向仓库（53★、30 安装），先审后用。 |
 | **`dotnet/skills@android-tombstone-symbolication`** | 仅 .NET for Android 的 tombstone 符号化。 | **不适用**（本项目无 .NET Android 宿主）。 |
 
@@ -83,8 +83,8 @@
 | **Google Android CLI** | `android`（官方 android/skills） | `sdk`/`emulator`/`create`/`build`/`describe`/`analyze`/`run --apks`/`install --apks`/`layout`/`screen`/`input`/`device hub`/`profiler`/`signals`。 |
 | **设备驱动 CLI / MCP** | `agent-device`、`mobilecli`、`mobile-mcp`、`android-debug-bridge-mcp`、`android-device` MCP | 跨设备快照、按 `@eN`/语义节点/坐标点击、输入、截图、崩溃与日志；避免手写坐标 tap。 |
 | **ADB / Logcat / Perfetto / Simpleperf** | `adb`、`adb-agent`、`perfetto`、`simpleperf`、`trace_processor` | 底层设备控制、日志、系统 trace 与 CPU/内存剖析。 |
-| **Gradle / NDK 构建** | `platform-shells/scripts/build-android.sh`、`check-mobile-env.sh --skip-cargo`、`cargo ndk`、`android build` | 构建 `:app`/`:ironside-shell`、生成并校验 JNI C 产物（57 符号对齐）、Android 字体/资源打包。 |
-| **Ironside CLI / MCP** | `is` / `is mcp`（见 `skills/ironside-cli`、`skills/ironside-protocol`） | 离线诊断（`is doctor`）、JSON Schema 导出与校验、`.ironside-trace` / Perfetto 回放，以及在线附着 Debug Mode 暴露 `ironside_*` MCP 工具。`crates/cli/src/cli/args.rs` 的 `DevTarget` 已包含 `Android`（`is doctor --target android` 等目标参数在语法层可用），但 CLI 目前无 Android 专属执行分支，真机验证以原生 Android 链路为准。 |
+| **Gradle / NDK 构建** | `apps/mobile/android/build-android.ps1`、`cargo ndk`、`android build` | 构建 `:app`/`:ironside-shell`、`libmise_jni.so` 与 `mise_bridge_jni.c` 包装、Android 字体/资源打包。 |
+| **Mise CLI / MCP** | `mise-cli`（位于 `apps/cli/`） | 离线诊断（`mise-cli doctor`）、Schema 校验、`.mise` 打包导入导出及标准 MCP `2026-07-28` 服务端；Android 真机验证仍以原生 Android 链路为准。 |
 
 ---
 
@@ -106,7 +106,7 @@ npm install -g mobilecli@latest
 
 ## 8. 推荐落地顺序
 
-1. **先打通本地基座**：`check-mobile-env.sh --skip-cargo` → `platform-shells/scripts/build-android.sh` → 连接模拟器/真机确认 `adb devices -l`；
+1. **复用既有本地基座**：`apps/mobile/android/build-android.ps1` → 连接真机/模拟器确认 `adb devices -l`；
 2. **接入 `android-cli` + `mobilecli`/`agent-device`** 完成首轮真机/模拟器验收（Vulkan/GLES 帧、1:1 触摸、IME、TalkBack 语义树、`.native()` 控件）；
 3. **性能剖析**：`android-profiler` + `perfetto-trace-analysis` + `openai/plugins@android-performance` 做首帧/掉帧/启动/内存排查；
 4. **JNI 安全与构建加固**：`android-jni-security`、`rust-android-build`、`android-jni-ndk` 审计 `jni/ironside_jni.c`、`ironside_control_jni_gen.c` 与跨线程回调，配合 `ndk-stack` 还原 tombstone；

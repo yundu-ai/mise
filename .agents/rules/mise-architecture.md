@@ -18,8 +18,8 @@ mise/
 │   ├── kernel/                 # L2 mise-kernel: 无头 MiseKernelApp、类型化 Action、SemanticTree、RecipeDraft/Approval 守卫
 │   ├── plugins/                # L2 mise-plugins: 沙箱插件宿主、4 类扩展点与 CookLikeHOC 官方参考插件
 │   ├── runtime/                # L3 mise-runtime: 无头运行时总控（SQLite/StarterPack 引导、动作派发、计时步进、原生 JSON 桥）
-│   ├── ui/                     # L4 mise-ui: 业务无关通用 GPU 自绘控件库
-│   └── features/               # L4 mise-features: 共享业务 UI 积木（theme/、media.rs、adaptive.rs、state/、views/）
+│   ├── ui/                     # L4 mise-ui（已按 ADR-0014 归档移出默认 Workspace；在用 SegmentedPills 已收口至 crates/features）
+│   └── features/               # L4 mise-features: 共享业务 UI 积木（theme/、controls/、media.rs、adaptive.rs、state/、views/）
 ├── apps/                       # 独立端壳与应用入口（彼此零横向依赖）
 │   ├── desktop/                # L5 mise-desktop: 桌面工作台壳（左侧 Sidebar、工具栏、2–3 列网格、Master-Detail、WinitHost、OS Platform Slice）
 │   ├── mobile/
@@ -46,9 +46,9 @@ mise/
 3. **第 3 层 — 无头共享应用运行时总控层（`crates/runtime` / `mise-runtime`）**：
    - 位于 `mise-plugins` 与 `mise-kernel` 之上、UI 层之下，**零窗口、零图形/UI 依赖**。
    - 统一封装数据目录解析、本地 SQLite 启动与 `StarterPack` 一次播种、组装 `AgentKernel<MiseKernelApp>` + `MisePluginHost` + `PlatformCapabilities`、全部类型化人类写入命令、1s 计时器时钟步进，以及面向 Apple `AppIntents` / `CloudKitSyncTransport` 的窄 JSON 桥接协议（`dispatch_bridge_json`），由 `apps/desktop`、`apps/mobile/ffi` 与 `apps/cli` 共同复用。
-4. **第 4 层 — 共享跨端 UI 积木层（`crates/ui` + `crates/features`）**：
-   - `crates/ui`（`mise-ui`）：与食谱业务无关的通用 GPU 自绘控件库。
-   - `crates/features`（`mise-features`）：单向依赖 `mise-core`、`mise-runtime`、`mise-plugins`、`mise-ui` 与 `ironside-{core,engine,reactivity,widget}`，**严禁引入 `winit`、移动 FFI 符号或特定平台 SDK**；承载温暖编辑杂志风 Design Tokens（`theme/`）、统一内置菜谱纹理注册（`media.rs`）、共享多列网格与双栏 Master-Detail 自适应积木（`adaptive.rs`）、基于 `MiseRuntime` 投影的视图状态（`state/`）与纯共享业务视图（`views/`）。
+4. **第 4 层 — 共享跨端 UI 积木层（`crates/features`；`crates/ui` 已归档）**：
+   - `crates/ui`（`mise-ui`）：历史通用 GPU 自绘控件归档目录，按 ADR-0014 已移出默认 Workspace 构建与门禁链路；唯一业务在用的 `SegmentedPills` 已收口至 `crates/features/src/controls/`。
+   - `crates/features`（`mise-features`）：单向依赖 `mise-core`、`mise-i18n`、`mise-runtime`、`mise-plugins` 与 `ironside-{core,engine,reactivity,widget}`，**严禁引入 `winit`、移动 FFI 符号或特定平台 SDK**；承载温暖编辑杂志风 Design Tokens（`theme/`）、共享触控控件（`controls/`）、统一内置菜谱纹理注册（`media.rs`）、共享多列网格与双栏 Master-Detail 自适应积木（`adaptive.rs`）、基于 `MiseRuntime` 投影的视图状态（`state/`）与纯共享业务视图（`views/`）。
 5. **第 5 层 — 独立端壳、跨端原生生态适配与工程工具（`apps/` + `platforms/` + `tools/`，彼此零横向依赖）**：
    - `apps/desktop`（`mise-desktop`，库 + 二进制 `mise`）：桌面专属工作台壳（左侧常驻 Sidebar、顶部工作区工具栏、2–3 列网格与 Master-Detail 双栏切换、`WinitHost` 自动同步内置菜谱纹理）与编译期 `platform/{macos,other}.rs` Platform Slice。
    - `apps/mobile/shell`（`mise-mobile-shell`，纯 `rlib`）：移动端触控优先壳（iPhone `< 600pt` 底部 4-Tab 栏 + Large Title；iPad 横屏 `>= 600pt` 顶部胶囊导航 + 复用共享双栏 Master-Detail），零 `winit`、零 C-ABI 符号。

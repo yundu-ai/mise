@@ -2,11 +2,11 @@
 
 ## 状态
 
-已采纳 · 2026-12-30。保留 [ADR-0008](0008-household-meal-planning-and-native-feed-monetization.md) 的目标家庭、永久免费基础功能和广告红线，取代其中免费版默认投放广告、首发即以订阅和买断变现的安排。本文决定发布顺序，实际验收进度另行记录。
+已采纳 · 2026-12-30（后续由 [ADR-0014](0014-focus-apple-loop-and-prune-unused-surface.md) 补充家庭试用前 5 项 ROI 执行顺序与三层 Pro 候选价值结构）。保留 [ADR-0008](0008-household-meal-planning-and-native-feed-monetization.md) 的目标家庭、永久免费基础功能和广告红线，取代其中免费版默认投放广告、首发即以订阅和买断变现的安排。本文决定发布顺序，实际验收进度另行记录。
 
 ## 背景
 
-[商业体验评审](../specs/mise-commercial-review.md)和[跨端评审](../specs/cross-platform-product-review.md)发现了同一风险。用户能保存来源、进入做菜页或看到付费页，却未必能据此买齐食材、正确完成晚餐或获得可验证的付费收益。外部样本包的 340 条记录中只有 286 条同时有食材和步骤，不能据此推断所有来源的质量。当前付费页只展示去广告，尚无证据表明这足以支持续费。
+[商业体验评审](../reviews/mise-commercial-review.md)和[跨端评审](../reviews/cross-platform-product-review.md)发现了同一风险。用户能保存来源、进入做菜页或看到付费页，却未必能据此买齐食材、正确完成晚餐或获得可验证的付费收益。外部样本包的 340 条记录中只有 286 条同时有食材和步骤，不能据此推断所有来源的质量。当前付费页只展示去广告，尚无证据表明这足以支持续费。
 
 ## 决策
 

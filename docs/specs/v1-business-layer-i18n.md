@@ -1,7 +1,7 @@
 ---
 title: "Mise 1.0 业务层多语言国际化（i18n）与双语本地化"
-status: ready-for-agent
-triage: ready-for-agent
+status: completed
+triage: done
 version: "1.0"
 ---
 
