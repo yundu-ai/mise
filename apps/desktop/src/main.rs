@@ -14,7 +14,7 @@ const TICK_TIMER_1HZ: u8 = 1;
 
 enum HostTick {
     Navigation,
-    Frame(u64),
+    Frame,
     #[cfg(target_os = "macos")]
     Platform(serde_json::Value),
 }
@@ -23,7 +23,7 @@ struct TickerControl {
     mode: AtomicU8,
     shutdown: AtomicBool,
     in_flight: AtomicBool,
-    gate: Mutex<()>,
+    gate: Mutex<Option<Instant>>,
     wake: Condvar,
 }
 
@@ -33,17 +33,31 @@ impl TickerControl {
             mode: AtomicU8::new(TICK_IDLE),
             shutdown: AtomicBool::new(false),
             in_flight: AtomicBool::new(false),
-            gate: Mutex::new(()),
+            gate: Mutex::new(None),
             wake: Condvar::new(),
         }
     }
 
-    fn set_mode(&self, next: u8) {
-        let prev = self.mode.swap(next, Ordering::AcqRel);
-        if prev != next {
-            let _guard = self.gate.lock();
+    fn set_mode(&self, next: u8, now: Instant) {
+        let Ok(mut anchor) = self.gate.lock() else {
+            return;
+        };
+        if self.mode.swap(next, Ordering::AcqRel) != next {
+            *anchor = (next == TICK_TIMER_1HZ).then_some(now);
             self.wake.notify_one();
         }
+    }
+
+    // Wakeups carry no elapsed time, so a queued event cannot debit a new timer.
+    fn elapsed(&self, now: Instant) -> Option<u64> {
+        let mut anchor = self.gate.lock().ok()?;
+        let start = (*anchor)?;
+        let ms = now.saturating_duration_since(start).as_millis() as u64;
+        if ms < 1_000 {
+            return None;
+        }
+        *anchor = Some(start + Duration::from_millis(ms));
+        Some(ms)
     }
 
     fn stop(&self) {
@@ -80,12 +94,11 @@ fn main() -> Result<(), ironside_ui::Error> {
                 TICK_IDLE
             }
         });
-        ticker_effect.set_mode(mode);
+        ticker_effect.set_mode(mode, Instant::now());
     });
 
     let ticker_bg = Arc::clone(&ticker);
     let ticker_ev = Arc::clone(&ticker);
-    let mut timer_accum_ms: u64 = 0;
 
     let registry = build_builtin_bitmap_registry();
     let hooks = HostExtensionHooks {
@@ -105,7 +118,6 @@ fn main() -> Result<(), ironside_ui::Error> {
                 }
                 let ticker = Arc::clone(&ticker_bg);
                 std::thread::spawn(move || {
-                    let mut last = Instant::now();
                     loop {
                         if ticker.shutdown.load(Ordering::Acquire) {
                             break;
@@ -120,7 +132,6 @@ fn main() -> Result<(), ironside_ui::Error> {
                             {
                                 drop(ticker.wake.wait(guard));
                             }
-                            last = Instant::now();
                             continue;
                         }
                         let interval = Duration::from_millis(250);
@@ -139,10 +150,7 @@ fn main() -> Result<(), ironside_ui::Error> {
                         {
                             continue;
                         }
-                        let now = Instant::now();
-                        let dt_ms = now.duration_since(last).as_millis() as u64;
-                        last = now;
-                        if proxy.send_custom(HostTick::Frame(dt_ms)).is_err() {
+                        if proxy.send_custom(HostTick::Frame).is_err() {
                             break;
                         }
                     }
@@ -159,22 +167,8 @@ fn main() -> Result<(), ironside_ui::Error> {
                 mise_desktop::shell::NavigationFocus::restore(desktop_app.runtime_mut())
                     && desktop_app.flush_external_updates()
             }
-            HostTick::Frame(dt_ms) => {
-                let has_active_timers = state_tick.with_untracked(|st| {
-                    st.tray_timers
-                        .iter()
-                        .any(mise_core::CookingTimer::is_running)
-                });
-
-                if has_active_timers {
-                    timer_accum_ms += dt_ms;
-                } else {
-                    timer_accum_ms = 0;
-                }
-                let timer_due = has_active_timers && timer_accum_ms >= 1_000;
-                let flushed = if timer_due {
-                    let elapsed = timer_accum_ms;
-                    timer_accum_ms = 0;
+            HostTick::Frame => {
+                let flushed = if let Some(elapsed) = ticker_ev.elapsed(Instant::now()) {
                     state_tick.update(|st| st.tick_timers(elapsed));
                     desktop_app.flush_external_updates()
                 } else {
@@ -201,3 +195,6 @@ fn main() -> Result<(), ironside_ui::Error> {
     ticker.stop();
     result
 }
+
+#[cfg(test)]
+mod main_tests;
