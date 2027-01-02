@@ -1,0 +1,21 @@
+capabilities = ["extension.register.mise.importer", "mise.importer.run"]
+
+[plugin]
+id = "mise.official.cooklikehoc"
+name = "CookLikeHOC Importer"
+version = "1.0.0"
+api = "^0.1"
+license = "MIT"
+entry = "component.wasm"
+runtime = "wasm"
+targets = ["macos", "linux", "windows"]
+description = "Official CookLikeHOC Markdown cookbook directory importer for Mise."
+author = "Mise Official"
+
+[[contributes]]
+extension_point = "mise.importer"
+data = { id = "cooklikehoc", formats = ["markdown-dir"] }
+
+[[activation_events]]
+kind = "on_extension_point"
+target = "mise.importer"

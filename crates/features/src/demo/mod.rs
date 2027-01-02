@@ -11,7 +11,6 @@ use mise_core::{
     RecipeDraft,
 };
 use mise_i18n::{AppLocale, I18nContext, LocalePreference};
-use mise_plugins::localize_sample_ui_slot;
 use mise_runtime::MiseRuntime;
 
 use crate::state::{EditRecipeForm, MiseScreen, MiseUiState};
@@ -116,21 +115,9 @@ pub fn build_demo_state_for(locale: AppLocale) -> MiseUiState {
         meal_plan: meal_entries,
         edit_form,
         detail_servings: base_servings,
-        detail_footer_slots: demo_slots
-            .detail_footer_slots
-            .into_iter()
-            .map(|s| localize_sample_ui_slot(s, &i18n))
-            .collect(),
-        library_sidebar_slots: demo_slots
-            .library_sidebar_slots
-            .into_iter()
-            .map(|s| localize_sample_ui_slot(s, &i18n))
-            .collect(),
-        cook_overlay_slots: demo_slots
-            .cook_overlay_slots
-            .into_iter()
-            .map(|s| localize_sample_ui_slot(s, &i18n))
-            .collect(),
+        detail_footer_slots: demo_slots.detail_footer_slots,
+        library_sidebar_slots: demo_slots.library_sidebar_slots,
+        cook_overlay_slots: demo_slots.cook_overlay_slots,
         ..MiseUiState::default()
     }
 }

@@ -33,10 +33,11 @@ const COMMON_MEMORY_AND_REALLOC: &str = r#"
 fn compile_component_from_wat(wat_source: &str) -> Vec<u8> {
     let mut core_wasm = wat::parse_str(wat_source).expect("WAT fixture must parse");
     let mut resolve = wit_parser::Resolve::default();
-    let wit_dir =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../ironside/crates/plugins/wit");
-    let (pkg, _) = resolve
-        .push_dir(&wit_dir)
+    let pkg = resolve
+        .push_str(
+            Path::new("ironside-plugin.wit"),
+            ironside_plugins::wasm::WIT_CONTRACT_SOURCE,
+        )
         .expect("ironside-plugin.wit must parse");
     let world = resolve
         .select_world(pkg, Some("ironside-plugin"))

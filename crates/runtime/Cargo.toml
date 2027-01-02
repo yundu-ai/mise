@@ -16,7 +16,6 @@ ironside-kernel.workspace = true
 mise-core.workspace = true
 mise-i18n.workspace = true
 mise-kernel.workspace = true
-mise-plugins.workspace = true
 mise-store.workspace = true
 serde.workspace = true
 serde_json.workspace = true

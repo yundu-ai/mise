@@ -1,4 +1,5 @@
-//! Platform-aware data directory resolution and SQLite + `MiseKernelApp` + `MisePluginHost` bootstrap.
+//! Platform-aware data directory resolution and core SQLite + `MiseKernelApp` bootstrap
+//! (decoupled from concrete plugin engines via `mise_core::ExtensionHostPort`).
 
 use std::env;
 use std::fs;
@@ -6,19 +7,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ironside_kernel::AgentKernel;
-use mise_core::{DeterministicMockAiProvider, MiseError};
+use mise_core::{
+    DeterministicMockAiProvider, ExtensionHostPort, MiseError, NoopExtensionHost,
+};
 use mise_i18n::{LocalePreference, META_DEVICE_LOCALE, resolve_locale};
 use mise_kernel::{MiseKernelApp, mise_default_kernel_config};
-use mise_plugins::{
-    MisePluginHost, SharedPluginActionBridge, register_cooklikehoc_importer_plugin,
-    register_sample_ui_plugins,
-};
 
 /// Thread-safe handle to a mounted `AgentKernel<MiseKernelApp>`.
 pub type PersistentKernelHandle = Arc<Mutex<AgentKernel<MiseKernelApp>>>;
 
-/// Thread-safe handle to the sandboxed `MisePluginHost`.
-pub type PluginHostHandle = Arc<Mutex<MisePluginHost>>;
+/// Thread-safe handle to a pluggable [`ExtensionHostPort`] (defaults to [`NoopExtensionHost`]).
+pub type PluginHostHandle = Arc<Mutex<dyn ExtensionHostPort>>;
 
 /// Options governing persistent runtime initialization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,7 +154,8 @@ pub fn open_persistent_kernel(
     open_persistent_kernel_with_locales(data_dir, options, &[])
 }
 
-/// Same as [`open_persistent_kernel`], resolving the initial `StarterPack` language using
+/// Opens a persistent SQLite `AgentKernel<MiseKernelApp>` + decoupled [`PluginHostHandle`]
+/// in `data_dir`, resolving the initial `StarterPack` language using
 /// `app_meta["device_locale"]` -> `os_preferred_locales` -> `en-US`.
 pub fn open_persistent_kernel_with_locales(
     data_dir: &Path,
@@ -166,10 +166,8 @@ pub fn open_persistent_kernel_with_locales(
     let db_path = data_dir.join("mise.db");
     let media_dir = data_dir.join("media");
 
-    let plugin_host = Arc::new(Mutex::new(MisePluginHost::new()));
-    let mut app = MiseKernelApp::open_with_media(&db_path, &media_dir)?.with_plugin_bridge(
-        Box::new(SharedPluginActionBridge::new(Arc::clone(&plugin_host))),
-    );
+    let plugin_host: PluginHostHandle = Arc::new(Mutex::new(NoopExtensionHost));
+    let mut app = MiseKernelApp::open_with_media(&db_path, &media_dir)?;
     let seeded = if options.seed_starter_pack {
         let pref = app
             .store()
@@ -182,34 +180,20 @@ pub fn open_persistent_kernel_with_locales(
     } else {
         false
     };
-    let mut kernel = AgentKernel::mount_with_config(app, mise_default_kernel_config())
+    let kernel = AgentKernel::mount_with_config(app, mise_default_kernel_config())
         .map_err(|e| MiseError::Storage(e.to_string()))?;
-
-    if options.register_builtin_plugins {
-        let mut host = plugin_host
-            .lock()
-            .map_err(|_| MiseError::Storage("plugin host lock poisoned".into()))?;
-        let _ = register_cooklikehoc_importer_plugin(&mut host, &mut kernel);
-        let _ = register_sample_ui_plugins(&mut host, &mut kernel);
-    }
 
     Ok((kernel, plugin_host, seeded))
 }
 
-/// Creates an ephemeral in-memory kernel + `MisePluginHost` seeded with sample UI slot plugins
+/// Creates an ephemeral in-memory kernel + decoupled [`NoopExtensionHost`]
 /// for headless tests and visual audit fixtures.
 pub fn open_demo_kernel() -> (PersistentKernelHandle, PluginHostHandle) {
-    let plugin_host = Arc::new(Mutex::new(MisePluginHost::new()));
+    let plugin_host: PluginHostHandle = Arc::new(Mutex::new(NoopExtensionHost));
     let app = MiseKernelApp::open_in_memory()
         .expect("in-memory kernel")
-        .with_plugin_bridge(Box::new(SharedPluginActionBridge::new(Arc::clone(
-            &plugin_host,
-        ))))
         .with_ai_provider(Box::new(DeterministicMockAiProvider::default()));
-    let mut kernel = AgentKernel::mount_with_config(app, mise_default_kernel_config())
+    let kernel = AgentKernel::mount_with_config(app, mise_default_kernel_config())
         .expect("mount demo kernel");
-    if let Ok(mut host) = plugin_host.lock() {
-        let _ = register_sample_ui_plugins(&mut host, &mut kernel);
-    }
     (Arc::new(Mutex::new(kernel)), plugin_host)
 }

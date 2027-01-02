@@ -17,7 +17,6 @@ ironside-reactivity.workspace = true
 ironside-widget.workspace = true
 mise-core.workspace = true
 mise-i18n.workspace = true
-mise-plugins.workspace = true
 mise-runtime.workspace = true
 mise-ui.workspace = true
 serde_json.workspace = true

@@ -14,7 +14,7 @@ use ironside_core::style::{
 use ironside_reactivity::Signal;
 use mise_core::scale_ingredients;
 use mise_i18n::FluentArgs;
-use mise_plugins::UiSlotId;
+use mise_core::UiSlotId;
 use servings::compact_servings_stepper;
 
 use crate::controls::{PrimaryCta, TapPill, hairline_bottom, photo_glass_badge};

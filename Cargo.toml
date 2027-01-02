@@ -50,7 +50,7 @@ mise-mobile-shell = { path = "apps/mobile/shell" }
 ironside-core = { path = "../ironside/crates/core" }
 ironside-engine = { path = "../ironside/crates/engine" }
 ironside-kernel = { path = "../ironside/crates/kernel" }
-ironside-plugins = { path = "../ironside/crates/plugins" }
+ironside-plugins = { path = "../ironside/crates/plugins/host" }
 ironside-protocol = { path = "../ironside/crates/protocol" }
 ironside-reactivity = { path = "../ironside/crates/reactivity" }
 ironside-render-gpu = { path = "../ironside/crates/render/gpu" }

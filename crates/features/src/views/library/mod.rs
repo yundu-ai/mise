@@ -20,7 +20,7 @@ use ironside_reactivity::Signal;
 use ironside_widget::SearchBar;
 use mise_core::{AdScreenContext, NativeAdCard, NativeAdPlacement, NativeAdPolicy, Recipe};
 use mise_i18n::I18nContext;
-use mise_plugins::UiSlotId;
+use mise_core::UiSlotId;
 
 use crate::adaptive::{card_grid, master_detail_split};
 use crate::controls::TapPill;

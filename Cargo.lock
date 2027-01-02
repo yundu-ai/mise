@@ -1533,7 +1533,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-core"
-version = "0.7.1"
+version = "0.8.1"
 dependencies = [
  "schemars",
  "serde",
@@ -1544,7 +1544,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-engine"
-version = "0.7.1"
+version = "0.8.1"
 dependencies = [
  "image",
  "ironside-core",
@@ -1558,7 +1558,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-kernel"
-version = "0.7.1"
+version = "0.8.1"
 dependencies = [
  "ironside-core",
  "json-patch",
@@ -1568,7 +1568,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-platform"
-version = "0.7.1"
+version = "0.8.1"
 dependencies = [
  "block2 0.6.2",
  "ironside-core",
@@ -1582,10 +1582,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ironside-plugin-spec"
+version = "0.8.1"
+dependencies = [
+ "schemars",
+ "semver",
+ "serde",
+ "serde_json",
+ "spdx",
+ "toml",
+]
+
+[[package]]
 name = "ironside-plugins"
-version = "0.7.1"
+version = "0.8.1"
 dependencies = [
  "ironside-core",
+ "ironside-plugin-spec",
  "semver",
  "serde",
  "serde_json",
@@ -1596,7 +1609,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-protocol"
-version = "0.7.1"
+version = "0.8.1"
 dependencies = [
  "axum",
  "clap",
@@ -1604,6 +1617,7 @@ dependencies = [
  "http",
  "ironside-core",
  "ironside-kernel",
+ "ironside-plugin-spec",
  "jsonschema",
  "schemars",
  "serde",
@@ -1615,11 +1629,11 @@ dependencies = [
 
 [[package]]
 name = "ironside-reactivity"
-version = "0.7.1"
+version = "0.8.1"
 
 [[package]]
 name = "ironside-render-gpu"
-version = "0.7.1"
+version = "0.8.1"
 dependencies = [
  "bytemuck",
  "cosmic-text",
@@ -1636,7 +1650,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-render-software"
-version = "0.7.1"
+version = "0.8.1"
 dependencies = [
  "cosmic-text",
  "ironside-core",
@@ -1647,7 +1661,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-ui"
-version = "0.7.1"
+version = "0.8.1"
 dependencies = [
  "ironside-core",
  "ironside-engine",
@@ -1664,7 +1678,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-widget"
-version = "0.7.1"
+version = "0.8.1"
 dependencies = [
  "ironside-core",
  "ironside-engine",
@@ -1676,7 +1690,7 @@ dependencies = [
 
 [[package]]
 name = "ironside-widget-macros"
-version = "0.7.1"
+version = "0.8.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2160,7 +2174,6 @@ dependencies = [
  "ironside-widget",
  "mise-core",
  "mise-i18n",
- "mise-plugins",
  "mise-runtime",
  "mise-store",
  "mise-ui",
@@ -2255,7 +2268,6 @@ dependencies = [
  "mise-core",
  "mise-i18n",
  "mise-kernel",
- "mise-plugins",
  "mise-store",
  "rusqlite",
  "serde",

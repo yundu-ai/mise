@@ -368,12 +368,7 @@ fn localized_exports_timers_and_plugins_keep_live_ads_disabled() {
     let zh_ad = crate::l10n::localize_native_ad_card(sample, &rt.i18n_context());
     assert_eq!(zh_ad.badge_label, "推广");
     let zh_snap = rt.snapshot();
-    assert!(
-        zh_snap
-            .detail_footer_slots
-            .iter()
-            .any(|s| s.contribution.title == "营养与均衡透镜")
-    );
+    assert!(zh_snap.detail_footer_slots.is_empty());
 
     // 2. Switch to en-US without converting raw numeric units (g/ml stay g/ml).
     rt.set_locale_preference(LocalePreference::Explicit(AppLocale::EnUs))
@@ -388,12 +383,7 @@ fn localized_exports_timers_and_plugins_keep_live_ads_disabled() {
     let en_ad = crate::l10n::localize_native_ad_card(sample, &rt.i18n_context());
     assert_eq!(en_ad.badge_label, "Sponsored");
     let en_snap = rt.snapshot();
-    assert!(
-        en_snap
-            .detail_footer_slots
-            .iter()
-            .any(|s| s.contribution.title == "Nutrition & Balance Lens")
-    );
+    assert!(en_snap.detail_footer_slots.is_empty());
 
     let guard = rec.inner.lock().unwrap();
     assert_eq!(guard.exported_reminders.len(), 2);

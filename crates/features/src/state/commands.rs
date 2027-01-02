@@ -1,11 +1,11 @@
 //! Single-source-of-truth UI commands delegating mutations through `MiseRuntime`.
 
 use mise_core::{
-    CookSession, CookingRole, CookingTimer, EntitlementTier, InboxSourceKind, MealPlanEntry,
-    MealSlot, PlatformCapabilities, RecipeDraftId, RecipeId, ScheduledNotification,
+    CookSession, CookingRole, CookingTimer, EntitlementTier, ExtensionPluginHandle,
+    InboxSourceKind, MealPlanEntry, MealSlot, PlatformCapabilities, RecipeDraftId, RecipeId,
+    ScheduledNotification,
 };
 use mise_i18n::{I18nContext, LocalePreference, resolve_locale};
-use mise_plugins::PluginId;
 use serde_json::Value;
 
 use super::{MiseScreen, MiseUiState};
@@ -370,21 +370,21 @@ impl MiseUiState {
         receipt.applied
     }
 
-    pub fn deactivate_plugin(&mut self, plugin_id: PluginId) {
+    pub fn deactivate_plugin(&mut self, plugin_id: ExtensionPluginHandle) {
         if let Some(rt) = self.runtime.clone() {
             rt.deactivate_plugin(plugin_id);
             self.sync_from_runtime();
         }
     }
 
-    pub fn unload_plugin(&mut self, plugin_id: PluginId) {
+    pub fn unload_plugin(&mut self, plugin_id: ExtensionPluginHandle) {
         if let Some(rt) = self.runtime.clone() {
             rt.unload_plugin(plugin_id);
             self.sync_from_runtime();
         }
     }
 
-    pub fn fail_plugin(&mut self, plugin_id: PluginId, reason: &str) {
+    pub fn fail_plugin(&mut self, plugin_id: ExtensionPluginHandle, reason: &str) {
         if let Some(rt) = self.runtime.clone() {
             rt.fail_plugin(plugin_id, reason);
             self.sync_from_runtime();

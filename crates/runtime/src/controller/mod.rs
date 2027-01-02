@@ -155,6 +155,12 @@ impl MiseRuntime {
         Arc::clone(&self.plugin_host)
     }
 
+    /// Replaces the mounted [`ExtensionHostPort`] (e.g. injecting `MisePluginHost` at Layer 5).
+    pub fn with_extension_host(mut self, plugin_host: PluginHostHandle) -> Self {
+        self.plugin_host = plugin_host;
+        self
+    }
+
     /// Collects an up-to-date read projection from SQLite, active sessions/timers, and plugin slots.
     pub fn snapshot(&self) -> RuntimeSnapshot {
         let tier = self.entitlement_tier();

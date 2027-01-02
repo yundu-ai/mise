@@ -1,0 +1,26 @@
+capabilities = [
+  "extension.register.mise.ui_slot",
+  "mise.ui_slot.contribute",
+  "extension.register.mise.tool",
+  "mise.tool.invoke",
+]
+
+[plugin]
+id = "mise.builtin.cookbook_tools"
+name = "Cookbook Toolbox"
+version = "1.0.0"
+api = "^0.1"
+license = "Apache-2.0"
+entry = "slot.json"
+runtime = "declarative"
+targets = ["macos", "ios", "linux", "windows", "android", "harmonyos"]
+description = "Declarative cookbook toolbox sidebar tab and tool contribution for Mise."
+author = "Mise Official"
+
+[[contributes]]
+extension_point = "mise.ui_slot"
+data = { slot = "library_sidebar_tab", title = "Cookbook Toolbox", badge = "Plugin Tab" }
+
+[[activation_events]]
+kind = "on_extension_point"
+target = "mise.ui_slot"

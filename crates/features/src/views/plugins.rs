@@ -7,8 +7,8 @@ use ironside_core::semantic::{SemanticKey, SemanticRole};
 use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, FlexWrap, LayoutMode, Style};
 use ironside_reactivity::Signal;
 use ironside_widget::{Badge, Tone};
+use mise_core::{ActiveUiSlotContribution, ButtonEmphasis, UiNode, UiSlotId};
 use mise_i18n::I18nContext;
-use mise_plugins::{ActiveUiSlotContribution, ButtonEmphasis, UiNode, UiSlotId};
 
 use crate::controls::{TapPill, card_border};
 use crate::state::MiseUiState;

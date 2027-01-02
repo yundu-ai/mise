@@ -2,11 +2,10 @@
 //! and `PlatformCapabilities`.
 
 use mise_core::{
-    Collection, CookSession, CookingTimer, DraftStatus, EntitlementTier, KitchenProfile,
-    MealPlanEntry, Recipe, RecipeDraft, ShoppingListItem,
+    ActiveUiSlotContribution, Collection, CookSession, CookingTimer, DraftStatus, EntitlementTier,
+    KitchenProfile, MealPlanEntry, Recipe, RecipeDraft, ShoppingListItem, UiSlotId,
 };
 use mise_i18n::I18nContext;
-use mise_plugins::{ActiveUiSlotContribution, UiSlotId, localize_sample_ui_slot};
 
 use crate::bootstrap::{PersistentKernelHandle, PluginHostHandle};
 
@@ -100,21 +99,13 @@ impl RuntimeSnapshot {
         }
 
         if let Ok(host) = plugin_host.lock() {
-            snap.detail_footer_slots = host
-                .ui_slot_contributions(UiSlotId::RecipeDetailFooter)
-                .into_iter()
-                .map(|s| localize_sample_ui_slot(s, i18n))
-                .collect();
-            snap.library_sidebar_slots = host
-                .ui_slot_contributions(UiSlotId::LibrarySidebarTab)
-                .into_iter()
-                .map(|s| localize_sample_ui_slot(s, i18n))
-                .collect();
-            snap.cook_overlay_slots = host
-                .ui_slot_contributions(UiSlotId::CookSessionOverlay)
-                .into_iter()
-                .map(|s| localize_sample_ui_slot(s, i18n))
-                .collect();
+            let locale = i18n.locale_tag();
+            snap.detail_footer_slots =
+                host.ui_slot_contributions(UiSlotId::RecipeDetailFooter, locale);
+            snap.library_sidebar_slots =
+                host.ui_slot_contributions(UiSlotId::LibrarySidebarTab, locale);
+            snap.cook_overlay_slots =
+                host.ui_slot_contributions(UiSlotId::CookSessionOverlay, locale);
         }
 
         snap

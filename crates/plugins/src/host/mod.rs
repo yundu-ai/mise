@@ -2,6 +2,7 @@
 //! with `ironside_ui::KernelPluginBridge`, default-deny `CapabilityPolicy`, revocation, and cleanup.
 
 mod dispatch;
+mod port;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

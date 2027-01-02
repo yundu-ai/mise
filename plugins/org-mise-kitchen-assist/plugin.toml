@@ -1,0 +1,21 @@
+capabilities = ["extension.register.mise.ui_slot", "mise.ui_slot.contribute"]
+
+[plugin]
+id = "mise.builtin.kitchen_assist"
+name = "Kitchen Copilot"
+version = "1.0.0"
+api = "^0.1"
+license = "Apache-2.0"
+entry = "slot.json"
+runtime = "declarative"
+targets = ["macos", "ios", "linux", "windows", "android", "harmonyos"]
+description = "Declarative cook session overlay and draft-guarded kitchen assist card."
+author = "Mise Official"
+
+[[contributes]]
+extension_point = "mise.ui_slot"
+data = { slot = "cook_session_overlay", title = "Kitchen Copilot Overlay", badge = "Live Assist" }
+
+[[activation_events]]
+kind = "on_extension_point"
+target = "mise.ui_slot"

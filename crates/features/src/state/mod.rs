@@ -11,12 +11,12 @@ mod tests;
 use std::path::Path;
 
 use mise_core::{
-    AdScreenContext, Collection, CollectionId, CookSession, CookingTimer, EntitlementTier,
-    KitchenProfile, MealPlanEntry, MiseError, NativeAdCard, NativeAdPlacement, NativeAdPolicy,
-    PlatformCapabilities, Recipe, RecipeDraft, RecipeId, ShoppingListItem, Visibility,
+    ActiveUiSlotContribution, AdScreenContext, Collection, CollectionId, CookSession, CookingTimer,
+    EntitlementTier, KitchenProfile, MealPlanEntry, MiseError, NativeAdCard, NativeAdPlacement,
+    NativeAdPolicy, PlatformCapabilities, Recipe, RecipeDraft, RecipeId, ShoppingListItem,
+    Visibility,
 };
 use mise_i18n::{AppLocale, I18nContext, LocalePreference};
-use mise_plugins::ActiveUiSlotContribution;
 use mise_runtime::{MiseRuntime, RuntimeBootstrapOptions};
 
 use crate::theme::{LayoutMetrics, ThemeAppearance};

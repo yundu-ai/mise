@@ -12,6 +12,7 @@ pub mod entitlement;
 #[cfg(test)]
 mod entitlement_tests;
 pub mod error;
+pub mod ext;
 pub mod id;
 pub mod inbox;
 pub mod ingredient;
@@ -49,6 +50,11 @@ pub use entitlement::{
     AdScreenContext, EntitlementTier, NativeAdCard, NativeAdPlacement, NativeAdPolicy,
 };
 pub use error::MiseError;
+pub use ext::{
+    ActiveUiSlotContribution, ButtonEmphasis, ExtensionDispatchOutcome, ExtensionHostPort,
+    ExtensionPluginHandle, KernelActionDispatcher, NativeIslandHint, NoopExtensionHost, UiNode,
+    UiSlotContribution, UiSlotId,
+};
 pub use id::{
     CollectionId, CookLogId, CookSessionId, CookStepId, CookingTimerId, IngredientLineId,
     MealPlanEntryId, MediaId, RecipeDraftId, RecipeId, RecipeInboxItemId, ShoppingListItemId,

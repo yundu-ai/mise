@@ -11,7 +11,7 @@ use ironside_core::style::{FlexAlign, FlexDirection, FlexLayout, LayoutMode, Sty
 use ironside_reactivity::Signal;
 use mise_core::CookingTimer;
 use mise_i18n::{FluentArgs, I18nContext};
-use mise_plugins::UiSlotId;
+use mise_core::UiSlotId;
 use mise_ui::{DotMeter, DotState};
 
 use crate::controls::{PrimaryCta, TapBox, TapPill};
